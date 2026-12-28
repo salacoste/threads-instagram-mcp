@@ -174,6 +174,10 @@ func (l *Ledger) Reserve(ctx context.Context, accountID string, bucket domain.Bu
 		}
 	}()
 
+	if err := l.db.SerializeWrite(ctx, tx, "quota_ledger:"+accountID+":"+string(bucket)); err != nil {
+		return "", fmt.Errorf("quota: reserve serialize write (%s, %s): %w", accountID, bucket, err)
+	}
+
 	// Idempotent check for the same (opID, bucket).
 	if opID != "" {
 		var existingID string

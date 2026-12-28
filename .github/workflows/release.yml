@@ -118,13 +118,16 @@ jobs:
             dist/*.zip
             dist/*.mcpb
             dist/checksums.txt
+      - name: setup node for npm OIDC trusted publishing
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.x
+          registry-url: 'https://registry.npmjs.org'
+      - name: upgrade npm for OIDC trusted publishing
+        run: npm install -g npm@latest
       - name: publish npm wrapper with provenance
-        if: env.NPM_TOKEN != ''
         working-directory: npm
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   registry-publish:
     needs: [release]
@@ -134,9 +137,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
       - name: install mcp-publisher
         run: |
-          curl -fsSL https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz | tar -xz -C /usr/local/bin mcp-publisher
+          GOBIN=/usr/local/bin go install github.com/modelcontextprotocol/registry/cmd/publisher@latest
+          ln -sf /usr/local/bin/publisher /usr/local/bin/mcp-publisher
       - name: login to MCP Registry via GitHub OIDC
         run: mcp-publisher login github-oidc
       - name: publish server.json to MCP Registry

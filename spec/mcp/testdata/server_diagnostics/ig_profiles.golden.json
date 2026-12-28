@@ -1,0 +1,52 @@
+{
+  "version": "v0.0.0-test",
+  "commit": "0000000",
+  "era": "<non-empty>",
+  "mode": "local",
+  "toolsets": ["ig.read", "ig.write", "ops"],
+  "readonly": false,
+  "media": {"host": "none", "last_probe": null},
+  "quotas": [],
+  "problems": [
+    {"code": "media_host_unconfigured", "message": "<non-empty>", "hint": "<non-empty>"}
+  ],
+  "warnings": [
+    {
+      "code": "ig_profile_tools_unavailable",
+      "account": "ig_read_only_biz",
+      "message": "<non-empty>",
+      "hint": "<non-empty>",
+      "details": {
+        "account": "ig_read_only_biz",
+        "auth_profile": "unified",
+        "unavailable_tools": ["ig_publish"]
+      }
+    }
+  ],
+  "instagram_accounts": [
+    {
+      "account_id": "acc_0001",
+      "handle": "ig_full_biz",
+      "auth_profile": "unified",
+      "host": "graph.facebook.com",
+      "token_expires_at": null,
+      "available_tools": ["ig_get_quota", "ig_list_media", "ig_me", "ig_publish"],
+      "unavailable_tools": []
+    },
+    {
+      "account_id": "acc_0002",
+      "handle": "ig_read_only_biz",
+      "auth_profile": "unified",
+      "host": "graph.facebook.com",
+      "token_expires_at": null,
+      "available_tools": ["ig_get_quota", "ig_list_media", "ig_me"],
+      "unavailable_tools": [
+        {
+          "tool": "ig_publish",
+          "reason": "missing_scope",
+          "hint": "grant missing scope(s): instagram_content_publish"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-20-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/webhooks",
+  "_redacted": true,
+  "_endpoint": "webhook_messages",
+  "_status": 200,
+  "_note": "Synthesized Instagram messaging webhook payload for an echo DM event (is_echo: true) (NEEDS-LIVE-FIXTURE).",
+  "body": {
+    "object": "instagram",
+    "entry": [
+      {
+        "id": "igb_1",
+        "time": 1796126160,
+        "messaging": [
+          {
+            "sender": {
+              "id": "igb_1"
+            },
+            "recipient": {
+              "id": "igsid_100"
+            },
+            "timestamp": 1796126160000,
+            "message": {
+              "mid": "mid_wh_echo_0001",
+              "text": "Yes, we ship to Berlin!",
+              "is_echo": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

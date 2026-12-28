@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/overview",
+  "_redacted": true,
+  "_endpoint": "ig_me",
+  "_status": 400,
+  "_note": "Synthesized Meta error #10 returned when accessing an Instagram personal account via Graph API (NEEDS-LIVE-FIXTURE Q4).",
+  "body": {
+    "error": {
+      "message": "(#10) Application does not have permission for this action: Instagram personal accounts are not supported.",
+      "type": "OAuthException",
+      "code": 10,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

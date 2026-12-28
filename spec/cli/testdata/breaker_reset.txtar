@@ -1,0 +1,57 @@
+# T-08-03-7
+# FR-063 AC2
+# FR-070 AC1
+# Human-only CLI breaker reset records a breaker_resets row (actor=cli:owner),
+# appends audit.ActBreakerReset ("breaker.reset") keeping the audit chain valid,
+# prints {ok: true, account_id, reset_at}, and rejects missing --account or bad flags with exit 2.
+
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+
+# 1. Seed an account via accounts import.
+stdin tok.txt
+exitcode 0 $BIN accounts import --platform=threads --db-path=$WORK/breaker.db --token-stdin --label=alice --skip-verify
+
+# 2. Reset breaker by handle (@alice) with reason -> exit 0, prints JSON, appends audit entry.
+exitcode 0 $BIN breaker reset --account=@alice --reason='approved burst' --db-path=$WORK/breaker.db
+stdout '"ok":\s*true'
+stdout '"account_id":\s*"acc_'
+stdout '"reset_at":\s*"20'
+
+# 3. Verify audit chain is intact and contains breaker.reset with actor cli:owner.
+exitcode 0 $BIN audit verify --db-path=$WORK/breaker.db
+stdout '"ok":\s*true'
+stdout '"entries":\s*2'
+exec python3 check_db.py $WORK/breaker.db
+
+# 4. Reset breaker by explicit account ID -> exit 0.
+exitcode 0 $BIN breaker reset --account=acc_direct_42 --db-path=$WORK/breaker.db
+stdout '"ok":\s*true'
+stdout '"account_id":\s*"acc_direct_42"'
+
+# 5. Missing --account or invalid flags -> exit 2.
+exitcode 2 $BIN breaker reset --db-path=$WORK/breaker.db
+stderr '--account is required'
+exitcode 2 $BIN breaker reset --account=@alice --unknown-flag
+stderr 'unknown flag'
+exitcode 2 $BIN breaker
+stderr 'usage:'
+
+-- tok.txt --
+TH_BREAKER_TEST_TOKEN_01
+-- check_db.py --
+import sqlite3
+import sys
+
+conn = sqlite3.connect(sys.argv[1])
+resets = conn.execute("SELECT account_id, actor, reason FROM breaker_resets").fetchall()
+assert len(resets) == 1, f"expected 1 breaker_reset row, got {resets}"
+assert resets[0][0].startswith("acc_"), f"unexpected account_id: {resets[0][0]}"
+assert resets[0][1] == "cli:owner", f"expected actor cli:owner, got {resets[0][1]}"
+assert resets[0][2] == "approved burst", f"unexpected reason: {resets[0][2]}"
+
+audits = conn.execute("SELECT seq, actor, action, target FROM audit_log ORDER BY seq ASC").fetchall()
+assert len(audits) == 2, f"expected 2 audit rows, got {audits}"
+assert audits[1][1] == "cli:owner", f"expected audit actor cli:owner, got {audits[1][1]}"
+assert audits[1][2] == "breaker.reset", f"expected audit action breaker.reset, got {audits[1][2]}"
+assert audits[1][3] == resets[0][0], f"audit target {audits[1][3]} != {resets[0][0]}"
+conn.close()

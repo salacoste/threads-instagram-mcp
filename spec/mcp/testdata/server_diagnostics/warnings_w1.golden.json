@@ -1,0 +1,33 @@
+[
+  {
+    "code": "grant_expiring",
+    "account": "alice",
+    "message": "<non-empty>",
+    "hint": "<non-empty>",
+    "details": {
+      "account": "alice",
+      "expires_at": "2027-02-11T00:00:00Z",
+      "days_left": 10
+    }
+  },
+  {
+    "code": "rule_2027_public_18plus",
+    "account": "alice",
+    "message": "<non-empty>",
+    "hint": "<non-empty>",
+    "details": {
+      "account": "alice",
+      "effective_at": "2027-03-22T00:00:00Z"
+    }
+  },
+  {
+    "code": "rule_2027_public_18plus",
+    "account": "bob",
+    "message": "<non-empty>",
+    "hint": "<non-empty>",
+    "details": {
+      "account": "bob",
+      "effective_at": "2027-03-22T00:00:00Z"
+    }
+  }
+]

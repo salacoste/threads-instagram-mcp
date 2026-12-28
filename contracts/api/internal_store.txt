@@ -1,0 +1,35 @@
+field OpPatch.ApprovedAt time.Time
+field OpPatch.ApprovedBy string
+field OpPatch.Attempts int
+field OpPatch.ConfirmChannel string
+field OpPatch.ContainerIDsJSON string
+field OpPatch.ErrorJSON string
+field OpPatch.MediaID string
+field OpPatch.Permalink string
+field OpPatch.ScheduledAt time.Time
+field Repos.Operations Operations
+func IsRetryable(err error) bool
+func Migrate(ctx context.Context, db *DB) error
+func Open(ctx context.Context, dsn string, opts ...Option) (*DB, error)
+func WithBeforeCommit(fn func() error) Option
+func WithClock(c github.com/salacoste/threads-instagram-mcp/internal/clock.Clock) Option
+method (*DB) Close() error
+method (*DB) Dialect() string
+method (*DB) InTx(ctx context.Context, fn func(Repos) error) error
+method (*DB) Operations() Operations
+method (*DB) SQL() *database/sql.DB
+method (*DB) SerializeWrite(ctx context.Context, tx *database/sql.Tx, key string) error
+method (Operations) Get(ctx context.Context, id string) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (Operations) Insert(ctx context.Context, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) error
+method (Operations) ListStuck(ctx context.Context, phases []github.com/salacoste/threads-instagram-mcp/internal/domain.Phase, olderThan time.Time) ([]github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (Operations) Transition(ctx context.Context, id string, from github.com/salacoste/threads-instagram-mcp/internal/domain.Phase, to github.com/salacoste/threads-instagram-mcp/internal/domain.Phase, patch OpPatch) error
+method (Tx) InTx(ctx context.Context, fn func(Repos) error) error
+type DB struct
+type OpPatch struct
+type Operations interface
+type Option func(*options)
+type Repos struct
+type Tx interface
+var ErrBusy error
+var ErrConflict error
+var ErrNotFound error

@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Servidor MCP Threads e Instagram — Publicação Segura com IA para Claude, Cursor, Codex e ChatGPT</title>
+  <meta name="description" content="Servidor Model Context Protocol (MCP) local-first para as APIs do Meta Threads e Instagram. Confirmação humana obrigatória (MRTR, Elicitation, Approval Link), cofre criptografado AES-256-GCM, SQLite WAL e PostgreSQL 17.">
+  <meta name="keywords" content="servidor MCP Threads, servidor MCP Instagram, automação Meta API Claude Cursor Codex ChatGPT, Meta Graph API, Model Context Protocol, Claude MCP, Cursor MCP, VS Code MCP, Codex CLI, ChatGPT Remote MCP, publicação social com IA">
+  <meta name="robots" content="index, follow">
+
+  <link rel="canonical" href="https://salacoste.github.io/threads-instagram-mcp/pt/">
+  <link rel="alternate" hreflang="en" href="https://salacoste.github.io/threads-instagram-mcp/en/">
+  <link rel="alternate" hreflang="ru" href="https://salacoste.github.io/threads-instagram-mcp/ru/">
+  <link rel="alternate" hreflang="es" href="https://salacoste.github.io/threads-instagram-mcp/es/">
+  <link rel="alternate" hreflang="pt" href="https://salacoste.github.io/threads-instagram-mcp/pt/">
+  <link rel="alternate" hreflang="x-default" href="https://salacoste.github.io/threads-instagram-mcp/en/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Servidor MCP Threads &amp; Instagram">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:title" content="Servidor MCP Threads e Instagram — Publicação Segura com IA para Claude, Cursor, Codex e ChatGPT">
+  <meta property="og:description" content="Binário Go único de 22 MiB com publicação no Threads e Instagram confirmada por humanos, cofre AES-256-GCM, reconciliador FSM durável e 39 diagnósticos integrados no doctor.">
+  <meta property="og:url" content="https://salacoste.github.io/threads-instagram-mcp/pt/">
+  <meta property="og:image" content="https://salacoste.github.io/threads-instagram-mcp/assets/og-card.svg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Servidor MCP Threads e Instagram — Publicação Segura com IA">
+  <meta name="twitter:description" content="Servidor MCP em Go local-first para Meta Threads e Instagram com confirmação humana obrigatória, cofre criptografado e paridade SQLite/PostgreSQL.">
+  <meta name="twitter:image" content="https://salacoste.github.io/threads-instagram-mcp/assets/og-card.svg">
+
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>try{if(localStorage.getItem('timcp_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}</script>
+  <script defer src="../assets/app.js"></script>
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Servidor MCP Threads e Instagram",
+      "alternateName": "threads-instagram-mcp",
+      "inLanguage": "pt",
+      "description": "Servidor Model Context Protocol (MCP) local-first para as APIs do Meta Threads e Instagram com confirmação humana obrigatória, cofre de credenciais AES-256-GCM, FSM durável e armazenamento em SQLite WAL / PostgreSQL 17.",
+      "url": "https://salacoste.github.io/threads-instagram-mcp/pt/",
+      "codeRepository": "https://github.com/salacoste/threads-instagram-mcp",
+      "downloadUrl": "https://github.com/salacoste/threads-instagram-mcp/releases",
+      "softwareVersion": "1.0.0",
+      "operatingSystem": "macOS, Linux, Windows",
+      "applicationCategory": "DeveloperApplication",
+      "programmingLanguage": "Go",
+      "license": "https://opensource.org/licenses/MIT"
+    }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <img src="../assets/favicon.svg" alt="" width="30" height="30">
+        <span>threads-instagram-mcp</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navegação principal">
+        <a href="#architecture">Segurança</a>
+        <a href="#capabilities">Recursos</a>
+        <a href="#install">Instalação</a>
+        <a href="#clients">Clientes</a>
+        <a href="#modes">Modos</a>
+        <a href="#docs">Docs</a>
+      </nav>
+
+      <div class="header-controls">
+        <nav class="lang-switch" aria-label="Seletor de idioma">
+          <a href="../en/" hreflang="en" lang="en" data-lang="en">EN</a>
+          <a href="../ru/" hreflang="ru" lang="ru" data-lang="ru">RU</a>
+          <a href="../es/" hreflang="es" lang="es" data-lang="es">ES</a>
+          <a href="../pt/" hreflang="pt" lang="pt" data-lang="pt" class="is-active" aria-current="page">PT</a>
+        </nav>
+
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Alternar tema de cores" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5"/>
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-eyebrow">
+          <span class="hero-dot" aria-hidden="true"></span>
+          <span>io.github.salacoste/threads-instagram-mcp · v1.0.0</span>
+        </div>
+
+        <h1>
+          Publicação segura com IA para <span class="text-gradient">Threads e Instagram</span>
+        </h1>
+
+        <p class="hero-lead">
+          Um servidor <strong>Model Context Protocol (MCP)</strong> local-first para as APIs do Meta Threads e Instagram. Conecte ao <strong>Claude Desktop, Claude Code, Cursor, VS Code, Codex CLI</strong> ou <strong>ChatGPT</strong> com confirmação humana obrigatória, zero publicações duplicadas e credenciais criptografadas em repouso.
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#install">Início Rápido</a>
+          <a class="btn btn-secondary" href="https://github.com/salacoste/threads-instagram-mcp" target="_blank" rel="noopener noreferrer">Ver no GitHub</a>
+        </div>
+
+        <div class="badge-strip" aria-label="Métricas principais">
+          <span class="metric-badge"><strong>Go 1.27</strong> binário estático</span>
+          <span class="metric-badge"><strong>22 MiB</strong> executável único</span>
+          <span class="metric-badge"><strong>6.7 ms</strong> inicialização a frio</span>
+          <span class="metric-badge"><strong>1,057</strong> testes verificados</span>
+          <span class="metric-badge">Licença <strong>MIT</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Arquitetura Focada em Segurança</span>
+          <h2>Projetado para evitar posts silenciosos, vazamento de tokens e publicação dupla</h2>
+          <p>Cada ferramenta MCP de escrita ou ação destrutiva passa por confirmação criptográfica, rastreamento de estado durável e padrões fail-closed antes de tocar nas APIs Meta Graph.</p>
+        </div>
+
+        <div class="grid grid-3">
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">01</div>
+            <h3>Canais Human-in-the-Loop</h3>
+            <p>Toda chamada de escrita exige um <code>confirm.Approval</code> emitido e vinculado a <code>(op_id, payload_digest, principal)</code> via <strong>MRTR</strong>, <strong>Elicitation</strong>, <strong>Approval Link</strong> no navegador ou <strong>Tool Code</strong> local opcional.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">02</div>
+            <h3>Zero Publicações Duplicadas</h3>
+            <p>Uma máquina de estados finitos durável persiste cada tentativa de publicação. Quedas de rede ambíguas entram em <code>OUTCOME_UNKNOWN</code> e são resolvidas pelo Reconciler em vez de tentar novamente às cegas.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">03</div>
+            <h3>Cofre AES-256-GCM e Redação</h3>
+            <p>Tokens e segredos de aplicativo usam criptografia de envelope com KEK de 256 bits (keyring do SO, variável de ambiente ou arquivo <code>0600</code>). Flags <code>--token</code> diretas são rejeitadas e todos os logs passam por sanitização no registro de segredos.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">04</div>
+            <h3>Suporte MCP Dual-Era</h3>
+            <p>Negocia tanto o MCP moderno <code>2026-07-28</code> (MRTR e tarefas) quanto o legado <code>2025-11-25</code> (form elicitation) de forma transparente nos transportes stdio e Streamable HTTP.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">05</div>
+            <h3>SQLite WAL e PostgreSQL 17</h3>
+            <p>SQLite embutido em modo WAL sem dependências para uso local, ou PostgreSQL 17 seguro para múltiplas instâncias com paridade de schema, logs de auditoria encadeados por hash e circuit breakers por conta.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">06</div>
+            <h3><code>doctor</code> Integrado (39 Verificações)</h3>
+            <p>Execute <code>threads-instagram-mcp doctor --check=all</code> para validar configuração, permissões de KEK, SQLite WAL, concessões Meta de 90 dias, elegibilidade 2027-03-22, análise de mídia, cotas e TLS remoto.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="capabilities" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Cobertura de Plataformas</span>
+          <h2>Publicação completa no Threads e fluxos do Instagram em um único servidor</h2>
+          <p>Conjuntos modulares de ferramentas (<code>threads.read</code>, <code>threads.write</code>, <code>threads.moderation</code>, <code>ig.read</code>, <code>ig.write</code>, <code>ig.dm</code>) permitem rodar estritamente com <code>--readonly</code> ou ativar apenas o que seu fluxo precisa.</p>
+        </div>
+
+        <div class="grid grid-2">
+          <article class="card">
+            <h3>API do Threads</h3>
+            <p>Ciclo completo de conteúdo, moderação, métricas e caixa de entrada via webhooks com OAuth do Meta Threads e rastreamento de concessões de 90 dias.</p>
+            <ul class="card-list">
+              <li><strong>Publicação:</strong> posts individuais, carrosséis, sequências de múltiplos posts (<code>threads_post_chain</code>), citações, reposts, enquetes, GIFs e spoilers de texto.</li>
+              <li><strong>Respostas e Moderação:</strong> listar respostas/menções, ocultar ou reexibir respostas e aprovar/rejeitar respostas pendentes.</li>
+              <li><strong>Métricas e Caixa de Entrada:</strong> analytics de conta e posts (<code>threads_get_insights</code>), busca por palavra-chave, controle de cotas, webhooks e tarefas agendadas.</li>
+            </ul>
+            <div class="pill-row">
+              <span class="pill">threads_post</span>
+              <span class="pill">threads_post_chain</span>
+              <span class="pill">threads_reply</span>
+              <span class="pill">threads_repost</span>
+              <span class="pill">inbox_list</span>
+              <span class="pill">threads_get_insights</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>API do Instagram e DMs Seguros</h3>
+            <p>Compatível com todos os três perfis de autenticação da Meta, com validação estrita de codec/proporção de mídia e Mensagens Diretas opt-in.</p>
+            <ul class="card-list">
+              <li><strong>3 Perfis de Autenticação:</strong> <code>unified</code> (System User), <code>fb_login_page</code> (Facebook Login for Business) e <code>ig_login</code> (Instagram Login).</li>
+              <li><strong>Formatos de Mídia:</strong> imagens únicas, carrosséis (2–20 itens mistos), vídeos, Reels (<code>share_to_feed</code> e imagem de capa) e Stories via <code>ig_publish</code>.</li>
+              <li><strong>Comentários e Insights:</strong> listar, responder, ocultar, excluir comentários e consultar métricas de mídia e conta.</li>
+              <li><strong>DMs Opt-in (<code>--enable-ig-dm</code>):</strong> desativado por padrão; aplica a janela de 24h iniciada pelo cliente e a janela opt-in de 7 dias <code>HUMAN_AGENT</code> (<code>--ig-dm-human-agent</code>) com limitação de taxa por conta.</li>
+            </ul>
+            <div class="pill-row">
+              <span class="pill">ig_publish</span>
+              <span class="pill">ig_reply_comment</span>
+              <span class="pill">ig_get_insights</span>
+              <span class="pill pill-warn">--enable-ig-dm</span>
+              <span class="pill pill-ok">24h / 7d HUMAN_AGENT</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Instalação</span>
+          <h2>Instale em segundos, rode localmente ou em produção</h2>
+          <p>Escolha seu gerenciador de pacotes, imagem de contêiner, pacote para Claude Desktop ou binário assinado no GitHub Releases.</p>
+        </div>
+
+        <div class="tabs-wrap" data-tabs="install">
+          <div class="tab-list" role="tablist" aria-label="Métodos de instalação">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" tabindex="0" data-tab="npx">npx</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="homebrew">Homebrew</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="docker">Docker</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="mcpb">MCPB</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="binary">Binary</button>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="npx">
+            <p class="panel-note">Requer Node.js &gt;= 18. Baixa e executa automaticamente o binário correspondente à sua plataforma via stdio.</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>sh · npx</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>npx -y threads-instagram-mcp serve --mode=local</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="homebrew" hidden>
+            <p class="panel-note">Instale o binário Go estático nativo no macOS ou Linux pelo tap do Homebrew.</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>sh · Homebrew</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>brew install salacoste/tap/threads-instagram-mcp
+threads-instagram-mcp --version</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="docker" hidden>
+            <p class="panel-note">Imagem distroless/OCI minimalista publicada no GitHub Container Registry.</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>sh · Docker</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.0.0 serve --mode=local</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="mcpb" hidden>
+            <p class="panel-note">Pacote em um clique para Claude Desktop: baixe <code>threads-instagram-mcp_&lt;os&gt;_&lt;arch&gt;.mcpb</code> em <a href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> e abra no Claude Desktop.</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>sh · Verificar KEK e diagnóstico após instalar</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>head -c 32 /dev/urandom | base64 &gt; ~/.threads-instagram-mcp/kek.key
+chmod 600 ~/.threads-instagram-mcp/kek.key
+threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mcp/kek.key"</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="binary" hidden>
+            <p class="panel-note">Baixe o arquivo para o seu SO/arquitetura e <code>checksums.txt</code> em <a href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>, valide o SHA-256 e adicione ao seu <code>PATH</code>.</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>sh · Verificar checksum e importar token via stdin</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>sha256sum -c checksums.txt --ignore-missing
+printf '%s\n' 'EXAMPLE_THREADS_TOKEN' | threads-instagram-mcp accounts import --platform=threads --kek-file="$HOME/.threads-instagram-mcp/kek.key" --token-stdin --label=EXAMPLE_HANDLE</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="clients" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Configuração de Clientes</span>
+          <h2>Configurações prontas para os principais clientes de IA</h2>
+          <p>Todas as configurações locais via stdio seguem <code>docs/clients/</code>. Substitua <code>"npx"</code> por <code>"threads-instagram-mcp"</code> se você instalou o binário nativo diretamente.</p>
+        </div>
+
+        <div class="tabs-wrap" data-tabs="clients">
+          <div class="tab-list" role="tablist" aria-label="Configurações de clientes MCP">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" tabindex="0" data-tab="claude-desktop">Claude Desktop</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="claude-code">Claude Code</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="cursor">Cursor</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="vscode">VS Code</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="codex">Codex CLI</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="chatgpt">ChatGPT Remote</button>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="claude-desktop">
+            <p class="panel-note">macOS: <code>~/Library/Application Support/Claude/claude_desktop_config.json</code> · Windows: <code>%APPDATA%\Claude\claude_desktop_config.json</code></p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>claude_desktop_config.json</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>{
+  "mcpServers": {
+    "threads-instagram-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "threads-instagram-mcp",
+        "serve",
+        "--mode=local"
+      ]
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="claude-code" hidden>
+            <p class="panel-note">Raiz do projeto: <code>.mcp.json</code> (ou <code>~/.claude.json</code> para escopo de usuário).</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>.mcp.json</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>{
+  "mcpServers": {
+    "threads-instagram-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "threads-instagram-mcp",
+        "serve",
+        "--mode=local"
+      ]
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="cursor" hidden>
+            <p class="panel-note">Workspace: <code>.cursor/mcp.json</code> (ou <code>~/.cursor/mcp.json</code> globalmente).</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>.cursor/mcp.json</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>{
+  "mcpServers": {
+    "threads-instagram-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "threads-instagram-mcp",
+        "serve",
+        "--mode=local"
+      ]
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="vscode" hidden>
+            <p class="panel-note">Workspace: <code>.vscode/mcp.json</code> (ou <code>mcp.json</code> do usuário).</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>.vscode/mcp.json</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>{
+  "servers": {
+    "threads-instagram-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "threads-instagram-mcp",
+        "serve",
+        "--mode=local"
+      ]
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="codex" hidden>
+            <p class="panel-note">Arquivo de configuração: <code>~/.codex/config.toml</code></p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>~/.codex/config.toml</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>[mcp_servers.threads-instagram-mcp]
+command = "npx"
+args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" data-panel="chatgpt" hidden>
+            <p class="panel-note">Inicie o servidor em <code>--mode=remote</code> atrás de TLS e adicione <code>https://mcp.example.com/mcp</code> em <strong>Settings -&gt; Connectors</strong> no ChatGPT usando OAuth 2.1 + PKCE. Chamadas de escrita emitem um <code>approval_link</code> de uso único no navegador.</p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>sh · Servidor HTTPS remoto para ChatGPT Connector</span>
+                <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
+              </div>
+              <pre><code>threads-instagram-mcp serve \
+  --mode=remote \
+  --public-url=https://mcp.example.com \
+  --bind=127.0.0.1 \
+  --port=8080 \
+  --kek-file=/etc/threads-instagram-mcp/kek.key \
+  --meta-app-id=EXAMPLE_META_APP_ID \
+  --meta-app-secret=EXAMPLE_META_APP_SECRET</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="modes" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Modos de Implantação</span>
+          <h2>Um único binário, do notebook pessoal à nuvem multi-instância</h2>
+          <p>Alterne com facilidade entre stdio de desktop para usuário único, daemon HTTP em loopback e serviço remoto com OAuth 2.1.</p>
+        </div>
+
+        <div class="grid grid-3">
+          <article class="card mode-card">
+            <span class="mode-flag">--mode=local</span>
+            <h3>Stdio Local (Padrão)</h3>
+            <p>JSON-RPC via stdin/stdout com logs estritamente em stderr e SQLite WAL embutido. Confirma escritas via MRTR, elicitation ou <code>--confirm-tool-code</code> opcional.</p>
+          </article>
+
+          <article class="card mode-card">
+            <span class="mode-flag">--mode=daemon</span>
+            <h3>Daemon HTTP Local</h3>
+            <p>Servidor HTTP exclusivo de loopback (<code>127.0.0.1:8765</code>) protegido por token bearer de 256 bits no cofre, proteção de <code>Host</code>/<code>Origin</code> contra DNS rebinding e formulários MRTR/elicitation embutidos.</p>
+          </article>
+
+          <article class="card mode-card">
+            <span class="mode-flag">--mode=remote</span>
+            <h3>HTTPS Remoto + OAuth 2.1</h3>
+            <p>Exige <code>--public-url</code> em <code>https://</code> e KEK. Expõe OAuth 2.1 + PKCE, callbacks da Meta, links de navegador <code>/approve/*</code>, webhooks, métricas Prometheus e bloqueio multi-instância no PostgreSQL 17.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Documentação e Guias</span>
+          <h2>Guias operacionais passo a passo</h2>
+          <p>Documentação de referência completa (em inglês e russo) no repositório do GitHub.</p>
+        </div>
+
+        <div class="grid grid-docs">
+          <a class="card card-link" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/meta-app-setup.md" target="_blank" rel="noopener noreferrer">
+            <h3>Configuração do Meta App</h3>
+            <p>Crie o Meta App, convide Threads Testers, habilite os escopos necessários, configure URIs de redirecionamento HTTPS e importe tokens com segurança.</p>
+            <span class="card-meta">docs/meta-app-setup.md -&gt;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/first-post-checklist.md" target="_blank" rel="noopener noreferrer">
+            <h3>Checklist do Primeiro Post</h3>
+            <p>Verificação ponta a ponta desde a geração da KEK e pré-checagens do <code>doctor</code> até o primeiro post confirmado e <code>audit verify</code>.</p>
+            <span class="card-meta">docs/first-post-checklist.md -&gt;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/clients.md" target="_blank" rel="noopener noreferrer">
+            <h3>Configurações de Clientes</h3>
+            <p>Configurações prontas para copiar e colar no Claude Desktop, Claude Code, Cursor, VS Code, Codex CLI e ChatGPT Remote Connector.</p>
+            <span class="card-meta">docs/clients.md -&gt;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/confirm-channels.md" target="_blank" rel="noopener noreferrer">
+            <h3>Canais de Confirmação</h3>
+            <p>Como <code>mrtr</code>, <code>elicitation</code>, <code>approval_link</code>, <code>tool_code</code>, <code>scheduled</code> e <code>deny</code> fail-closed protegem cada escrita.</p>
+            <span class="card-meta">docs/confirm-channels.md -&gt;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/doctor.md" target="_blank" rel="noopener noreferrer">
+            <h3>Referência do Doctor</h3>
+            <p>Todos os 39 códigos de diagnóstico cobrindo KEK, SQLite WAL, concessões de 90 dias, elegibilidade 2027-03-22, staging de mídia e TLS remoto.</p>
+            <span class="card-meta">docs/doctor.md -&gt;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/modes.md" target="_blank" rel="noopener noreferrer">
+            <h3>Modos de Implantação</h3>
+            <p>Referência de flags e proteções de segurança para implantações <code>local</code> stdio, <code>local-daemon</code> HTTP e <code>remote</code> OAuth 2.1.</p>
+            <span class="card-meta">docs/modes.md -&gt;</span>
+          </a>
+
+          <a class="card card-link" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/guides/instagram-dms.md" target="_blank" rel="noopener noreferrer">
+            <h3>Guia de DMs do Instagram</h3>
+            <p>Matriz de políticas do <code>--enable-ig-dm</code> opt-in, permissões de Advanced Access, janelas de 24h e 7d <code>HUMAN_AGENT</code> e limites de taxa.</p>
+            <span class="card-meta">docs/guides/instagram-dms.md -&gt;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>threads-instagram-mcp</strong> · Código aberto sob a <a href="https://github.com/salacoste/threads-instagram-mcp/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Licença MIT</a>
+      </div>
+
+      <nav class="footer-links" aria-label="Links do rodapé">
+        <a href="https://github.com/salacoste/threads-instagram-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/salacoste/threads-instagram-mcp/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Política de Segurança</a>
+        <a href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="../en/" hreflang="en" data-lang="en">EN</a>
+        <a href="../ru/" hreflang="ru" data-lang="ru">RU</a>
+        <a href="../es/" hreflang="es" data-lang="es">ES</a>
+        <a href="../pt/" hreflang="pt" data-lang="pt">PT</a>
+      </nav>
+    </div>
+  </footer>
+
+  <div id="copy-toast" class="copy-toast" role="status" aria-live="polite"></div>
+</body>
+</html>

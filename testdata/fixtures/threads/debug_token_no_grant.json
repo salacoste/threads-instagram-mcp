@@ -1,0 +1,20 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/reference/v19.0/debug_token",
+  "_redacted": true,
+  "_endpoint": "oauth_access_token",
+  "_status": 200,
+  "_note": "debug_token response omitting data_access_expires_at to exercise the connected_at + 90d fallback.",
+  "body": {
+    "data": {
+      "app_id": "app_1",
+      "type": "USER",
+      "is_valid": true,
+      "user_id": "17841400000000001",
+      "expires_at": 1801267200,
+      "scopes": [
+        "threads_basic"
+      ]
+    }
+  }
+}

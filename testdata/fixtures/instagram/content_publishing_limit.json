@@ -1,0 +1,19 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit",
+  "_redacted": true,
+  "_endpoint": "ig_publishing_limit",
+  "_status": 200,
+  "_note": "Synthesized IG content_publishing_limit initial state (quota_total=50, quota_duration=86400).",
+  "body": {
+    "data": [
+      {
+        "config": {
+          "quota_total": 50,
+          "quota_duration": 86400
+        },
+        "quota_usage": 0
+      }
+    ]
+  }
+}

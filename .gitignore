@@ -1,0 +1,28 @@
+# secrets — never commit
+.env
+.env.*
+*.pem
+*.key
+!spec/allowed_signers
+.claude/settings.local.json
+# build
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+# local state
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+
+# Local agent runtime state (not project artifacts)
+.omc/
+.clawhip/
+.claude/sessions/
+.claude/state/
+.claude/skills/
+skills-lock.json
+_bmad/
+_bmad-output/

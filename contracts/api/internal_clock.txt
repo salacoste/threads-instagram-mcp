@@ -1,0 +1,11 @@
+method (Clock) NewTimer(d time.Duration) Timer
+method (Clock) Now() time.Time
+method (Clock) Sleep(ctx context.Context, d time.Duration) error
+method (Real) NewTimer(d time.Duration) Timer
+method (Real) Now() time.Time
+method (Real) Sleep(ctx context.Context, d time.Duration) error
+method (Timer) C() <-chan time.Time
+method (Timer) Stop() bool
+type Clock interface
+type Real struct
+type Timer interface

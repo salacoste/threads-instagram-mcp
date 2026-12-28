@@ -1,0 +1,44 @@
+[
+  {
+    "first": "text_attachment",
+    "second": "poll",
+    "kind": "conflict",
+    "reason": "text_attachment cannot be combined with poll"
+  },
+  {
+    "first": "gif",
+    "second": "media",
+    "kind": "conflict",
+    "reason": "gif cannot be combined with media"
+  },
+  {
+    "first": "poll",
+    "second": "media",
+    "kind": "conflict",
+    "reason": "poll cannot be combined with media"
+  },
+  {
+    "first": "ghost",
+    "second": "poll",
+    "kind": "conflict",
+    "reason": "ghost post cannot include a poll"
+  },
+  {
+    "first": "ghost",
+    "second": "reply_to",
+    "kind": "conflict",
+    "reason": "ghost post cannot be a reply"
+  },
+  {
+    "first": "media",
+    "second": "spoiler_media",
+    "kind": "requires",
+    "reason": "spoiler_media requires media"
+  },
+  {
+    "first": "text",
+    "second": "text_spoilers",
+    "kind": "requires",
+    "reason": "text_spoilers requires text"
+  }
+]

@@ -1,0 +1,79 @@
+# T-15-04-18 T-15-04-19 T-15-04-20
+# FR-101 AC1
+# CLI full doctor health checks: healthy DB + KEK (exit 0), missing/mismatched KEK
+# and tampered audit chain (exit 1), JSON output with stable codes, and zero secret leakage.
+
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+
+# 1. Seed a healthy migrated DB with one imported account using a marker secret token.
+stdin marker_tok.txt
+exitcode 0 $BIN accounts import --platform=threads --db-path=$WORK/healthy.db --token-stdin --label=alice --skip-verify
+
+# 2. Healthy DB + valid KEK in JSON mode -> exit 0, stable codes present, zero secret leakage.
+exitcode 0 $BIN doctor --check=all --db-path=$WORK/healthy.db --json
+stdout '"ok":\s*true'
+stdout '"code":\s*"config_ok"'
+stdout '"code":\s*"kek_ok"'
+stdout '"code":\s*"store_ok"'
+stdout '"code":\s*"accounts_ok"'
+stdout '"code":\s*"media_ok"'
+stdout '"code":\s*"quota_ok"'
+stdout '"code":\s*"audit_chain_ok"'
+stdout '"code":\s*"remote_security_skipped"'
+! stdout 'MARKER_META_TOKEN_1a2b3c4d'
+! stderr 'MARKER_META_TOKEN_1a2b3c4d'
+! stdout 'ERERERERERERERERERERERERERERERERERERERERERE='
+! stderr 'ERERERERERERERERERERERERERERERERERERERERERE='
+
+# 3. Healthy DB + valid KEK in text mode -> exit 0, zero secret leakage.
+exitcode 0 $BIN doctor --db-path=$WORK/healthy.db
+stdout '\[ok\] config \(config_ok\):'
+stdout '\[ok\] kek \(kek_ok\):'
+stdout '\[ok\] store \(store_ok\):'
+stdout '\[ok\] audit_chain \(audit_chain_ok\):'
+! stdout 'MARKER_META_TOKEN_1a2b3c4d'
+! stderr 'MARKER_META_TOKEN_1a2b3c4d'
+
+# 4. Mismatched KEK -> exit 1 with kek_mismatch, zero KEK leakage.
+env THREADS_INSTAGRAM_MCP_KEK=IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=
+exitcode 1 $BIN doctor --check=all --db-path=$WORK/healthy.db --format=json
+stdout '"ok":\s*false'
+stdout '"code":\s*"kek_mismatch"'
+! stdout 'IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI='
+! stderr 'IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI='
+
+# 5. Missing KEK file -> exit 1 with kek_unavailable.
+env THREADS_INSTAGRAM_MCP_KEK=
+exitcode 1 $BIN doctor --check=all --db-path=$WORK/healthy.db --kek-file=$WORK/does-not-exist.kek --json
+stdout '"ok":\s*false'
+stdout '"code":\s*"kek_unavailable"'
+
+# 6. Tampered audit chain -> exit 1 with audit_chain_broken and first_bad_seq.
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+cp $WORK/healthy.db $WORK/tampered.db
+exec python3 tamper_audit.py $WORK/tampered.db
+exitcode 1 $BIN doctor --check=all --db-path=$WORK/tampered.db --json
+stdout '"ok":\s*false'
+stdout '"code":\s*"audit_chain_broken"'
+stdout '"first_bad_seq":\s*1'
+
+# 7. Remote mode without HTTPS public_url -> exit 1 with public_url_not_https.
+exitcode 1 $BIN doctor --check=remote_security --mode=remote --public-url=http://example.com --json
+stdout '"ok":\s*false'
+stdout '"code":\s*"public_url_not_https"'
+
+# 8. Invalid --check value -> exit 2.
+exitcode 2 $BIN doctor --check=bogus
+stderr 'invalid --check'
+
+-- marker_tok.txt --
+MARKER_META_TOKEN_1a2b3c4d
+-- tamper_audit.py --
+import sqlite3
+import sys
+
+conn = sqlite3.connect(sys.argv[1])
+conn.execute("DROP TRIGGER IF EXISTS trg_audit_log_no_update")
+conn.execute("UPDATE audit_log SET detail_json='{\"tampered\":true}' WHERE seq=1")
+conn.commit()
+conn.close()

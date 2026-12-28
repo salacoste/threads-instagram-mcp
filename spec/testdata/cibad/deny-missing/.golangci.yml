@@ -1,0 +1,48 @@
+# Lint configuration (architecture section 13). golangci-lint v2 format.
+# The frozen analyzer is a module plugin (see .custom-gcl.yml, built by CI with `golangci-lint custom`).
+# Never add an exclusion for frozenanalyzer: spec/ci_test.go (TestGolangci_LintersAndAnalyzer) fails on it.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - exhaustive
+    - gochecksumtype
+    - nilaway
+    - depguard
+    - forbidigo
+    - gosec
+    - frozenanalyzer
+  settings:
+    depguard:
+      rules:
+        prod-no-test-doubles:
+          files:
+            - "!$test"
+            - "!**/cmd/threads-instagram-mcp-fake/**"
+          deny:
+            - pkg: github.com/salacoste/threads-instagram-mcp/internal/testkit
+              desc: test doubles must not be imported by production code
+            - pkg: github.com/salacoste/threads-instagram-mcp/metafake
+              desc: metafake must not be imported by production code
+    forbidigo:
+      forbid:
+        - pattern: ^testing\.Testing$
+          msg: production code must not detect that it runs under test
+        - pattern: ^http\.DefaultClient$
+          msg: inject a Doer with an explicit transport
+    custom:
+      nilaway:
+        type: module
+        description: nil-flow analysis
+        original-url: go.uber.org/nilaway
+      frozenanalyzer:
+        type: module
+        description: forbids test skipping, test detection, CI branching, testkit imports, build tags and http.DefaultClient
+        original-url: github.com/salacoste/threads-instagram-mcp/tools/freeze/analyzer
+        settings:
+          frozen-globs: internal/**/*_test.go,tools/freeze/**/*_test.go,spec/**/*_test.go
+          allowlist: tools/freeze/analyzer/allowlist.txt

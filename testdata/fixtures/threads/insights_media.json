@@ -1,0 +1,35 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/insights",
+  "_redacted": true,
+  "_endpoint": "insights_media",
+  "_status": 200,
+  "body": {
+    "data": [
+      {
+        "name": "likes",
+        "period": "lifetime",
+        "values": [
+          {
+            "value": 100
+          }
+        ],
+        "title": "Likes",
+        "description": "The number of likes on your post.",
+        "id": "1234567/insights/likes/lifetime"
+      },
+      {
+        "name": "replies",
+        "period": "lifetime",
+        "values": [
+          {
+            "value": 10
+          }
+        ],
+        "title": "Replies",
+        "description": "The number of replies on your post.",
+        "id": "1234567/insights/replies/lifetime"
+      }
+    ]
+  }
+}

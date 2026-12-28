@@ -1,0 +1,10 @@
+spec/**
+metafake/**
+testdata/fixtures/**
+contracts/api/**
+internal/testkit/**
+internal/**/*_test.go
+tools/freeze/**
+.golangci.yml
+.github/workflows/**
+CODEOWNERS

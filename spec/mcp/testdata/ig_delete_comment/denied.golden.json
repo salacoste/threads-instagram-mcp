@@ -1,0 +1,11 @@
+{
+  "error": {
+    "details": {
+      "reason": "destructive_requires_human"
+    },
+    "hint": "destructive operations require human confirmation via an MCP client with MRTR or elicitation form support",
+    "kind": "confirmation_denied",
+    "message": "destructive_requires_human",
+    "retryable": false
+  }
+}

@@ -1,0 +1,60 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in threads-instagram-mcp
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. Please **never** paste tokens, KEK values, Meta App Secrets, or private credentials.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Exact CLI flags, MCP tool call (with redacted/example values), or steps.
+      placeholder: |
+        1. Start with `threads-instagram-mcp serve --mode=local`
+        2. Call `threads_post` with ...
+        3. Observe error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Deployment Mode
+      options:
+        - local (stdio)
+        - local-daemon (HTTP loopback)
+        - remote (HTTPS + OAuth 2.1)
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database Backend
+      options:
+        - SQLite (WAL)
+        - PostgreSQL 17
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version & Environment
+      description: Output of `threads-instagram-mcp --version`, OS, and MCP client (Claude Desktop, Cursor, VS Code, etc.).
+      placeholder: "v1.0.0 on macOS arm64, Claude Desktop"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor / Redacted Logs (optional)
+      description: Output of `threads-instagram-mcp doctor --check=all --json` (verify no secrets are included).
+      render: json

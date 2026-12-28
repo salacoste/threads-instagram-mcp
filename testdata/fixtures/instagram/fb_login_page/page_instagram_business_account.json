@@ -1,0 +1,14 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/get-started",
+  "_redacted": true,
+  "_endpoint": "ig_page_account",
+  "_status": 200,
+  "_note": "Synthesized Facebook Login GET /v22.0/{page-id}?fields=instagram_business_account response (NEEDS-LIVE-FIXTURE Q3).",
+  "body": {
+    "id": "109876543210001",
+    "instagram_business_account": {
+      "id": "17841400000010002"
+    }
+  }
+}

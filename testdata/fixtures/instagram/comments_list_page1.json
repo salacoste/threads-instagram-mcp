@@ -1,0 +1,39 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-17-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media/comments",
+  "_redacted": true,
+  "_endpoint": "ig_comments_list",
+  "_status": 200,
+  "_note": "Synthesized IG comments list page 1 with replies, paging.cursors.after, and paging.next.",
+  "body": {
+    "data": [
+      {
+        "id": "igc_001",
+        "text": "Sample comment 1",
+        "timestamp": "2026-12-01T12:00:00+0000",
+        "username": "commenter_01",
+        "like_count": 3,
+        "hidden": false,
+        "replies": {
+          "data": [
+            {
+              "id": "igc_003_r1",
+              "text": "Sample reply",
+              "timestamp": "2026-12-01T12:05:00+0000",
+              "username": "metafake_ig_biz",
+              "like_count": 0,
+              "hidden": false
+            }
+          ]
+        }
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "BEFORE_CURSOR",
+        "after": "AFTER_CURSOR"
+      },
+      "next": "https://graph.facebook.com/v22.0/igm_1/comments?limit=20&after=AFTER_CURSOR"
+    }
+  }
+}

@@ -1,0 +1,61 @@
+# Non-blocking jobs (architecture section 13: mutation, flaky, fuzz, weekly vuln).
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flaky:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: L1-L3 under -count=100
+        run: go test -race -count=100 -shuffle=on $(go list ./... | grep -v /spec/)
+
+  mutation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: install gremlins
+        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@latest
+      - name: mutate the logic packages
+        run: |
+          for pkg in ops confirm publish quota tools; do
+            gremlins unleash ./internal/${pkg}
+          done
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: fuzz the parsers
+        run: |
+          go test ./internal/tools -run '^$' -fuzz '^FuzzParsePost$' -fuzztime=5m
+          go test ./internal/confirm -run '^$' -fuzz '^FuzzRequestState$' -fuzztime=5m
+          go test ./internal/webhook -run '^$' -fuzz '^FuzzWebhookSignature$' -fuzztime=5m
+          go test ./internal/meta/graph -run '^$' -fuzz '^FuzzGraphErrorDecode$' -fuzztime=5m
+
+  vuln:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

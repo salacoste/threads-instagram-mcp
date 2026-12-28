@@ -1,0 +1,15 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 400,
+  "body": {
+    "error": {
+      "message": "Unrecognized upstream error",
+      "type": "OAuthException",
+      "code": 99999,
+      "fbtrace_id": "A0000099999"
+    }
+  }
+}

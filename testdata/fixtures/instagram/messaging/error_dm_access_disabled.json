@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-20-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api",
+  "_redacted": true,
+  "_endpoint": "ig_dm_send",
+  "_status": 403,
+  "_note": "Synthesized Meta OAuthException code 200 when 'Allow access to messages' is disabled in Instagram app settings (NEEDS-LIVE-FIXTURE).",
+  "body": {
+    "error": {
+      "message": "(#200) Allow access to messages is disabled in Instagram app settings",
+      "type": "OAuthException",
+      "code": 200,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

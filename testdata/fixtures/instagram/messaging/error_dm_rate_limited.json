@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-20-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api",
+  "_redacted": true,
+  "_endpoint": "ig_dm_send",
+  "_status": 429,
+  "_note": "Synthesized Meta OAuthException code 4 when per-account messaging rate limit (2 sends/s) is exceeded (NEEDS-LIVE-FIXTURE).",
+  "body": {
+    "error": {
+      "message": "(#4) Messaging rate limit exceeded",
+      "type": "OAuthException",
+      "code": 4,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

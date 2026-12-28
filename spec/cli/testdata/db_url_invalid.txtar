@@ -1,0 +1,11 @@
+# T-18-02-6
+# FR-120 AC1
+# An unknown --db scheme (or postgres URL without host) fails startup with exit 2 and names --db on stderr.
+
+exitcode 2 $BIN serve --mode=local --db=mysql://x
+stderr '--db'
+! stdout .
+
+exitcode 2 $BIN serve --mode=local --db=postgres:///nohost
+stderr '--db'
+! stdout .

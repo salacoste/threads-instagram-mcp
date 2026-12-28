@@ -1,0 +1,161 @@
+name: install-matrix
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to verify (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+
+jobs:
+  npx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: verify npx install and --version
+        shell: bash
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          OUT="$(npx -y "threads-instagram-mcp@${VERSION}" --version)"
+          echo "Output: ${OUT}"
+          case "${OUT}" in
+            "threads-instagram-mcp ${VERSION}"*|"threads-instagram-mcp v${VERSION}"*) ;;
+            *)
+              echo "unexpected --version output: ${OUT}" >&2
+              exit 1
+              ;;
+          esac
+
+  docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: verify docker image --version
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          IMAGE="ghcr.io/${{ github.repository_owner }}/threads-instagram-mcp:${VERSION}"
+          OUT="$(docker run --rm "${IMAGE}" --version)"
+          echo "Output: ${OUT}"
+          case "${OUT}" in
+            "threads-instagram-mcp ${VERSION}"*|"threads-instagram-mcp v${VERSION}"*) ;;
+            *)
+              echo "unexpected --version output: ${OUT}" >&2
+              exit 1
+              ;;
+          esac
+
+  homebrew:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: verify homebrew cask install and --version
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          brew install "${{ github.repository_owner }}/tap/threads-instagram-mcp"
+          OUT="$(threads-instagram-mcp --version)"
+          echo "Output: ${OUT}"
+          case "${OUT}" in
+            "threads-instagram-mcp ${VERSION}"*|"threads-instagram-mcp v${VERSION}"*) ;;
+            *)
+              echo "unexpected --version output: ${OUT}" >&2
+              exit 1
+              ;;
+          esac
+
+  mcpb:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: threads-instagram-mcp_linux_amd64.mcpb
+            bin: threads-instagram-mcp
+          - os: macos-latest
+            asset: threads-instagram-mcp_darwin_arm64.mcpb
+            bin: threads-instagram-mcp
+          - os: windows-latest
+            asset: threads-instagram-mcp_windows_amd64.mcpb
+            bin: threads-instagram-mcp.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: download and verify mcpb bundle
+        shell: bash
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/${{ matrix.asset }}"
+          mkdir -p bundle
+          curl -fsSL -o bundle/pkg.mcpb "${URL}"
+          unzip -q bundle/pkg.mcpb -d bundle/unpacked
+          chmod +x "bundle/unpacked/${{ matrix.bin }}" || true
+          OUT="$("./bundle/unpacked/${{ matrix.bin }}" --version)"
+          echo "Output: ${OUT}"
+          case "${OUT}" in
+            "threads-instagram-mcp ${VERSION}"*|"threads-instagram-mcp v${VERSION}"*) ;;
+            *)
+              echo "unexpected --version output: ${OUT}" >&2
+              exit 1
+              ;;
+          esac
+
+  stdio-handshake:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: verify MCP stdio initialize handshake
+        shell: bash
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          DATA_DIR="$(mktemp -d)"
+          REQ='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"install-matrix","version":"1.0.0"}}}'
+          RESP="$(printf '%s\n' "${REQ}" | THREADS_INSTAGRAM_MCP_DATA_DIR="${DATA_DIR}" timeout 5 npx -y "threads-instagram-mcp@${VERSION}" serve --mode=local | head -n 1)"
+          echo "Response: ${RESP}"
+          echo "${RESP}" | grep -q '"result"'
+
+  perf-report:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: go.mod
+      - name: check binary size and cold-start latency via tools/perfreport
+        shell: bash
+        run: |
+          EXT=""
+          if [ "${RUNNER_OS}" = "Windows" ]; then EXT=".exe"; fi
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${RELEASE_TAG#v}" -o "threads-instagram-mcp${EXT}" ./cmd/threads-instagram-mcp
+          go run ./tools/perfreport \
+            -binary "./threads-instagram-mcp${EXT}" \
+            -runs 10 \
+            -max-size-mib 30 \
+            -max-cold-start-ms 500 \
+            -out "perf-report-${{ matrix.os }}.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: perf-report-${{ matrix.os }}
+          path: perf-report-${{ matrix.os }}.json

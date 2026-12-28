@@ -1,0 +1,147 @@
+const DefaultIGPollBudget time.Duration = 300000000000
+const DefaultIGPollInitial time.Duration = 2000000000
+const DefaultIGPollMax time.Duration = 30000000000
+const DefaultIGVideoPollBudget time.Duration = 900000000000
+const DefaultIGVideoPollInitial time.Duration = 5000000000
+const DefaultIGVideoPollMax time.Duration = 60000000000
+const DefaultPollBudget time.Duration = 300000000000
+const DefaultPollInitial time.Duration = 1000000000
+const DefaultPollMax time.Duration = 30000000000
+const DefaultPublishTimeout time.Duration = 120000000000
+const DefaultReconcileCallTimeout time.Duration = 10000000000
+const DefaultReconcileInitial time.Duration = 30000000000
+const DefaultReconcileMaxAttempts untyped int = 6
+const DefaultReconcileSweepInterval time.Duration = 30000000000
+const MaxRescheduleWindow time.Duration = 86400000000000
+const NotificationKindOperationFailed untyped string = "operation_failed"
+const NotificationKindReconcileExhausted untyped string = "reconcile_exhausted"
+const NotificationKindResourceUpdated untyped string = "resource_updated"
+const OutcomeUnknownHint untyped string = "do not retry; wait for reconcile; check operation_get"
+field ApprovedDeps.AuditHook github.com/salacoste/threads-instagram-mcp/internal/ops.AuditHook
+field ApprovedDeps.Clock github.com/salacoste/threads-instagram-mcp/internal/clock.Clock
+field ApprovedDeps.Codec *github.com/salacoste/threads-instagram-mcp/internal/confirm.StateCodec
+field ApprovedDeps.CodecFn func(ctx context.Context) (*github.com/salacoste/threads-instagram-mcp/internal/confirm.StateCodec, error)
+field ApprovedDeps.DB *github.com/salacoste/threads-instagram-mcp/internal/store.DB
+field ApprovedDeps.Enqueuer github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer
+field ApprovedDeps.Exec *Executor
+field ApprovedDeps.GrantKey func(ctx context.Context) ([]byte, error)
+field ApprovedDeps.Notifier github.com/salacoste/threads-instagram-mcp/internal/domain.Notifier
+field ApprovedDeps.Ops *github.com/salacoste/threads-instagram-mcp/internal/ops.Service
+field ApprovedJobPayload.Grant github.com/salacoste/threads-instagram-mcp/internal/confirm.ScheduledGrant "json:\"grant\""
+field ApprovedJobPayload.OpID string "json:\"op_id\""
+field ChainLinkState.ChildIDs []string "json:\"child_ids,omitempty\""
+field ChainLinkState.ContainerID string "json:\"container_id,omitempty\""
+field ChainLinkState.Error *OpError "json:\"error,omitempty\""
+field ChainLinkState.Index int "json:\"index\""
+field ChainLinkState.MediaID string "json:\"media_id,omitempty\""
+field ChainLinkState.Permalink string "json:\"permalink,omitempty\""
+field ChainLinkState.Phase github.com/salacoste/threads-instagram-mcp/internal/domain.Phase "json:\"phase\""
+field ContainerRecord.ChildIDs []string "json:\"child_ids,omitempty\""
+field ContainerRecord.ContainerID string "json:\"container_id\""
+field ExecutorDeps.API github.com/salacoste/threads-instagram-mcp/internal/meta/threads.ThreadsAPI
+field ExecutorDeps.Accounts *github.com/salacoste/threads-instagram-mcp/internal/accounts.Registry
+field ExecutorDeps.AuditHook github.com/salacoste/threads-instagram-mcp/internal/ops.AuditHook
+field ExecutorDeps.Clock github.com/salacoste/threads-instagram-mcp/internal/clock.Clock
+field ExecutorDeps.DB *github.com/salacoste/threads-instagram-mcp/internal/store.DB
+field ExecutorDeps.Guard UpstreamObserver
+field ExecutorDeps.IGClientFactory func(ctx context.Context, accountID string) (github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Client, error)
+field ExecutorDeps.IGDMHumanAgentEnabled bool
+field ExecutorDeps.Media MediaResolver
+field ExecutorDeps.Notifier github.com/salacoste/threads-instagram-mcp/internal/domain.Notifier
+field ExecutorDeps.PollBudget time.Duration
+field ExecutorDeps.PollInitial time.Duration
+field ExecutorDeps.PollMax time.Duration
+field ExecutorDeps.PublishTimeout time.Duration
+field ExecutorDeps.Quota QuotaApplier
+field ExecutorDeps.TokenProvider AccountTokenProvider
+field IGCommentDeleteResult.AlreadyAbsent bool "json:\"already_absent,omitempty\""
+field OpError.Code string "json:\"error_code\""
+field OpError.Details map[string]any "json:\"details,omitempty\""
+field OpError.Hint string "json:\"hint,omitempty\""
+field OpError.Kind string "json:\"kind,omitempty\""
+field OpError.Message string "json:\"message\""
+field OpError.Retryable bool "json:\"retryable\""
+field OpError.Upstream *OpUpstreamError "json:\"upstream,omitempty\""
+field OpUpstreamError.ErrorCode int "json:\"error_code,omitempty\""
+field OpUpstreamError.FBTraceID string "json:\"fbtrace_id,omitempty\""
+field OpUpstreamError.Message string "json:\"message\""
+field OpUpstreamError.Subcode int "json:\"subcode,omitempty\""
+field ReconcileJobPayload.OpID string "json:\"op_id\""
+field ReconcilerDeps.API github.com/salacoste/threads-instagram-mcp/internal/meta/threads.ThreadsAPI
+field ReconcilerDeps.Accounts *github.com/salacoste/threads-instagram-mcp/internal/accounts.Registry
+field ReconcilerDeps.AuditHook github.com/salacoste/threads-instagram-mcp/internal/ops.AuditHook
+field ReconcilerDeps.CallTimeout time.Duration
+field ReconcilerDeps.Clock github.com/salacoste/threads-instagram-mcp/internal/clock.Clock
+field ReconcilerDeps.DB *github.com/salacoste/threads-instagram-mcp/internal/store.DB
+field ReconcilerDeps.Guard UpstreamObserver
+field ReconcilerDeps.IGClientFactory func(ctx context.Context, accountID string) (github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Client, error)
+field ReconcilerDeps.MaxAttempts int
+field ReconcilerDeps.Media MediaResolver
+field ReconcilerDeps.Notifier github.com/salacoste/threads-instagram-mcp/internal/domain.Notifier
+field ReconcilerDeps.PollBudget time.Duration
+field ReconcilerDeps.PollInitial time.Duration
+field ReconcilerDeps.PollMax time.Duration
+field ReconcilerDeps.PublishTimeout time.Duration
+field ReconcilerDeps.Quota QuotaApplier
+field ReconcilerDeps.ReconcileInitial time.Duration
+field ReconcilerDeps.SweepInterval time.Duration
+field ReconcilerDeps.TokenProvider AccountTokenProvider
+field ScheduledDeps.Accounts *github.com/salacoste/threads-instagram-mcp/internal/accounts.Registry
+field ScheduledDeps.AuditHook github.com/salacoste/threads-instagram-mcp/internal/ops.AuditHook
+field ScheduledDeps.Clock github.com/salacoste/threads-instagram-mcp/internal/clock.Clock
+field ScheduledDeps.Codec *github.com/salacoste/threads-instagram-mcp/internal/confirm.StateCodec
+field ScheduledDeps.CodecFn func(ctx context.Context) (*github.com/salacoste/threads-instagram-mcp/internal/confirm.StateCodec, error)
+field ScheduledDeps.DB *github.com/salacoste/threads-instagram-mcp/internal/store.DB
+field ScheduledDeps.Enqueuer github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer
+field ScheduledDeps.Exec *Executor
+field ScheduledDeps.Guard *github.com/salacoste/threads-instagram-mcp/internal/quota.Guard
+field ScheduledDeps.Notifier github.com/salacoste/threads-instagram-mcp/internal/domain.Notifier
+func BucketForKind(kind github.com/salacoste/threads-instagram-mcp/internal/domain.Kind) (github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket, bool)
+func ChainLinkQuotaOpID(opID string, linkIndex int) string
+func EnqueueReconcileJob(ctx context.Context, enq github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer, opID string, runAt time.Time) (github.com/salacoste/threads-instagram-mcp/internal/jobs.JobID, error)
+func MatchIGDMOutbound(msgs []github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.DMMessage, igUserID string, wantText string, publishingAt time.Time) (github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.DMMessage, bool)
+func MatchIGReply(replies []github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Comment, accountHandle string, wantText string, publishingAt time.Time) (github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Comment, bool)
+func NewApprovedHandler(deps ApprovedDeps) github.com/salacoste/threads-instagram-mcp/internal/jobs.Handler
+func NewExecutor(deps ExecutorDeps) *Executor
+func NewReconcileHandler(rec *Reconciler) github.com/salacoste/threads-instagram-mcp/internal/jobs.Handler
+func NewReconciler(deps ReconcilerDeps) *Reconciler
+func NewScheduledHandler(deps ScheduledDeps) github.com/salacoste/threads-instagram-mcp/internal/jobs.Handler
+func ParseChainLinks(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) ([]ChainLinkState, error)
+func ParseContainerRecord(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (ContainerRecord, error)
+func ParseIGCommentDeleteResult(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) IGCommentDeleteResult
+func ParseOpError(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (OpError, bool)
+func ReconcileJobDedupeKey(opID string) string
+func ReconcilerHandledPhases() []github.com/salacoste/threads-instagram-mcp/internal/domain.Phase
+func StartupSweep(ctx context.Context, rec *Reconciler, enq github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer) (int, error)
+method (*Executor) Execute(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Executor) Resume(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Executor) WithIGDMHumanAgentEnabled(enabled bool) *Executor
+method (*Executor) WithInstagramClientFactory(fn func(ctx context.Context, accountID string) (github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Client, error)) *Executor
+method (*Reconciler) ReconcileDue(ctx context.Context) (int, error)
+method (*Reconciler) ReconcileOne(ctx context.Context, opID string) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Reconciler) Run(ctx context.Context) error
+method (*Reconciler) Startup(ctx context.Context) (int, error)
+method (*Reconciler) SweepStuck(ctx context.Context) (int, error)
+method (*Reconciler) WithInstagramClientFactory(fn func(ctx context.Context, accountID string) (github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Client, error)) *Reconciler
+method (AccountTokenProvider) UseAccount(ctx context.Context, principalID string, accountID string, fn func(ctx context.Context, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountRef, token string, scopes []string) error) error
+method (MediaResolver) Get(ctx context.Context, principalID string, id string) (github.com/salacoste/threads-instagram-mcp/internal/media.StagedMedia, error)
+method (MediaResolver) MarkPublished(ctx context.Context, id string, at time.Time) error
+method (QuotaApplier) ApplyPhase(ctx context.Context, opID string, phase github.com/salacoste/threads-instagram-mcp/internal/domain.Phase) error
+method (UpstreamObserver) ObserveUpstream(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket, upstreamErr error) error
+type AccountTokenProvider interface
+type ApprovedDeps struct
+type ApprovedJobPayload struct
+type ChainLinkState struct
+type ContainerRecord struct
+type Executor struct
+type ExecutorDeps struct
+type IGCommentDeleteResult struct
+type MediaResolver interface
+type OpError struct
+type OpUpstreamError struct
+type QuotaApplier interface
+type ReconcileJobPayload struct
+type Reconciler struct
+type ReconcilerDeps struct
+type ScheduledDeps struct
+type UpstreamObserver interface

@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 401,
+  "body": {
+    "error": {
+      "message": "Error validating access token: Session has expired.",
+      "type": "OAuthException",
+      "code": 190,
+      "error_subcode": 463,
+      "fbtrace_id": "A0000190463"
+    }
+  }
+}

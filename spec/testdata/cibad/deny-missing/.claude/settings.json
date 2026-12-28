@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/spec/**)",
+      "Write(/spec/**)",
+      "Edit(/testdata/fixtures/**)",
+      "Write(/testdata/fixtures/**)",
+      "Edit(/contracts/api/**)",
+      "Write(/contracts/api/**)",
+      "Edit(/internal/testkit/**)",
+      "Write(/internal/testkit/**)",
+      "Edit(/internal/**/*_test.go)",
+      "Write(/internal/**/*_test.go)",
+      "Edit(/tools/freeze/**)",
+      "Write(/tools/freeze/**)",
+      "Edit(/.golangci.yml)",
+      "Write(/.golangci.yml)",
+      "Edit(/.github/workflows/**)",
+      "Write(/.github/workflows/**)",
+      "Edit(/CODEOWNERS)",
+      "Write(/CODEOWNERS)",
+      "Edit(/spec/FROZEN.lock)",
+      "Write(/spec/FROZEN.lock)",
+      "Bash(git add spec/FROZEN.lock:*)",
+      "Bash(git commit spec/FROZEN.lock:*)",
+      "Bash(git commit -a:*)",
+      "Bash(git commit --all:*)"
+    ]
+  }
+}

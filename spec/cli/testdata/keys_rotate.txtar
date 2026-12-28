@@ -1,0 +1,55 @@
+# T-03-03-5 T-03-03-6
+# FR-012 AC1 AC2
+# CLI keys rotate rewraps all sealed rows under a new KEK in one transaction, never prints raw KEK bytes,
+# exits 1 on wrong old KEK leaving the DB intact, and exits 2 on invalid KEK file permissions (0644).
+
+# Seed one imported account under KEK A.
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+stdin token.txt
+exitcode 0 $BIN accounts import --platform=threads --db-path=$WORK/rotate.db --token-stdin --label=alice --skip-verify
+stdout '"handle":\s*"alice"'
+
+# 1. T-03-03-5: Rotate from KEK A -> KEK B via env vars.
+env THREADS_INSTAGRAM_MCP_NEW_KEK=IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=
+exitcode 0 $BIN keys rotate --db-path=$WORK/rotate.db
+stdout '"tokens":\s*1'
+stdout '"meta_apps":\s*0'
+stdout '"vault_items":\s*0'
+stdout '"new_kek_id":\s*"[0-9a-f]{16}"'
+! stdout 'ERERERERERERERERERERERERERERERERERERERERERE='
+! stdout 'IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI='
+! stderr 'ERERERERERERERERERERERERERERERERERERERERERE='
+! stderr 'IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI='
+
+# 2. T-03-03-6: Wrong old KEK (KEK A is now retired) fails with exit 1 and leaves DB intact.
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+env THREADS_INSTAGRAM_MCP_NEW_KEK=MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=
+exitcode 1 $BIN keys rotate --db-path=$WORK/rotate.db
+stderr 'rotate failed'
+! stdout 'ERERERERERERERERERERERERERERERERERERERERERE='
+! stderr 'ERERERERERERERERERERERERERERERERERERERERERE='
+
+# 3. Verify DB is intact by rotating KEK B -> KEK C using 0600 key files.
+env THREADS_INSTAGRAM_MCP_KEK=
+env THREADS_INSTAGRAM_MCP_NEW_KEK=
+chmod 0600 kek_b.key
+chmod 0600 kek_c.key
+exitcode 0 $BIN keys rotate --db-path=$WORK/rotate.db --old-kek-file=kek_b.key --new-kek-file=kek_c.key
+stdout '"tokens":\s*1'
+stdout '"new_kek_id":\s*"[0-9a-f]{16}"'
+! stdout 'IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI='
+! stdout 'MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM='
+
+# 4. Key file with mode 0644 fails with exit 2 (KEK source error).
+chmod 0644 bad_mode.key
+exitcode 2 $BIN keys rotate --db-path=$WORK/rotate.db --old-kek-file=kek_c.key --new-kek-file=bad_mode.key
+stderr '0600'
+
+-- token.txt --
+TH_ROTATE_SECRET_TOKEN_01
+-- kek_b.key --
+IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=
+-- kek_c.key --
+MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=
+-- bad_mode.key --
+ERERERERERERERERERERERERERERERERERERERERERE=

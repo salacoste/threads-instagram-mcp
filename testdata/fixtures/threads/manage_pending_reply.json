@@ -1,0 +1,10 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/reply-management/reply-approvals",
+  "_redacted": true,
+  "_endpoint": "manage_pending_reply",
+  "_status": 200,
+  "body": {
+    "success": true
+  }
+}

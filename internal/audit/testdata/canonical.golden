@@ -1,0 +1,1 @@
+{"action":"gate.decision","actor":"principal:pr_owner","at":"2026-12-01T00:00:00.123456789Z","detail":{"channel":"mrtr","class":"write","count":3,"decision":"allow","meta":{"a":true,"b":[1,"café"]},"reason":"ok"},"op_id":"op_0001","principal_id":"pr_owner","seq":1,"target":"op_0001"}

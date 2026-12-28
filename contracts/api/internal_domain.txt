@@ -1,0 +1,251 @@
+const APPROVED Phase = "APPROVED"
+const AuthFBLoginPage AuthProfile = "fb_login_page"
+const AuthIGLogin AuthProfile = "ig_login"
+const AuthThreads AuthProfile = "threads"
+const AuthUnified AuthProfile = "unified"
+const BucketDeletes Bucket = "deletes"
+const BucketIGPosts Bucket = "ig_posts"
+const BucketKeywordSearch Bucket = "keyword_search"
+const BucketLocationSearch Bucket = "location_search"
+const BucketPosts Bucket = "posts"
+const BucketReplies Bucket = "replies"
+const CANCELLED Phase = "CANCELLED"
+const CONTAINER_CREATED Phase = "CONTAINER_CREATED"
+const CONTAINER_READY Phase = "CONTAINER_READY"
+const EXPIRED Phase = "EXPIRED"
+const FAILED Phase = "FAILED"
+const IGKindCarousel IGKind = "carousel"
+const IGKindImage IGKind = "image"
+const IGKindReel IGKind = "reel"
+const IGKindStory IGKind = "story"
+const IGKindVideo IGKind = "video"
+const KindChain Kind = "chain"
+const KindDeletePost Kind = "delete_post"
+const KindDisconnect Kind = "disconnect"
+const KindHideReply Kind = "hide_reply"
+const KindIGCommentDelete Kind = "ig_comment_delete"
+const KindIGCommentHide Kind = "ig_comment_hide"
+const KindIGCommentReply Kind = "ig_comment_reply"
+const KindIGDMSend Kind = "ig_dm_send"
+const KindIGPublish Kind = "ig_publish"
+const KindPost Kind = "post"
+const KindQuote Kind = "quote"
+const KindReply Kind = "reply"
+const KindRepost Kind = "repost"
+const KindReviewReply Kind = "review_reply"
+const KindUnhideReply Kind = "unhide_reply"
+const MediaKindCarousel MediaKind = "carousel"
+const MediaKindImage MediaKind = "image"
+const MediaKindText MediaKind = "text"
+const MediaKindVideo MediaKind = "video"
+const OUTCOME_UNKNOWN Phase = "OUTCOME_UNKNOWN"
+const PREPARED Phase = "PREPARED"
+const PUBLISHED Phase = "PUBLISHED"
+const PUBLISHING Phase = "PUBLISHING"
+const ReplyControlAccountsYouFollow ReplyControl = "accounts_you_follow"
+const ReplyControlEveryone ReplyControl = "everyone"
+const ReplyControlFollowersOnly ReplyControl = "followers_only"
+const ReplyControlMentionedOnly ReplyControl = "mentioned_only"
+const ReplyControlParentPostAuthorOnly ReplyControl = "parent_post_author_only"
+const SCHEDULED Phase = "SCHEDULED"
+field AccountRef.Handle string
+field AccountRef.ID string
+field AccountRef.MetaUserID string
+field AccountRef.Platform string
+field ChainIntent.Account string "json:\"account,omitempty\""
+field ChainIntent.DryRun bool "json:\"dry_run,omitempty\""
+field ChainIntent.Links []PostIntent "json:\"links\""
+field DeletePostIntent.Account string "json:\"account,omitempty\""
+field DeletePostIntent.PostID string "json:\"post_id\""
+field DisconnectIntent.Account string "json:\"account,omitempty\""
+field DisconnectIntent.AccountID string "json:\"account_id,omitempty\""
+field GIFRef.ID string "json:\"id\""
+field GIFRef.Provider string "json:\"provider\""
+field HideReplyIntent.Account string "json:\"account,omitempty\""
+field HideReplyIntent.ReplyID string "json:\"reply_id\""
+field IGCommentDelete.AccountID AccountID "json:\"account_id,omitempty\""
+field IGCommentDelete.CommentID string "json:\"comment_id\""
+field IGCommentHide.AccountID AccountID "json:\"account_id,omitempty\""
+field IGCommentHide.CommentID string "json:\"comment_id\""
+field IGCommentHide.Hide bool "json:\"hide\""
+field IGCommentReply.AccountID AccountID "json:\"account_id,omitempty\""
+field IGCommentReply.CommentID string "json:\"comment_id\""
+field IGCommentReply.Text string "json:\"text\""
+field IGDMSend.AccountID AccountID "json:\"account_id,omitempty\""
+field IGDMSend.HumanAgent bool "json:\"human_agent,omitempty\""
+field IGDMSend.RecipientIGSID string "json:\"recipient_igsid\""
+field IGDMSend.Text string "json:\"text\""
+field IGDMSend.ThreadID string "json:\"thread_id,omitempty\""
+field IGPostIntent.Account string "json:\"account,omitempty\""
+field IGPostIntent.AltText string "json:\"alt_text,omitempty\""
+field IGPostIntent.Caption string "json:\"caption,omitempty\""
+field IGPostIntent.Cover *MediaRef "json:\"cover,omitempty\""
+field IGPostIntent.IGKind IGKind "json:\"ig_kind\""
+field IGPostIntent.Items []MediaRef "json:\"items,omitempty\""
+field IGPostIntent.ShareToFeed *bool "json:\"share_to_feed,omitempty\""
+field LimitSnapshot.ConfigJSON string "json:\"config_json,omitempty\""
+field LimitSnapshot.DeleteQuotaTotal int "json:\"delete_quota_total\""
+field LimitSnapshot.DeleteQuotaUsage int "json:\"delete_quota_usage\""
+field LimitSnapshot.QuotaDuration int "json:\"quota_duration,omitempty\""
+field LimitSnapshot.QuotaTotal int "json:\"quota_total\""
+field LimitSnapshot.QuotaUsage int "json:\"quota_usage\""
+field LimitSnapshot.ReplyQuotaTotal int "json:\"reply_quota_total\""
+field LimitSnapshot.ReplyQuotaUsage int "json:\"reply_quota_usage\""
+field MediaRef.AltText string "json:\"alt_text,omitempty\""
+field MediaRef.Kind MediaKind "json:\"kind,omitempty\""
+field MediaRef.SHA256 string "json:\"sha256,omitempty\""
+field MediaRef.StagedID string "json:\"staged_id,omitempty\""
+field MediaRef.URL string "json:\"url,omitempty\""
+field Notification.Kind string
+field Notification.Message string
+field Notification.OpID string
+field Operation.AccountID string
+field Operation.ApprovedAt time.Time
+field Operation.ApprovedBy string
+field Operation.Attempts int
+field Operation.ConfirmChannel string
+field Operation.ContainerIDsJSON string
+field Operation.CreatedAt time.Time
+field Operation.ErrorJSON string
+field Operation.ExpiresAt time.Time
+field Operation.ID string
+field Operation.IntentJSON string
+field Operation.Kind string
+field Operation.MediaID string
+field Operation.PayloadDigest string
+field Operation.Permalink string
+field Operation.Phase Phase
+field Operation.PreviewText string
+field Operation.PrincipalID string
+field Operation.ScheduledAt time.Time
+field Operation.UpdatedAt time.Time
+field Operation.Version int64
+field PollSpec.DurationSeconds int "json:\"duration_seconds,omitempty\""
+field PollSpec.Options []string "json:\"options\""
+field PostIntent.Account string "json:\"account,omitempty\""
+field PostIntent.AltText string "json:\"alt_text,omitempty\""
+field PostIntent.DryRun bool "json:\"dry_run,omitempty\""
+field PostIntent.EnableReplyApprovals bool "json:\"enable_reply_approvals,omitempty\""
+field PostIntent.GIF *GIFRef "json:\"gif,omitempty\""
+field PostIntent.Ghost bool "json:\"ghost,omitempty\""
+field PostIntent.IsMadeWithAI bool "json:\"is_made_with_ai,omitempty\""
+field PostIntent.LinkAttachment string "json:\"link_attachment,omitempty\""
+field PostIntent.LocationID string "json:\"location_id,omitempty\""
+field PostIntent.Media []MediaRef "json:\"media,omitempty\""
+field PostIntent.MediaKind MediaKind "json:\"media_kind,omitempty\""
+field PostIntent.Poll *PollSpec "json:\"poll,omitempty\""
+field PostIntent.QuotePostID string "json:\"quote_post_id,omitempty\""
+field PostIntent.ReplyControl ReplyControl "json:\"reply_control,omitempty\""
+field PostIntent.ReplyTo string "json:\"reply_to,omitempty\""
+field PostIntent.SpoilerMedia bool "json:\"spoiler_media,omitempty\""
+field PostIntent.Text string "json:\"text,omitempty\""
+field PostIntent.TextAttachment *TextAttachment "json:\"text_attachment,omitempty\""
+field PostIntent.TextSpoilers []TextSpoiler "json:\"text_spoilers,omitempty\""
+field PostIntent.TopicTag string "json:\"topic_tag,omitempty\""
+field ReplyIntent.Account string "json:\"account,omitempty\""
+field ReplyIntent.AltText string "json:\"alt_text,omitempty\""
+field ReplyIntent.DryRun bool "json:\"dry_run,omitempty\""
+field ReplyIntent.EnableReplyApprovals bool "json:\"enable_reply_approvals,omitempty\""
+field ReplyIntent.GIF *GIFRef "json:\"gif,omitempty\""
+field ReplyIntent.IsMadeWithAI bool "json:\"is_made_with_ai,omitempty\""
+field ReplyIntent.LinkAttachment string "json:\"link_attachment,omitempty\""
+field ReplyIntent.LocationID string "json:\"location_id,omitempty\""
+field ReplyIntent.Media []MediaRef "json:\"media,omitempty\""
+field ReplyIntent.MediaKind MediaKind "json:\"media_kind,omitempty\""
+field ReplyIntent.Poll *PollSpec "json:\"poll,omitempty\""
+field ReplyIntent.ReplyControl ReplyControl "json:\"reply_control,omitempty\""
+field ReplyIntent.ReplyTo string "json:\"reply_to\""
+field ReplyIntent.SpoilerMedia bool "json:\"spoiler_media,omitempty\""
+field ReplyIntent.Text string "json:\"text,omitempty\""
+field ReplyIntent.TextAttachment *TextAttachment "json:\"text_attachment,omitempty\""
+field ReplyIntent.TextSpoilers []TextSpoiler "json:\"text_spoilers,omitempty\""
+field ReplyIntent.TopicTag string "json:\"topic_tag,omitempty\""
+field RepostIntent.Account string "json:\"account,omitempty\""
+field RepostIntent.DryRun bool "json:\"dry_run,omitempty\""
+field RepostIntent.PostID string "json:\"post_id\""
+field ReviewReplyIntent.Account string "json:\"account,omitempty\""
+field ReviewReplyIntent.Action string "json:\"action\""
+field ReviewReplyIntent.ReplyID string "json:\"reply_id\""
+field TextAttachment.LinkURL string "json:\"link_url,omitempty\""
+field TextAttachment.Plaintext string "json:\"plaintext\""
+field TextAttachment.Styling []TextStyling "json:\"styling,omitempty\""
+field TextSpoiler.Length int "json:\"length\""
+field TextSpoiler.Offset int "json:\"offset\""
+field TextStyling.Length int "json:\"length\""
+field TextStyling.Offset int "json:\"offset\""
+field TextStyling.Style string "json:\"style\""
+field Transition.From Phase
+field Transition.To Phase
+field UnhideReplyIntent.Account string "json:\"account,omitempty\""
+field UnhideReplyIntent.ReplyID string "json:\"reply_id\""
+func AllBuckets() []Bucket
+func AllKinds() []Kind
+func AllPhases() []Phase
+func CanTransition(from Phase, to Phase) bool
+func CanTransitionFor(kind Kind, from Phase, to Phase) bool
+func Digest(intent Intent) (string, error)
+func ParsePhase(s string) (Phase, error)
+func PayloadDigest(intent Intent) (string, error)
+method (Bucket) String() string
+method (Bucket) Valid() bool
+method (ChainIntent) Kind() Kind
+method (DeletePostIntent) Kind() Kind
+method (DisconnectIntent) Kind() Kind
+method (HideReplyIntent) Kind() Kind
+method (IGCommentDelete) Digest() [32]byte
+method (IGCommentDelete) Kind() Kind
+method (IGCommentHide) Digest() [32]byte
+method (IGCommentHide) Kind() Kind
+method (IGCommentReply) Digest() [32]byte
+method (IGCommentReply) Kind() Kind
+method (IGDMSend) Digest() [32]byte
+method (IGDMSend) Kind() Kind
+method (IGPostIntent) Digest() [32]byte
+method (IGPostIntent) Kind() Kind
+method (Intent) Kind() Kind
+method (Kind) NeedsContainer() bool
+method (Kind) String() string
+method (Notifier) Notify(ctx context.Context, n Notification) error
+method (Phase) IsTerminal() bool
+method (Phase) String() string
+method (PostIntent) Kind() Kind
+method (ReplyIntent) Kind() Kind
+method (RepostIntent) Kind() Kind
+method (ReviewReplyIntent) Kind() Kind
+method (UnhideReplyIntent) Kind() Kind
+type AccountID string
+type AccountRef struct
+type AuthProfile string
+type Bucket string
+type ChainIntent struct
+type DeletePostIntent struct
+type DisconnectIntent struct
+type GIFRef struct
+type HideReplyIntent struct
+type IGCommentDelete struct
+type IGCommentHide struct
+type IGCommentReply struct
+type IGDMSend struct
+type IGKind string
+type IGPostIntent struct
+type Intent interface
+type Kind string
+type LimitSnapshot struct
+type MediaKind string
+type MediaRef struct
+type Notification struct
+type Notifier interface
+type Operation struct
+type Phase string
+type PollSpec struct
+type PostIntent struct
+type ReplyControl string
+type ReplyIntent struct
+type RepostIntent struct
+type ReviewReplyIntent struct
+type TextAttachment struct
+type TextSpoiler struct
+type TextStyling struct
+type Transition struct
+type UnhideReplyIntent struct
+var Transitions map[Transition]bool

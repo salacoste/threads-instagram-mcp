@@ -1,0 +1,185 @@
+const ClassDestructive Class = "destructive"
+const ClassLocal Class = "local"
+const ClassRead Class = "read"
+const ClassWrite Class = "write"
+const CompatConflict CompatKind = "conflict"
+const CompatRequires CompatKind = "requires"
+const DefaultIGDMGetThreadLimit untyped int = 20
+const DefaultIGDMListThreadsLimit untyped int = 10
+const DefaultIGListCommentsLimit untyped int = 20
+const DefaultIGListMediaLimit untyped int = 25
+const MaxChainLinks untyped int = 20
+const MaxIGCaptionLen untyped int = 2200
+const MaxIGCarouselItems untyped int = 20
+const MaxIGCommentReplyLen untyped int = 2200
+const MaxIGDMGetThreadLimit untyped int = 50
+const MaxIGDMListThreadsLimit untyped int = 25
+const MaxIGDMTextLen untyped int = 1000
+const MaxIGHashtags untyped int = 30
+const MaxIGListCommentsLimit untyped int = 50
+const MaxIGListMediaLimit untyped int = 100
+const MaxIGMentions untyped int = 20
+const MaxMediaItems untyped int = 20
+const MaxPollOptions untyped int = 4
+const MaxPostLinks untyped int = 5
+const MaxPostTextLen untyped int = 500
+const MaxTextAttachmentLen untyped int = 10000
+const MaxTopicTagLen untyped int = 50
+const MinChainLinks untyped int = 2
+const MinIGCarouselItems untyped int = 2
+const MinPollOptions untyped int = 2
+field Annotations.DestructiveHint bool
+field Annotations.IdempotentHint bool
+field Annotations.OpenWorldHint bool
+field Annotations.ReadOnlyHint bool
+field Availability.Available bool
+field Availability.Hint string
+field Availability.Reason github.com/salacoste/threads-instagram-mcp/internal/errs.Code
+field ChainDTO.Account string "json:\"account,omitempty\""
+field ChainDTO.DryRun bool "json:\"dry_run,omitempty\""
+field ChainDTO.Links []PostDTO "json:\"links\""
+field CompatRule.First string "json:\"first\""
+field CompatRule.Kind CompatKind "json:\"kind\""
+field CompatRule.Reason string "json:\"reason\""
+field CompatRule.Second string "json:\"second\""
+field DMDecision.Allowed bool
+field DMDecision.Reason string
+field DMDecision.Tag string
+field Entry.Annotations Annotations
+field Entry.Class Class
+field Entry.Description string
+field Entry.InputSchema map[string]any
+field Entry.Name string
+field Entry.OutputSchema map[string]any
+field Entry.Toolset string
+field GIFDTO.ID string "json:\"id,omitempty\""
+field GIFDTO.Provider string "json:\"provider,omitempty\""
+field IGDMGetThreadArgs.Account string
+field IGDMGetThreadArgs.Limit int
+field IGDMGetThreadArgs.ThreadID string
+field IGDMListThreadsArgs.Account string
+field IGDMListThreadsArgs.Cursor string
+field IGDMListThreadsArgs.Limit int
+field IGDMSendArgs.Account string
+field IGDMSendArgs.HumanAgent bool
+field IGDMSendArgs.RecipientIGSID string
+field IGDMSendArgs.Text string
+field IGDMSendArgs.ThreadID string
+field IGListCommentsArgs.Account string
+field IGListCommentsArgs.Cursor string
+field IGListCommentsArgs.IncludeHidden bool
+field IGListCommentsArgs.Limit int
+field IGListCommentsArgs.MediaID string
+field IGListMediaArgs.Account string
+field IGListMediaArgs.Cursor string
+field IGListMediaArgs.Limit int
+field IGReplyCommentInput.Account string "json:\"account,omitempty\""
+field IGReplyCommentInput.AccountID string "json:\"account_id,omitempty\""
+field IGReplyCommentInput.CommentID string "json:\"comment_id\""
+field IGReplyCommentInput.Text string "json:\"text\""
+field MediaDTO.AltText string "json:\"alt_text,omitempty\""
+field MediaDTO.Kind string "json:\"kind,omitempty\""
+field MediaDTO.SHA256 string "json:\"sha256,omitempty\""
+field MediaDTO.StagedID string "json:\"staged_id,omitempty\""
+field MediaDTO.URL string "json:\"url,omitempty\""
+field PollDTO.DurationSeconds int "json:\"duration_seconds,omitempty\""
+field PollDTO.Options []string "json:\"options,omitempty\""
+field PostDTO.Account string "json:\"account,omitempty\""
+field PostDTO.AltText string "json:\"alt_text,omitempty\""
+field PostDTO.Carousel []MediaDTO "json:\"carousel,omitempty\""
+field PostDTO.DryRun bool "json:\"dry_run,omitempty\""
+field PostDTO.EnableReplyApprovals bool "json:\"enable_reply_approvals,omitempty\""
+field PostDTO.GIF *GIFDTO "json:\"gif,omitempty\""
+field PostDTO.GeoGating encoding/json.RawMessage "json:\"geo_gating,omitempty\""
+field PostDTO.Ghost bool "json:\"ghost,omitempty\""
+field PostDTO.IsMadeWithAI bool "json:\"is_made_with_ai,omitempty\""
+field PostDTO.LinkAttachment string "json:\"link_attachment,omitempty\""
+field PostDTO.LocationID string "json:\"location_id,omitempty\""
+field PostDTO.Media []MediaDTO "json:\"media,omitempty\""
+field PostDTO.Poll *PollDTO "json:\"poll,omitempty\""
+field PostDTO.QuotePostID string "json:\"quote_post_id,omitempty\""
+field PostDTO.ReplyControl string "json:\"reply_control,omitempty\""
+field PostDTO.ReplyTo string "json:\"reply_to,omitempty\""
+field PostDTO.SpoilerMedia bool "json:\"spoiler_media,omitempty\""
+field PostDTO.Text string "json:\"text,omitempty\""
+field PostDTO.TextAttachment *TextAttachmentDTO "json:\"text_attachment,omitempty\""
+field PostDTO.TextSpoilers []TextSpoilerDTO "json:\"text_spoilers,omitempty\""
+field PostDTO.TopicTag TopicTagField "json:\"topic_tag,omitempty\""
+field ReplyDTO.Account string "json:\"account,omitempty\""
+field ReplyDTO.AltText string "json:\"alt_text,omitempty\""
+field ReplyDTO.Carousel []MediaDTO "json:\"carousel,omitempty\""
+field ReplyDTO.DryRun bool "json:\"dry_run,omitempty\""
+field ReplyDTO.EnableReplyApprovals bool "json:\"enable_reply_approvals,omitempty\""
+field ReplyDTO.GIF *GIFDTO "json:\"gif,omitempty\""
+field ReplyDTO.GeoGating encoding/json.RawMessage "json:\"geo_gating,omitempty\""
+field ReplyDTO.Ghost bool "json:\"ghost,omitempty\""
+field ReplyDTO.IsMadeWithAI bool "json:\"is_made_with_ai,omitempty\""
+field ReplyDTO.LinkAttachment string "json:\"link_attachment,omitempty\""
+field ReplyDTO.LocationID string "json:\"location_id,omitempty\""
+field ReplyDTO.Media []MediaDTO "json:\"media,omitempty\""
+field ReplyDTO.Poll *PollDTO "json:\"poll,omitempty\""
+field ReplyDTO.ReplyControl string "json:\"reply_control,omitempty\""
+field ReplyDTO.ReplyTo string "json:\"reply_to\""
+field ReplyDTO.SpoilerMedia bool "json:\"spoiler_media,omitempty\""
+field ReplyDTO.Text string "json:\"text,omitempty\""
+field ReplyDTO.TextAttachment *TextAttachmentDTO "json:\"text_attachment,omitempty\""
+field ReplyDTO.TextSpoilers []TextSpoilerDTO "json:\"text_spoilers,omitempty\""
+field ReplyDTO.TopicTag TopicTagField "json:\"topic_tag,omitempty\""
+field RepostDTO.Account string "json:\"account,omitempty\""
+field RepostDTO.DryRun bool "json:\"dry_run,omitempty\""
+field RepostDTO.Media []MediaDTO "json:\"media,omitempty\""
+field RepostDTO.PostID string "json:\"post_id\""
+field RepostDTO.Text string "json:\"text,omitempty\""
+field TextAttachmentDTO.LinkURL string "json:\"link_url,omitempty\""
+field TextAttachmentDTO.Plaintext string "json:\"plaintext,omitempty\""
+field TextAttachmentDTO.Styling []TextStylingDTO "json:\"styling,omitempty\""
+field TextSpoilerDTO.Length int "json:\"length\""
+field TextSpoilerDTO.Offset int "json:\"offset\""
+field TextStylingDTO.Length int "json:\"length\""
+field TextStylingDTO.Offset int "json:\"offset\""
+field TextStylingDTO.Style string "json:\"style,omitempty\""
+func Catalog() []Entry
+func CompatRules() []CompatRule
+func DecideIGDMSend(w github.com/salacoste/threads-instagram-mcp/internal/meta/instagram/dmwindow.Window, humanAgentRequested bool, humanAgentEnabled bool, text string) (DMDecision, error)
+func Enabled(reg []Entry, cfg github.com/salacoste/threads-instagram-mcp/internal/config.Config) ([]Entry, error)
+func EncodeIGCursor(acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID, after string) string
+func IGAvailability(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile, scopes []string) map[string]Availability
+func IGDMCatalog() []Entry
+func ParseChain(dto ChainDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ChainIntent, error)
+func ParseIGDMGetThreadArgs(raw encoding/json.RawMessage) (IGDMGetThreadArgs, error)
+func ParseIGDMListThreadsArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGDMListThreadsArgs, error)
+func ParseIGDMSendArgs(raw encoding/json.RawMessage) (IGDMSendArgs, error)
+func ParseIGListCommentsArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGListCommentsArgs, error)
+func ParseIGListMediaArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGListMediaArgs, error)
+func ParseIGPublish(raw encoding/json.RawMessage, staged github.com/salacoste/threads-instagram-mcp/internal/media.Lookup) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGPostIntent, error)
+func ParseIGReplyComment(in IGReplyCommentInput) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGCommentReply, error)
+func ParsePost(dto PostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.PostIntent, error)
+func ParseReply(dto ReplyDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ReplyIntent, error)
+func ParseRepost(dto RepostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.RepostIntent, error)
+func Registry() []Entry
+func TextLen(s string) int
+method (*TopicTagField) UnmarshalJSON(data []byte) error
+type Annotations struct
+type Availability struct
+type ChainDTO struct
+type Class string
+type CompatKind string
+type CompatRule struct
+type DMDecision struct
+type Entry struct
+type GIFDTO struct
+type IGDMGetThreadArgs struct
+type IGDMListThreadsArgs struct
+type IGDMSendArgs struct
+type IGListCommentsArgs struct
+type IGListMediaArgs struct
+type IGReplyCommentInput struct
+type MediaDTO struct
+type PollDTO struct
+type PostDTO struct
+type ReplyDTO struct
+type RepostDTO struct
+type TextAttachmentDTO struct
+type TextSpoilerDTO struct
+type TextStylingDTO struct
+type TopicTagField string

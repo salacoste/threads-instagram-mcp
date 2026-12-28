@@ -1,0 +1,11 @@
+{
+  "error": {
+    "details": {
+      "reason": "outside_24h_window"
+    },
+    "hint": "Wait for the user to send a new message, or use human_agent: true if your app has Meta Human Agent approval and ig_dm.human_agent_enabled is set; see docs/guides/instagram-dms.md#messaging-window.",
+    "kind": "policy_violation",
+    "message": "cannot send Instagram DM: 24-hour standard reply window has closed",
+    "retryable": false
+  }
+}

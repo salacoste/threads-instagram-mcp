@@ -1,0 +1,12 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/get-started/long-lived-tokens",
+  "_redacted": true,
+  "_endpoint": "exchange_long_lived",
+  "_status": 200,
+  "body": {
+    "access_token": "<redacted:token:3>",
+    "token_type": "bearer",
+    "expires_in": 5183944
+  }
+}

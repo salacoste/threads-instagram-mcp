@@ -1,0 +1,15 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "threads_create",
+  "_status": 400,
+  "body": {
+    "error": {
+      "message": "Invalid parameter",
+      "type": "OAuthException",
+      "code": 100,
+      "fbtrace_id": "A0000000100"
+    }
+  }
+}

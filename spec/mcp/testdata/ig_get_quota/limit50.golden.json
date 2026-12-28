@@ -1,0 +1,11 @@
+{
+  "bucket": "ig_posts",
+  "limit": 50,
+  "window_seconds": 86400,
+  "used": 3,
+  "reserved": 0,
+  "remaining": 47,
+  "resets_at": null,
+  "source": "api",
+  "fetched_at": "2026-12-01T00:00:00Z"
+}

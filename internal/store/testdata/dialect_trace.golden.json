@@ -1,0 +1,40 @@
+{
+  "principal_id": "pr_dialect_1",
+  "account_id": "acc_0001",
+  "account_handle": "dialect_user",
+  "op_after_approve": "APPROVED",
+  "op_after_approve_version": 2,
+  "double_cas_wins": 1,
+  "double_cas_conflicts": 1,
+  "op_final_phase": "PUBLISHING",
+  "op_final_version": 3,
+  "event_count": 2,
+  "quota_committed": 1,
+  "quota_released": 1,
+  "quota_active_after": 1,
+  "audit_verified": 3,
+  "audit_first_bad": 0,
+  "audit_rows": [
+    {
+      "seq": 1,
+      "at": "2026-12-01T00:02:01.000000000Z",
+      "action": "account.connect",
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "8e74dadba96f9f9d0ae64df997bc08089fd5fd6c5c8b2ef600f4fda7d14cb22a"
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-01T00:02:02.000000000Z",
+      "action": "gate.decision",
+      "prev_hash": "8e74dadba96f9f9d0ae64df997bc08089fd5fd6c5c8b2ef600f4fda7d14cb22a",
+      "hash": "455d901f018000866a323a67ad7eafa10b60902da8556b07d131bb5f9375e022"
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-01T00:02:03.000000000Z",
+      "action": "op.transition",
+      "prev_hash": "455d901f018000866a323a67ad7eafa10b60902da8556b07d131bb5f9375e022",
+      "hash": "64734e1a7b839cb04cda080eeab21982bc9a3847e3d30e6763d57673c5fa4826"
+    }
+  ]
+}

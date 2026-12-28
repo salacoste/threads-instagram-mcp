@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"text\":\"Vote!\",\"poll\":{\"options\":[\"Yes\",\"No\"],\"duration_seconds\":86400}}")

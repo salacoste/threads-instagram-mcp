@@ -1,0 +1,10 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/reference/publishing",
+  "_redacted": true,
+  "_endpoint": "threads_create",
+  "_status": 200,
+  "body": {
+    "id": "17889615691921648"
+  }
+}

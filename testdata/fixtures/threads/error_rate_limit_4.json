@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/overview/rate-limiting",
+  "_redacted": true,
+  "_endpoint": "threads_publish",
+  "_status": 400,
+  "_note": "Standard Graph API error envelope; Threads-specific message text and subcodes are not documented. Unverified.",
+  "body": {
+    "error": {
+      "message": "(#4) Application request limit reached",
+      "type": "OAuthException",
+      "code": 4,
+      "fbtrace_id": "A0000000000",
+      "error_subcode": 1349210
+    }
+  }
+}

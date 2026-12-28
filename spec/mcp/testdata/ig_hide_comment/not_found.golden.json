@@ -1,0 +1,14 @@
+{
+  "error": {
+    "hint": "Check the id; use the matching list tool to find a valid one.",
+    "kind": "not_found",
+    "message": "meta graph error 100",
+    "retryable": false,
+    "upstream": {
+      "code": 100,
+      "fbtrace_id": "A0000000000",
+      "message": "[untrusted] Unsupported get request. Object with ID 'igc_002' does not exist, cannot be loaded due to missing permissions, or does not support this operation.",
+      "subcode": 33
+    }
+  }
+}

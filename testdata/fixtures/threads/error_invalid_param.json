@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "threads_create",
+  "_status": 400,
+  "_note": "Standard Graph API error envelope; Threads-specific message text and subcodes are not documented. Unverified.",
+  "body": {
+    "error": {
+      "message": "Invalid parameter",
+      "type": "OAuthException",
+      "code": 100,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

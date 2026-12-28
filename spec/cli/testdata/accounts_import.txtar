@@ -1,0 +1,54 @@
+# T-03-05-4 T-03-05-5
+# FR-014 AC1
+# CLI accounts import accepts tokens via --token-stdin or --token-env, never via --token or positional args,
+# stores the encrypted token with source=imported, and never leaks the raw token to stdout or stderr.
+
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+
+# 1. T-03-05-4: Happy path via --token-stdin (offline --skip-verify).
+stdin token_stdin.txt
+exitcode 0 $BIN accounts import --platform=threads --db-path=$WORK/import.db --token-stdin --label=alice --skip-verify
+stdout '"handle":\s*"alice"'
+stdout '"token_source":\s*"imported"'
+stdout '"platform":\s*"threads"'
+! stdout 'TH_IMPORT_SECRET_MARKER_01'
+! stderr 'TH_IMPORT_SECRET_MARKER_01'
+
+# Verify accounts list shows alice with source imported and no token material.
+exitcode 0 $BIN accounts list --db-path=$WORK/import.db
+stdout '"handle":\s*"alice"'
+stdout '"token_source":\s*"imported"'
+! stdout 'TH_IMPORT_SECRET_MARKER_01'
+
+# 2. Happy path via --token-env=VAR.
+env MY_THREADS_TOKEN=TH_IMPORT_SECRET_MARKER_02
+exitcode 0 $BIN accounts import --platform=threads --db-path=$WORK/import.db --token-env=MY_THREADS_TOKEN --label=bob --skip-verify
+stdout '"handle":\s*"bob"'
+stdout '"token_source":\s*"imported"'
+! stdout 'TH_IMPORT_SECRET_MARKER_02'
+! stderr 'TH_IMPORT_SECRET_MARKER_02'
+
+# 3. T-03-05-5: --token=<raw> is rejected with exit 2 and never echoes the secret.
+exitcode 2 $BIN accounts import --platform=threads --db-path=$WORK/import.db --token=TH_ARGV_LEAK_SECRET_03
+stderr 'forbidden|stdin|env'
+! stdout 'TH_ARGV_LEAK_SECRET_03'
+! stderr 'TH_ARGV_LEAK_SECRET_03'
+
+# 4. T-03-05-5: Positional argument is rejected with exit 2 and never echoes the secret.
+exitcode 2 $BIN accounts import --platform=threads --db-path=$WORK/import.db TH_POS_LEAK_SECRET_04
+stderr 'stdin|env'
+! stdout 'TH_POS_LEAK_SECRET_04'
+! stderr 'TH_POS_LEAK_SECRET_04'
+
+# 5. Missing token source exits 2.
+exitcode 2 $BIN accounts import --platform=threads --db-path=$WORK/import.db
+stderr 'token input required'
+
+# 6. Empty stdin with --token-stdin exits 2.
+stdin empty.txt
+exitcode 2 $BIN accounts import --platform=threads --db-path=$WORK/import.db --token-stdin
+stderr 'token is empty'
+
+-- token_stdin.txt --
+TH_IMPORT_SECRET_MARKER_01
+-- empty.txt --

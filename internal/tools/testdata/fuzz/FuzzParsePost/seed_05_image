@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"media\":[{\"url\":\"https://cdn.example/1.jpg\",\"kind\":\"image\",\"alt_text\":\"sunset\"}]}")

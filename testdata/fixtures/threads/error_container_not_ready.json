@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/documentation/threads/troubleshooting",
+  "_redacted": true,
+  "_endpoint": "threads_publish",
+  "_status": 400,
+  "_note": "Code/subcode follow the Instagram publishing equivalent; not documented for Threads. Unverified.",
+  "body": {
+    "error": {
+      "message": "The media is not ready for publishing, please wait for a moment",
+      "type": "OAuthException",
+      "code": 24,
+      "fbtrace_id": "A0000000000",
+      "error_subcode": 4279009
+    }
+  }
+}

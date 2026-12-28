@@ -1,0 +1,22 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/keyword-search",
+  "_redacted": true,
+  "_endpoint": "keyword_search",
+  "_status": 200,
+  "body": {
+    "data": [
+      {
+        "id": "1234567890",
+        "text": "first thread",
+        "media_type": "TEXT_POST",
+        "permalink": "https://www.threads.com/@threadsapitestuser/post/abcdefg",
+        "timestamp": "2023-10-17T05:42:03+0000",
+        "username": "threadsapitestuser",
+        "has_replies": false,
+        "is_quote_post": false,
+        "is_reply": false
+      }
+    ]
+  }
+}

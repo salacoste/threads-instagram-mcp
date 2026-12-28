@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"text\":\"AI post\",\"reply_control\":\"followers_only\",\"topic_tag\":\"golang\",\"is_made_with_ai\":true,\"location_id\":\"loc_1\",\"enable_reply_approvals\":true,\"geo_gating\":{\"allowed_countries\":[\"US\"]}}")

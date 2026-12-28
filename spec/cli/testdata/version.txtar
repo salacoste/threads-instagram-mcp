@@ -1,0 +1,14 @@
+# T-01-09-2
+# FR-001 AC2
+# --version prints exactly one line; version and commit come from -ldflags -X.
+
+exitcode 0 $BIN_V123 --version
+cmp stdout want_stamped
+
+exitcode 0 $BIN --version
+cmp stdout want_default
+
+-- want_stamped --
+threads-instagram-mcp v1.2.3-test commit abc1234 mcp-eras 2026-07-28,2025-11-25
+-- want_default --
+threads-instagram-mcp v0.0.0-dev commit unknown mcp-eras 2026-07-28,2025-11-25

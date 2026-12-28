@@ -1,0 +1,9 @@
+const HumanAgentDuration time.Duration = 604800000000000
+const StandardDuration time.Duration = 86400000000000
+field Window.HasUserMessage bool
+field Window.HumanAgentClosesAt time.Time
+field Window.HumanAgentOpen bool
+field Window.StandardClosesAt time.Time
+field Window.StandardOpen bool
+func Evaluate(lastUserMsg time.Time, now time.Time) Window
+type Window struct

@@ -1,0 +1,30 @@
+# Owner-signed list of tests that are allowed to pass on the skeleton (expect-red exemptions).
+# Format, one entry per line:   <pkg> <TestName> # <reason>
+#   <pkg>      package path relative to the module root, as in spec/FROZEN.lock (for example: spec)
+#   <TestName> exact test name as in the lock's tests: section (for example: TestImportGraph_DomainErrsLeaf)
+#   <reason>   why the test is green on a rule-following skeleton (for example: import-graph rule)
+# Lines starting with '#' and empty lines are ignored.
+# Each entry must be a new test in the new lock, otherwise freeze expect-red reports EXEMPT-UNKNOWN.
+# Only L0 structural checks belong here (owner decision D-07, OQ-A04). Each one needs a negative fixture.
+
+# Wave 0 — approved by the owner 2026-12-27 (REVIEW.md §3.1)
+spec TestImportGraph_DomainErrsLeaf # import-graph rule R1 passes on a rule-following skeleton
+spec TestImportGraph_OnlyMcpserverTransportImportSDK # import-graph rule R2
+spec TestImportGraph_MetaHostsOnlyInMetaAllowlisted # import-graph rule R3
+spec TestImportGraph_S3ClientOnlyInMedia # import-graph rule R4
+spec TestImportGraph_ApprovalBuiltOnlyInConfirm # import-graph rule R5
+spec TestImportGraph_TestkitMetafakeOnlyFromTests # import-graph rule R6
+spec TestImportGraph_NoBrowserAutomationModules # module-graph rule R7
+spec TestImportGraph_SpecMCPUsesOnlySeam # import-graph rule R8 (STORY-01-11 AC7)
+spec TestImportGraph_RulesDetectViolations # planted-violation self-test for R1..R8 (spec/testdata/archbad/r1..r8)
+spec TestFrozenGlobs_ExactList # data check on the owner-filled spec/frozen.globs; red verified on the empty file 2026-12-27 (red-freeze.md)
+
+# Wave 0 lock "b" — approved by the owner 2026-12-28 (red-freeze.md)
+spec TestCI_BlockingJobsAndCommands # L0 structural check of ci.yml
+spec TestCI_UnitAndSpecPipeIntoCheckRan # L0 structural check of ci.yml
+spec TestCI_ExpectRedOnLockChange # L0 structural check of ci.yml
+spec TestCI_NightlyFlakyFuzzMutation # L0 structural check of nightly.yml
+spec TestCodeowners_FrozenPathsOwnerOnly # L0 structural check of CODEOWNERS
+spec TestAgentDenyRules_CoverFrozenGlobs # L0 structural check of .claude/settings.json
+spec TestGolangci_LintersAndAnalyzer # L0 structural check of .golangci.yml
+spec TestTCRTemplate_Sections # L0 structural check of the TCR template

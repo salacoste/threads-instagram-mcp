@@ -1,0 +1,41 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.salacoste/threads-instagram-mcp",
+  "title": "Threads & Instagram MCP Server",
+  "description": "Local-first MCP server for Meta Threads and Instagram APIs",
+  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/salacoste/threads-instagram-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "threads-instagram-mcp",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        },
+        {
+          "type": "named",
+          "name": "--mode",
+          "value": "local"
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/salacoste/threads-instagram-mcp:1.0.0",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "remotes": []
+}

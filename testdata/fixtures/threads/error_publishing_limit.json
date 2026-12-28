@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/documentation/threads/overview/rate-limiting",
+  "_redacted": true,
+  "_endpoint": "threads_publish",
+  "_status": 400,
+  "_note": "Threads Content Publishing API 24-hour publishing limit error envelope.",
+  "body": {
+    "error": {
+      "message": "You have reached the maximum number of posts allowed to be published in a 24-hour period",
+      "type": "OAuthException",
+      "code": 9,
+      "error_subcode": 2207042,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

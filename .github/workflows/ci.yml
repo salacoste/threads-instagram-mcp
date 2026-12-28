@@ -1,0 +1,206 @@
+# Blocking jobs of architecture section 13. No job may use continue-on-error, paths-ignore on a
+# blocking job, or an if: that hides a failure. Checked by spec/ci_test.go.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: freeze verify
+        run: go run ./tools/freeze verify
+      - name: apisnap check
+        run: go run ./tools/freeze apisnap -check
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the custom linter with frozenanalyzer and nilaway
+        run: |
+          set -euo pipefail
+          # Bootstrap the version in .custom-gcl.yml via the Go checksum database.
+          GOBIN="$RUNNER_TEMP" GOSUMDB=sum.golang.org go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          "$RUNNER_TEMP/golangci-lint" custom
+      - name: golangci-lint
+        run: ./bin/golangci-lint run
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: unit tests (L0-L3), every locked test must run and pass
+        run: |
+          set -o pipefail
+          go test -race -json $(go list ./... | grep -v /spec/) | tee "${{ runner.temp }}/unit.jsonl" | go run ./tools/freeze check-ran --lock spec/FROZEN.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unit-baseline
+          path: ${{ runner.temp }}/unit.jsonl
+
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: spec tests (L4-L6), every locked test must run and pass
+        run: |
+          set -o pipefail
+          go test -race -json ./spec/... | tee "${{ runner.temp }}/spec.jsonl" | go run ./tools/freeze check-ran --lock spec/FROZEN.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spec-baseline
+          path: ${{ runner.temp }}/spec.jsonl
+
+  unit-pg:
+    needs: [unit, spec]
+    runs-on: ubuntu-latest
+    env:
+      THREADS_INSTAGRAM_MCP_TEST_DB: pg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: unit-baseline
+          path: ${{ runner.temp }}/baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: spec-baseline
+          path: ${{ runner.temp }}/baseline
+      - name: pg tests (L2-L5), every SQLite baseline test must run and pass on Postgres
+        run: |
+          set -euo pipefail
+          set +x
+          POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          export POSTGRES_PASSWORD
+          pg="$(docker run -d --rm --log-driver none -p 127.0.0.1::5432 -e POSTGRES_PASSWORD postgres:17-alpine)"
+          trap 'docker rm -f "$pg" >/dev/null' EXIT
+          endpoint="$(docker port "$pg" 5432/tcp)"
+          [[ "$endpoint" =~ ^127[.]0[.]0[.]1:[0-9]+$ ]]
+          export THREADS_INSTAGRAM_MCP_TEST_PG_DSN="postgres://postgres:$POSTGRES_PASSWORD@$endpoint/postgres?sslmode=disable"
+          unset POSTGRES_PASSWORD
+          # TCP only becomes available after the entrypoint finishes initialization.
+          for attempt in {1..10}; do
+            if docker exec "$pg" pg_isready -q -h 127.0.0.1 -U postgres -t 5; then
+              break
+            fi
+            if (( attempt == 10 )); then exit 1; fi
+            sleep 5
+          done
+          cat "${{ runner.temp }}/baseline/unit.jsonl" "${{ runner.temp }}/baseline/spec.jsonl" > "${{ runner.temp }}/baseline.jsonl"
+          go test -race -json ./internal/... ./spec/mcp/... ./spec/e2e/... | go run ./tools/freeze check-ran --suite pg --baseline "${{ runner.temp }}/baseline.jsonl"
+
+  expect-red:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gate on a change of spec/FROZEN.lock
+        id: gate
+        run: |
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          if git diff --quiet "origin/${{ github.base_ref }}" HEAD -- spec/FROZEN.lock; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: new frozen tests must be red on the skeleton
+        if: steps.gate.outputs.changed == 'true'
+        run: |
+          set -eu
+          PR_SHA="$(git rev-parse HEAD)"
+          go build -o "$RUNNER_TEMP/freeze" ./tools/freeze
+          git show "origin/${{ github.base_ref }}:spec/FROZEN.lock" > "$RUNNER_TEMP/base.lock"
+          # Wave 6 imported the signed lock before the sources. Skip the skeleton
+          # only for digest changes to ci.yml and/or release.yml, preserving every other byte.
+          if python3 - "$RUNNER_TEMP/base.lock" spec/FROZEN.lock <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          base, head = (Path(path).read_bytes() for path in sys.argv[1:])
+          if not base.startswith(b"version: 1\nwave: 6\nfiles:\n") or base == head:
+              sys.exit(1)
+
+          def mask_digests(lock):
+              files, marker, tests = lock.partition(b"\ntests:\n")
+              for name in (b"ci", b"release"):
+                  pattern = rb"^  sha256:[0-9a-f]{64}(?=  \.github/workflows/" + name + rb"\.yml$)"
+                  files, count = re.subn(pattern, b"  sha256:", files, flags=re.M)
+                  if count != 1:
+                      sys.exit(1)
+              return files + marker + tests
+
+          sys.exit(0 if mask_digests(base) == mask_digests(head) else 1)
+          PY
+          then
+            set -o pipefail
+            "$RUNNER_TEMP/freeze" verify
+            : > "$RUNNER_TEMP/new.exempt"
+            go test -count=1 -json ./... | "$RUNNER_TEMP/freeze" expect-red --base-lock "$RUNNER_TEMP/base.lock" --new-lock spec/FROZEN.lock --exempt "$RUNNER_TEMP/new.exempt"
+          else
+            awk '/^  sha256:/ {print $2}' spec/FROZEN.lock > "$RUNNER_TEMP/frozen-files.txt"
+            N="$(awk '/^wave:/ {print $2}' spec/FROZEN.lock)"
+            git fetch --no-tags origin "freeze/skeleton-wave-${N}"
+            git checkout --force "freeze/skeleton-wave-${N}"
+            xargs git checkout "$PR_SHA" -- spec/FROZEN.lock < "$RUNNER_TEMP/frozen-files.txt"
+            go test -json ./... | "$RUNNER_TEMP/freeze" expect-red --base-lock "$RUNNER_TEMP/base.lock" --new-lock spec/FROZEN.lock --exempt spec/expect-red.exempt
+          fi
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          install-only: true
+      - name: goreleaser snapshot, all platforms
+        run: CGO_ENABLED=0 goreleaser release --snapshot --clean --skip=publish,sign,sbom
+
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

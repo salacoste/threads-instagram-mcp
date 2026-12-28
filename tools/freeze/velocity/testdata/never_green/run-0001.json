@@ -1,0 +1,8 @@
+{"Time":"2026-12-28T11:00:00.000000Z","Action":"start","Package":"github.com/salacoste/threads-instagram-mcp/internal/spikes2/fsm"}
+{"Time":"2026-12-28T11:00:00.100000Z","Action":"run","Package":"github.com/salacoste/threads-instagram-mcp/internal/spikes2/fsm","Test":"TestAlwaysGreen"}
+{"Time":"2026-12-28T11:00:00.200000Z","Action":"pass","Package":"github.com/salacoste/threads-instagram-mcp/internal/spikes2/fsm","Test":"TestAlwaysGreen","Elapsed":0.1}
+{"Time":"2026-12-28T11:00:00.300000Z","Action":"run","Package":"github.com/salacoste/threads-instagram-mcp/internal/spikes2/fsm","Test":"TestFlakyThenGreen"}
+{"Time":"2026-12-28T11:00:00.400000Z","Action":"fail","Package":"github.com/salacoste/threads-instagram-mcp/internal/spikes2/fsm","Test":"TestFlakyThenGreen","Elapsed":0.1}
+{"Time":"2026-12-28T11:00:00.500000Z","Action":"run","Package":"github.com/salacoste/threads-instagram-mcp/internal/spikes2/fsm","Test":"TestNeverPasses"}
+{"Time":"2026-12-28T11:00:00.600000Z","Action":"fail","Package":"github.com/salacoste/threads-instagram-mcp/internal/spikes2/fsm","Test":"TestNeverPasses","Elapsed":0.1}
+{"Time":"2026-12-28T11:00:00.700000Z","Action":"fail","Package":"github.com/salacoste/threads-instagram-mcp/internal/spikes2/fsm","Elapsed":0.7}

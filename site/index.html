@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Threads &amp; Instagram MCP Server — Safe AI Publishing for Claude, Cursor, Codex &amp; ChatGPT</title>
+  <meta name="description" content="Local-first Model Context Protocol (MCP) server in Go for Meta Threads and Instagram APIs with mandatory human confirmation, AES-256-GCM vault, SQLite WAL, and PostgreSQL 17.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://salacoste.github.io/threads-instagram-mcp/en/">
+  <link rel="alternate" hreflang="en" href="https://salacoste.github.io/threads-instagram-mcp/en/">
+  <link rel="alternate" hreflang="ru" href="https://salacoste.github.io/threads-instagram-mcp/ru/">
+  <link rel="alternate" hreflang="es" href="https://salacoste.github.io/threads-instagram-mcp/es/">
+  <link rel="alternate" hreflang="pt" href="https://salacoste.github.io/threads-instagram-mcp/pt/">
+  <link rel="alternate" hreflang="x-default" href="https://salacoste.github.io/threads-instagram-mcp/en/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Threads &amp; Instagram MCP Server">
+  <meta property="og:description" content="Safe, human-confirmed AI publishing for Meta Threads and Instagram across Claude, Cursor, VS Code, Codex, and ChatGPT.">
+  <meta property="og:url" content="https://salacoste.github.io/threads-instagram-mcp/en/">
+  <meta property="og:image" content="https://salacoste.github.io/threads-instagram-mcp/assets/og-card.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Threads &amp; Instagram MCP Server">
+  <meta name="twitter:description" content="Safe, human-confirmed AI publishing for Meta Threads and Instagram across Claude, Cursor, VS Code, Codex, and ChatGPT.">
+  <meta name="twitter:image" content="https://salacoste.github.io/threads-instagram-mcp/assets/og-card.svg">
+
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="stylesheet" href="./assets/style.css">
+  <script>
+    (function () {
+      var supported = { en: true, ru: true, es: true, pt: true };
+      var target = "en";
+      try {
+        var saved = localStorage.getItem("timcp_lang");
+        if (saved && supported[saved]) {
+          target = saved;
+          window.location.replace("./" + target + "/" + window.location.hash);
+          return;
+        }
+      } catch (e) {}
+      var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"];
+      for (var i = 0; i < langs.length; i++) {
+        var code = String(langs[i] || "").toLowerCase().slice(0, 2);
+        if (supported[code]) {
+          target = code;
+          break;
+        }
+      }
+      window.location.replace("./" + target + "/" + window.location.hash);
+    })();
+  </script>
+</head>
+<body>
+  <main class="router-shell">
+    <section class="router-card" aria-labelledby="router-title">
+      <img src="./assets/favicon.svg" alt="Threads &amp; Instagram MCP Server" width="52" height="52" style="border-radius: 14px; margin-bottom: 14px;">
+      <h1 id="router-title" style="margin: 0 0 10px; font-size: 1.55rem; letter-spacing: -0.02em;">Threads &amp; Instagram MCP Server</h1>
+      <p style="margin: 0; color: var(--text-secondary);">Redirecting to your preferred language. Choose a language below if you are not redirected automatically.</p>
+
+      <noscript>
+        <p class="panel-note" style="margin-top: 14px;">JavaScript is disabled. Select your language below:</p>
+      </noscript>
+
+      <nav class="router-lang-grid" aria-label="Language selection">
+        <a class="btn btn-secondary" href="./en/" hreflang="en" data-lang="en">English (EN)</a>
+        <a class="btn btn-secondary" href="./ru/" hreflang="ru" data-lang="ru">Русский (RU)</a>
+        <a class="btn btn-secondary" href="./es/" hreflang="es" data-lang="es">Español (ES)</a>
+        <a class="btn btn-secondary" href="./pt/" hreflang="pt" data-lang="pt">Português (PT)</a>
+      </nav>
+    </section>
+  </main>
+</body>
+</html>

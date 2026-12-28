@@ -1,0 +1,8 @@
+{
+  "_origin": "recorded",
+  "_source": "recorded:2026-11-30",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 200,
+  "body": {"id": "<redacted:user:1>"}
+}

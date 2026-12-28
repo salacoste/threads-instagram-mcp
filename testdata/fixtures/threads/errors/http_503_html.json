@@ -1,0 +1,8 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 503,
+  "body": "<html><body><h1>503 Service Unavailable</h1></body></html>"
+}

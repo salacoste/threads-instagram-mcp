@@ -1,0 +1,19 @@
+# T-01-09-3
+# NFR-PORT-3
+# Precedence is flags > env > file. The file says audit, the env says insights, the flag says threads.read.
+
+env THREADS_INSTAGRAM_MCP_TOOLSETS=insights
+exitcode 0 $BIN config show --format=json --config=config.yaml --toolsets=threads.read
+stdout '"toolsets":\s*\[\s*"threads.read"\s*\]'
+
+# Without the flag the env wins.
+exitcode 0 $BIN config show --format=json --config=config.yaml
+stdout '"toolsets":\s*\[\s*"insights"\s*\]'
+
+# An empty env value counts as unset, so the file is left.
+env THREADS_INSTAGRAM_MCP_TOOLSETS=
+exitcode 0 $BIN config show --format=json --config=config.yaml
+stdout '"toolsets":\s*\[\s*"audit"\s*\]'
+
+-- config.yaml --
+toolsets: audit

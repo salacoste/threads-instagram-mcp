@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-17-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/insights",
+  "_redacted": true,
+  "_endpoint": "ig_insights",
+  "_status": 400,
+  "_note": "Synthesized Meta OAuthException code 100 returned when an unsupported or retired insights metric is requested.",
+  "body": {
+    "error": {
+      "message": "(#100) The value must be a valid insights metric",
+      "type": "OAuthException",
+      "code": 100,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

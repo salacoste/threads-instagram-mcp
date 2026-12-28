@@ -1,0 +1,12 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/get-started/get-access-tokens-and-permissions",
+  "_redacted": true,
+  "_endpoint": "oauth_access_token",
+  "_status": 200,
+  "body": {
+    "access_token": "<redacted:token:2>",
+    "token_type": "bearer",
+    "user_id": 1234567
+  }
+}

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"text\":\"Spoiler alert!\",\"media\":[{\"url\":\"https://cdn.example/s.jpg\",\"kind\":\"image\"}],\"spoiler_media\":true,\"text_spoilers\":[{\"offset\":0,\"length\":7}]}")

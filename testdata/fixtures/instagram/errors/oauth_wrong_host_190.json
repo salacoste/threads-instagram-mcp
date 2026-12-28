@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "ig_me",
+  "_status": 401,
+  "_note": "Synthesized OAuth error code 190 returned when an IG token is sent to the wrong Meta Graph host.",
+  "body": {
+    "error": {
+      "message": "Invalid OAuth access token - Cannot parse access token for this Graph host.",
+      "type": "OAuthException",
+      "code": 190,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+  "_redacted": true,
+  "_endpoint": "ig_media_list",
+  "_status": 200,
+  "_note": "Synthesized IG media list page 1 with paging.cursors.after and paging.next.",
+  "body": {
+    "data": [
+      {
+        "id": "17900000000010001",
+        "media_type": "IMAGE",
+        "media_product_type": "FEED",
+        "caption": "Sample IG post",
+        "permalink": "https://www.instagram.com/p/MFIG00001/",
+        "media_url": "https://scontent.cdninstagram.com/v/mfig00001.jpg",
+        "thumbnail_url": "https://scontent.cdninstagram.com/v/mfig00001_thumb.jpg",
+        "timestamp": "2026-12-01T12:00:00+0000"
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "BEFORE_CURSOR",
+        "after": "AFTER_CURSOR"
+      },
+      "next": "https://graph.facebook.com/v22.0/17841400000010001/media?limit=25&after=AFTER_CURSOR"
+    }
+  }
+}

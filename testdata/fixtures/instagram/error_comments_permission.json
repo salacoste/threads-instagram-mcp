@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-17-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "ig_comments_list",
+  "_status": 403,
+  "_note": "Synthesized Meta OAuthException code 10 returned when token lacks IG comments or insights permission.",
+  "body": {
+    "error": {
+      "message": "(#10) Application does not have permission for this action",
+      "type": "OAuthException",
+      "code": 10,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

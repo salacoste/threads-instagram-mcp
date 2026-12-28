@@ -1,0 +1,57 @@
+{
+  "accounts_connect": {},
+  "accounts_list": {},
+  "accounts_set_default": {
+    "account": "metafake_one"
+  },
+  "audit_query": {},
+  "ig_get_insights": {
+    "media_id": "igm_1"
+  },
+  "ig_get_quota": {},
+  "ig_list_comments": {
+    "media_id": "igm_1"
+  },
+  "ig_list_media": {
+    "limit": 10
+  },
+  "ig_me": {},
+  "inbox_list": {},
+  "media_list": {},
+  "media_release": {
+    "staged_media_id": "sm_0001"
+  },
+  "media_stage": {
+    "path": "../../testdata/fixtures/media/320x320.jpg"
+  },
+  "operation_cancel": {
+    "op_id": "op_0001"
+  },
+  "operation_get": {
+    "op_id": "op_0001"
+  },
+  "operations_list": {},
+  "server_diagnostics": {},
+  "threads_get_insights": {
+    "target": "post",
+    "post_id": "P1"
+  },
+  "threads_get_post": {
+    "post_id": "P1"
+  },
+  "threads_get_quota": {},
+  "threads_list_mentions": {},
+  "threads_list_pending_replies": {
+    "post_id": "P1"
+  },
+  "threads_list_posts": {
+    "limit": 10
+  },
+  "threads_list_replies": {
+    "post_id": "P1"
+  },
+  "threads_me": {},
+  "threads_search": {
+    "q": "Root"
+  }
+}

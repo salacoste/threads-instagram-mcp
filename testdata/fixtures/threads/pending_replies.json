@@ -1,0 +1,37 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/reply-management/reply-approvals",
+  "_redacted": true,
+  "_endpoint": "pending_replies",
+  "_status": 200,
+  "body": {
+    "data": [
+      {
+        "id": "1234567890",
+        "text": "Pending Reply",
+        "username": "threadsapitestuser",
+        "timestamp": "2024-01-01T18:20:00+0000",
+        "media_product_type": "THREADS",
+        "media_type": "TEXT_POST",
+        "shortcode": "abcdefg",
+        "owner": {
+          "id": "1234567"
+        },
+        "root_post": {
+          "id": "1234567"
+        },
+        "replied_to": {
+          "id": "1234567"
+        },
+        "is_reply": true,
+        "reply_approval_status": "PENDING"
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "BEFORE_CURSOR",
+        "after": "AFTER_CURSOR"
+      }
+    }
+  }
+}

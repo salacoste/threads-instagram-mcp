@@ -1,0 +1,135 @@
+# T-06-05-6 T-06-05-7
+# FR-054 AC3
+# CLI doctor runs diagnostics including media.DoctorCheck, prints structured status
+# and F25 recommendation (--media-url=public) on presigned S3 failure, redacts query strings (I5),
+# exits 0 when healthy, 1 on check failure, and 2 on invalid flags.
+
+# 1. Default --media-host=none is healthy (exit 0).
+exitcode 0 $BIN doctor --media-host=none
+stdout 'media\.host OK host=none'
+
+# 2. Invalid flags exit 2.
+exitcode 2 $BIN doctor --media-host=bogus
+stderr 'invalid --media-host'
+exitcode 2 $BIN doctor --media-url=bogus
+stderr 'invalid --media-url'
+exitcode 2 $BIN doctor --unknown-flag
+stderr 'unknown flag'
+
+# 3. --media-host=self without --public-url fails check with exit 1.
+exitcode 1 $BIN doctor --media-host=self
+stdout 'media\.stage FAIL host=self'
+
+# Start local HTTP stub serving S3 PUT/DELETE + /ok.jpg (200) + /403.jpg (403) + presigned 403 vs 200.
+exec python3 stub.py port.txt &
+exec python3 wait_port.py port.txt
+
+# 4. T-06-05-6: S3 presigned URL 403 -> exit 1, media.probe FAIL status=403, F25 recommendation, no SigV4 query leak.
+exitcode 1 sh -c 'PORT=$(cat port.txt) && exec "$BIN" doctor --media-host=s3 --media-url=presigned --s3-endpoint="http://127.0.0.1:$PORT" --s3-bucket=forbid-bucket --s3-access-key=AKIAEXAMPLE --s3-secret-key=SECRETEXAMPLE --s3-path-style=on'
+stdout 'media\.stage OK host=s3'
+stdout 'media\.probe FAIL reason=status status=403'
+stdout 'media\.recommendation set --media-url=public'
+! stdout 'X-Amz-Signature'
+! stderr 'X-Amz-Signature'
+! stdout 'SECRETEXAMPLE'
+! stderr 'SECRETEXAMPLE'
+
+# 5. T-06-05-7: S3 presigned URL 200 -> exit 0, media.probe OK, no recommendation.
+exitcode 0 sh -c 'PORT=$(cat port.txt) && exec "$BIN" doctor --media-host=s3 --media-url=presigned --s3-endpoint="http://127.0.0.1:$PORT" --s3-bucket=ok-bucket --s3-access-key=AKIAEXAMPLE --s3-secret-key=SECRETEXAMPLE --s3-path-style=on'
+stdout 'media\.stage OK host=s3'
+stdout 'media\.probe OK status=200 content_type=image/jpeg'
+! stdout 'media\.recommendation'
+
+# 6. Direct --probe-url with --media-host=s3 --media-url=presigned returning 403 -> F25 recommendation, query stripped.
+exitcode 1 sh -c 'PORT=$(cat port.txt) && exec "$BIN" doctor --media-host=s3 --media-url=presigned --probe-url="http://127.0.0.1:$PORT/403.jpg?X-Amz-Signature=REDACTED_SIG"'
+stdout 'media\.probe FAIL reason=status status=403'
+stdout 'media\.recommendation set --media-url=public'
+! stdout 'REDACTED_SIG'
+! stderr 'REDACTED_SIG'
+
+# 7. Direct --probe-url with --media-host=s3 --media-url=public returning 403 -> no F25 recommendation.
+exitcode 1 sh -c 'PORT=$(cat port.txt) && exec "$BIN" doctor --media-host=s3 --media-url=public --probe-url="http://127.0.0.1:$PORT/403.jpg"'
+stdout 'media\.probe FAIL reason=status status=403'
+! stdout 'media\.recommendation'
+
+# 8. Direct --probe-url returning 200 image/jpeg -> exit 0.
+exitcode 0 sh -c 'PORT=$(cat port.txt) && exec "$BIN" doctor --media-host=none --probe-url="http://127.0.0.1:$PORT/ok.jpg"'
+stdout 'media\.probe OK status=200 content_type=image/jpeg'
+
+-- stub.py --
+import http.server
+import os
+import sys
+
+objects = {}
+port_file = sys.argv[1]
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def do_PUT(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length) if length > 0 else b""
+        objects[self.path] = (self.headers.get("Content-Type", "image/jpeg"), body)
+        self.send_response(200)
+        self.end_headers()
+
+    def do_DELETE(self):
+        objects.pop(self.path, None)
+        self.send_response(204)
+        self.end_headers()
+
+    def do_HEAD(self):
+        self._serve(send_body=False)
+
+    def do_GET(self):
+        self._serve(send_body=True)
+
+    def _serve(self, send_body):
+        path = self.path.split("?", 1)[0]
+        if path == "/403.jpg" or path.startswith("/forbid-bucket/"):
+            self.send_response(403)
+            self.end_headers()
+            return
+        if path == "/ok.jpg":
+            data = b"\xff\xd8\xff\xd9"
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if send_body:
+                self.wfile.write(data)
+            return
+        if path in objects:
+            ct, data = objects[path]
+            self.send_response(200)
+            self.send_header("Content-Type", ct)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if send_body:
+                self.wfile.write(data)
+            return
+        self.send_response(404)
+        self.end_headers()
+
+
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+tmp = port_file + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    f.write(str(srv.server_address[1]))
+os.replace(tmp, port_file)
+srv.serve_forever()
+-- wait_port.py --
+import os
+import sys
+import time
+
+path = sys.argv[1]
+deadline = time.monotonic() + 10.0
+while time.monotonic() < deadline:
+    if os.path.exists(path) and os.path.getsize(path) > 0:
+        sys.exit(0)
+    time.sleep(0.02)
+sys.exit(1)

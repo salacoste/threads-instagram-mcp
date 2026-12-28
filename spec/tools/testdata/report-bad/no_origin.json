@@ -1,0 +1,7 @@
+{
+  "_source": "https://developers.facebook.com/documentation/threads/threads-profiles",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 200,
+  "body": {"id": "<redacted:user:1>"}
+}

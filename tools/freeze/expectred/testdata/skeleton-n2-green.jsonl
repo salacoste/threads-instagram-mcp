@@ -1,0 +1,8 @@
+{"Time":"2026-12-01T00:00:00Z","Action":"start","Package":"example.com/m/internal/ops"}
+{"Time":"2026-12-01T00:00:00Z","Action":"run","Package":"example.com/m/internal/ops","Test":"TestA"}
+{"Time":"2026-12-01T00:00:00Z","Action":"pass","Package":"example.com/m/internal/ops","Test":"TestA","Elapsed":0}
+{"Time":"2026-12-01T00:00:00Z","Action":"run","Package":"example.com/m/internal/ops","Test":"TestN1"}
+{"Time":"2026-12-01T00:00:00Z","Action":"fail","Package":"example.com/m/internal/ops","Test":"TestN1","Elapsed":0}
+{"Time":"2026-12-01T00:00:00Z","Action":"run","Package":"example.com/m/internal/ops","Test":"TestN2"}
+{"Time":"2026-12-01T00:00:00Z","Action":"pass","Package":"example.com/m/internal/ops","Test":"TestN2","Elapsed":0}
+{"Time":"2026-12-01T00:00:00Z","Action":"fail","Package":"example.com/m/internal/ops","Elapsed":0}

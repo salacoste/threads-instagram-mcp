@@ -1,0 +1,15 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 500,
+  "body": {
+    "error": {
+      "message": "Service temporarily unavailable",
+      "type": "OAuthException",
+      "code": 2,
+      "fbtrace_id": "A0000000002"
+    }
+  }
+}

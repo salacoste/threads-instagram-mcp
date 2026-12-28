@@ -1,0 +1,117 @@
+# Blocking jobs of architecture section 13. No job may use continue-on-error, paths-ignore on a
+# blocking job, or an if: that hides a failure. Checked by spec/ci_test.go.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: freeze verify
+        run: go run ./tools/freeze verify
+      - name: apisnap check
+        run: go run ./tools/freeze apisnap -check
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          install-only: true
+      - name: golangci-lint
+        run: golangci-lint run
+
+  unit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: unit tests (L0-L3), every locked test must run and pass
+        run: go test -race -json $(go list ./... | grep -v /spec/) | go run ./tools/freeze check-ran --lock spec/FROZEN.lock
+
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: spec tests (L4-L6), every locked test must run and pass
+        run: go test -race -json ./spec/... | go run ./tools/freeze check-ran --lock spec/FROZEN.lock
+
+  expect-red:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gate on a change of spec/FROZEN.lock
+        id: gate
+        run: |
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          if git diff --quiet "origin/${{ github.base_ref }}" HEAD -- spec/FROZEN.lock; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: new frozen tests must be red on the skeleton
+        if: steps.gate.outputs.changed == 'true'
+        run: |
+          set -eu
+          PR_SHA="$(git rev-parse HEAD)"
+          go build -o "$RUNNER_TEMP/freeze" ./tools/freeze
+          git show "origin/${{ github.base_ref }}:spec/FROZEN.lock" > "$RUNNER_TEMP/base.lock"
+          awk '/^  sha256:/ {print $2}' spec/FROZEN.lock > "$RUNNER_TEMP/frozen-files.txt"
+          N="$(awk '/^wave:/ {print $2}' spec/FROZEN.lock)"
+          git fetch --no-tags origin "freeze/skeleton-wave-${N}"
+          git checkout --force "freeze/skeleton-wave-${N}"
+          xargs git checkout "$PR_SHA" -- spec/FROZEN.lock < "$RUNNER_TEMP/frozen-files.txt"
+          go test -json ./... | "$RUNNER_TEMP/freeze" expect-red --base-lock "$RUNNER_TEMP/base.lock" --new-lock spec/FROZEN.lock --exempt spec/expect-red.exempt
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          install-only: true
+      - name: goreleaser snapshot, all platforms
+        run: CGO_ENABLED=0 goreleaser release --snapshot --clean --skip=publish,sign,sbom
+
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

@@ -321,12 +321,11 @@ func (p *Prober) probeVia(ctx context.Context, rawURL string, now time.Time) (Pr
 		if resp != nil {
 			_ = resp.Body.Close()
 		}
-		if _, ok := errs.As(err); ok {
-			res := ProbeResult{OK: false, Reason: "status", At: now, Via: viaDisplay}
-			return res, err
-		}
 		reason := classifyProbeNetErr(probeCtx, err)
 		res := ProbeResult{OK: false, Reason: reason, At: now, Via: viaDisplay}
+		if _, ok := errs.As(err); ok {
+			return res, err
+		}
 		return res, probeError(res, fmt.Sprintf("probe-via request failed (%s)", reason))
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -376,6 +375,10 @@ func normalizeMediaType(raw string) string {
 }
 
 func classifyProbeNetErr(ctx context.Context, err error) string {
+	// The guarded transport translates timeouts into structured media errors.
+	if de, ok := errs.As(err); ok && de.Code == errs.CodeMediaUnreachable && de.Details["reason"] == "timeout" {
+		return "timeout"
+	}
 	if errors.Is(err, context.DeadlineExceeded) || (ctx != nil && errors.Is(ctx.Err(), context.DeadlineExceeded)) {
 		return "timeout"
 	}

@@ -49,6 +49,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/transport"
 	"github.com/salacoste/threads-instagram-mcp/internal/webhook"
 	"github.com/salacoste/threads-instagram-mcp/metafake"
+	"github.com/salacoste/threads-instagram-mcp/spec/mcp/mcptest"
 )
 
 // The two protocol eras, hard-coded on purpose: the tests must not take them from the code
@@ -1114,9 +1115,10 @@ func withResourceUpdatedHandler(fn func(uri string)) connOpt {
 
 // conn is one connected client.
 type conn struct {
-	t   *testing.T
-	cs  *mcp.ClientSession
-	rec *recorder // nil for stdio
+	t      *testing.T
+	client *mcp.Client
+	cs     *mcp.ClientSession
+	rec    *recorder // nil for stdio
 	// negotiated is the protocol version the session settled on.
 	negotiated string
 }
@@ -1174,7 +1176,7 @@ func tryConnect(t *testing.T, ts *testServer, era string, kind transportKind, op
 	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
 	defer cancel()
 
-	c := &conn{t: t}
+	c := &conn{t: t, client: client}
 	var tr mcp.Transport
 	switch kind {
 	case tpStdio:
@@ -1236,6 +1238,13 @@ func opCtx(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
 	t.Cleanup(cancel)
 	return ctx
+}
+
+func (c *conn) subscribe(uri string) {
+	c.t.Helper()
+	if err := mcptest.Subscribe(opCtx(c.t), c.client, c.cs, uri); err != nil {
+		c.t.Fatalf("Subscribe(%s): %v", uri, err)
+	}
 }
 
 // listNames returns the sorted tool names of tools/list.

@@ -614,9 +614,7 @@ func TestMCP_Both_OperationResource_ReadAndUpdated(t *testing.T) {
 			}
 
 			if tc.expectNotified {
-				if err := c.cs.Subscribe(opCtx(t), &mcp.SubscribeParams{URI: opURI}); err != nil {
-					t.Fatalf("Subscribe(%s): %v", opURI, err)
-				}
+				c.subscribe(opURI)
 				cancelRes := c.call("operation_cancel", map[string]any{"op_id": op.ID})
 				if cancelRes.IsError {
 					t.Fatalf("operation_cancel error: %+v", cancelRes.StructuredContent)

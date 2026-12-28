@@ -1,7 +1,7 @@
 version: 1
 wave: 6
 files:
-  sha256:3d96a550928710a9db8bed72a5cd0101e678bd405238462b672fbc329f267226  .github/workflows/ci.yml
+  sha256:bac45d8b6208da12bdbeaf096f960009b2053512c1bfa072b9b2da6be7727912  .github/workflows/ci.yml
   sha256:ce11cfc7d3dcc3f896759db9d29253b946a4dddf2cb50e1a21f3eee63a0c4a98  .github/workflows/install-matrix.yml
   sha256:0c26c6e9fc737a54dd45d3a0049e84570aa9b804173c4b2bd3fc004080802123  .github/workflows/nightly.yml
   sha256:4e9f5bcbab799777122927e8d8e0e78e886a01b89f2ad5208053a6e20e288a9d  .github/workflows/pages.yml

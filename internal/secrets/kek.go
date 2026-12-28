@@ -180,8 +180,27 @@ func (f *fileKEK) KEK(_ context.Context) (string, []byte, error) {
 			errs.WithHint("use a regular file with chmod 600"),
 		)
 	}
-	if err := checkKEKFileSecurity(info); err != nil {
-		return "", nil, err
+	owner, ok := fileOwnerUID(info)
+	if !ok {
+		return "", nil, errs.New(
+			errs.CodeKEKUnavailable,
+			"cannot verify KEK file ownership and 0600 permissions",
+			errs.WithHint("use the OS keyring instead of a KEK file"),
+		)
+	}
+	if info.Mode().Perm() != 0o600 {
+		return "", nil, errs.New(
+			errs.CodeKEKUnavailable,
+			"KEK file permissions must be 0600",
+			errs.WithHint("run chmod 600 on the KEK file"),
+		)
+	}
+	if int64(owner) != int64(os.Getuid()) {
+		return "", nil, errs.New(
+			errs.CodeKEKUnavailable,
+			"KEK file must be owned by the current user",
+			errs.WithHint("change ownership to the current user and run chmod 600"),
+		)
 	}
 
 	raw, err := os.ReadFile(f.path)

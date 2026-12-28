@@ -2,7 +2,7 @@ package secrets
 
 import "os"
 
-// checkKEKFileSecurity relies on Windows ACLs; POSIX mode bits and UIDs do not apply.
-func checkKEKFileSecurity(_ os.FileInfo) error {
-	return nil
+// Windows file metadata cannot establish Unix ownership and mode 0600.
+func fileOwnerUID(os.FileInfo) (uint32, bool) {
+	return 0, false
 }

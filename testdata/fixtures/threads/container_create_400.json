@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/documentation/threads/posts",
+  "_redacted": true,
+  "_endpoint": "threads_create",
+  "_status": 400,
+  "_note": "Definite 400 rejection on container creation (STORY-07-03 AC6).",
+  "body": {
+    "error": {
+      "message": "Invalid parameter: media_type or attachment payload is invalid",
+      "type": "OAuthException",
+      "code": 100,
+      "error_subcode": 2207026,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

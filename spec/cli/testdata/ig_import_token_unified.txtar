@@ -1,0 +1,31 @@
+# T-16-03-13
+# FR-110 AC1
+# FR-110 AC3
+# CLI accounts import-token --platform instagram --profile unified imports a SUAT from stdin,
+# prints the username and never the token, and rejects personal accounts with exit 1 and account_ineligible.
+
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+
+# 1. Unified professional account: succeeds, prints username, never leaks token.
+startfake FAKE_UNIFIED ig-unified-one
+stdin suat_unified.txt
+exitcode 0 $BIN accounts import-token --platform=instagram --profile=unified --db-path=$WORK/ig.db --base-url=$FAKE_UNIFIED
+stdout '"handle":\s*"metafake_ig_biz"'
+stdout '"platform":\s*"instagram"'
+stdout '"auth_profile":\s*"unified"'
+! stdout 'FAKE_SUAT_UNIFIED_0001'
+! stderr 'FAKE_SUAT_UNIFIED_0001'
+
+# 2. Personal account: exits 1 with account_ineligible on stderr, never leaks token.
+startfake FAKE_PERSONAL ig-personal
+stdin suat_personal.txt
+exitcode 1 $BIN accounts import-token --platform=instagram --profile=unified --db-path=$WORK/ig_personal.db --base-url=$FAKE_PERSONAL
+stderr 'account_ineligible'
+stderr 'convert the account to a professional account'
+! stdout 'FAKE_IG_PERS_TOK_0001'
+! stderr 'FAKE_IG_PERS_TOK_0001'
+
+-- suat_unified.txt --
+FAKE_SUAT_UNIFIED_0001
+-- suat_personal.txt --
+FAKE_IG_PERS_TOK_0001

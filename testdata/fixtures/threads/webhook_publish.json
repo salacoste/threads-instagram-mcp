@@ -1,0 +1,27 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/documentation/threads/webhooks (synthesized; NEEDS-LIVE-FIXTURE)",
+  "_redacted": true,
+  "_endpoint": "webhook_publish",
+  "_status": 200,
+  "body": {
+    "app_id": "123456",
+    "topic": "interaction",
+    "target_id": "78901",
+    "time": 1723226877,
+    "subscription_id": "234567",
+    "has_uid_field": false,
+    "values": {
+      "value": {
+        "id": "8901235",
+        "username": "test_username",
+        "text": "Published post",
+        "media_type": "TEXT_POST",
+        "permalink": "https://www.threads.com/@test_username/post/Pq",
+        "shortcode": "Pq",
+        "timestamp": "2024-08-07T10:33:16+0000"
+      },
+      "field": "publish"
+    }
+  }
+}

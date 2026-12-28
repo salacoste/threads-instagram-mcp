@@ -1,0 +1,7 @@
+version: 1
+wave: 1
+files:
+  sha256:0000000000000000000000000000000000000000000000000000000000000000  spec/placeholder_test.go
+tests:
+  internal/ops: TestA, TestN1, TestN2
+apisnap:

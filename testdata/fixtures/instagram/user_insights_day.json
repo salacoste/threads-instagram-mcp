@@ -1,0 +1,29 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-17-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/insights",
+  "_redacted": true,
+  "_endpoint": "ig_insights",
+  "_status": 200,
+  "_note": "Synthesized IG GET /{ig-user-id}/insights?period=day daily time-series response.",
+  "body": {
+    "data": [
+      {
+        "name": "reach",
+        "period": "day",
+        "values": [
+          {
+            "value": 310,
+            "end_time": "2026-11-24T00:00:00+0000"
+          },
+          {
+            "value": 325,
+            "end_time": "2026-11-25T00:00:00+0000"
+          }
+        ],
+        "title": "Reach",
+        "description": "The number of unique accounts that have seen any of your content.",
+        "id": "igb_1/insights/reach/day"
+      }
+    ]
+  }
+}

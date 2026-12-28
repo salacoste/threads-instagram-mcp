@@ -1,0 +1,219 @@
+const AuthorizeURLFacebook untyped string = "https://www.facebook.com/v22.0/dialog/oauth"
+const AuthorizeURLInstagram untyped string = "https://www.instagram.com/oauth/authorize"
+const ContainerStatusError ContainerStatus = "ERROR"
+const ContainerStatusExpired ContainerStatus = "EXPIRED"
+const ContainerStatusFinished ContainerStatus = "FINISHED"
+const ContainerStatusInProgress ContainerStatus = "IN_PROGRESS"
+const ContainerStatusPublished ContainerStatus = "PUBLISHED"
+const DefaultAPIVersion untyped string = "v22.0"
+const DefaultAccountInsightsDays untyped int = 7
+const HostFacebook untyped string = "graph.facebook.com"
+const HostInstagram untyped string = "graph.instagram.com"
+const MaxAccountInsightsDays untyped int = 30
+const RefreshEndpoint RefreshStrategy = "refresh_endpoint"
+const RefreshNone RefreshStrategy = "none"
+const RefreshReauth RefreshStrategy = "reauth"
+const TokenTypeFBUser TokenType = "fb_user"
+const TokenTypeIGAA TokenType = "igaa"
+const TokenTypeSUAT TokenType = "suat"
+field AccountRef.AccountType string "json:\"account_type,omitempty\""
+field AccountRef.ID string "json:\"id\""
+field AccountRef.Name string "json:\"name,omitempty\""
+field AccountRef.PageID string "json:\"page_id,omitempty\""
+field AccountRef.PageName string "json:\"page_name,omitempty\""
+field AccountRef.Username string "json:\"username,omitempty\""
+field ClientConfig.APIVersion string
+field ClientConfig.BaseURL string
+field ClientConfig.Clock github.com/salacoste/threads-instagram-mcp/internal/clock.Clock
+field ClientConfig.DMRateLimiter *DMRateLimiter
+field ClientConfig.Doer github.com/salacoste/threads-instagram-mcp/internal/meta/graph.Doer
+field ClientConfig.IGUserID string
+field ClientConfig.Policy *github.com/salacoste/threads-instagram-mcp/internal/meta/graph.RetryPolicy
+field ClientConfig.Profile Profile
+field ClientConfig.Token string
+field Comment.Hidden bool
+field Comment.ID string
+field Comment.LikeCount int
+field Comment.ReplyCount int
+field Comment.Text string
+field Comment.Timestamp time.Time
+field Comment.Username string
+field ContainerSpec.AltText string
+field ContainerSpec.Caption string
+field ContainerSpec.Children []string
+field ContainerSpec.CoverURL string
+field ContainerSpec.ImageURL string
+field ContainerSpec.IsCarouselItem bool
+field ContainerSpec.MediaType string
+field ContainerSpec.ShareToFeed *bool
+field ContainerSpec.VideoURL string
+field Conversation.ID string
+field Conversation.Messages []DMMessage
+field Conversation.Participants []DMParticipant
+field Conversation.UpdatedAt time.Time
+field DMMessage.At time.Time
+field DMMessage.FromID string
+field DMMessage.FromUser string
+field DMMessage.ID string
+field DMMessage.Text string
+field DMMessage.ToID string
+field DMParticipant.IGSID string
+field DMParticipant.Username string
+field ExchangeCodeRequest.ClientID string
+field ExchangeCodeRequest.ClientSecret string
+field ExchangeCodeRequest.Code string
+field ExchangeCodeRequest.GrantType string
+field ExchangeCodeRequest.RedirectURI string
+field InsightMetric.Metric string "json:\"metric\""
+field InsightMetric.Period string "json:\"period,omitempty\""
+field InsightMetric.Series []InsightPoint "json:\"series,omitempty\""
+field InsightMetric.Value *int "json:\"value,omitempty\""
+field InsightPoint.Date string "json:\"date\""
+field InsightPoint.Value int "json:\"value\""
+field Insights.Scope string "json:\"scope\""
+field Insights.Values []InsightMetric "json:\"values\""
+field InsightsRequest.MediaID string
+field InsightsRequest.Metrics []string
+field InsightsRequest.Since time.Time
+field InsightsRequest.Until time.Time
+field LongLivedToken.AccessToken string "json:\"access_token\""
+field LongLivedToken.ExpiresIn int64 "json:\"expires_in\""
+field LongLivedToken.TokenType string "json:\"token_type\""
+field Me.AccountType string "json:\"account_type,omitempty\""
+field Me.FollowersCount int "json:\"followers_count\""
+field Me.ID string "json:\"id\""
+field Me.MediaCount int "json:\"media_count\""
+field Me.Name string "json:\"name,omitempty\""
+field Me.ProfilePictureURL string "json:\"profile_picture_url,omitempty\""
+field Me.Username string "json:\"username\""
+field Media.Caption string
+field Media.ChildrenCount int
+field Media.ID string
+field Media.MediaProductType string
+field Media.MediaType string
+field Media.MediaURL string
+field Media.Permalink string
+field Media.ThumbnailURL string
+field Media.Timestamp time.Time
+field Page.After string
+field Page.Items []T
+field Profile.Host string
+field Profile.Name github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile
+field Profile.Refresh RefreshStrategy
+field Profile.TokenType TokenType
+field Profile.ToolScopes map[string][]string
+field PublishingLimit.FetchedAt time.Time
+field PublishingLimit.Total int
+field PublishingLimit.Used int
+field PublishingLimit.Window time.Duration
+field TokenDebug.AppID string "json:\"app_id,omitempty\""
+field TokenDebug.DataAccessExpiresAt int64 "json:\"data_access_expires_at,omitempty\""
+field TokenDebug.ExpiresAt int64 "json:\"expires_at\""
+field TokenDebug.IsValid bool "json:\"is_valid\""
+field TokenDebug.Scopes []string "json:\"scopes,omitempty\""
+field TokenDebug.Type string "json:\"type,omitempty\""
+field TokenDebug.UserID string "json:\"user_id\""
+func AuthorizeBaseURL(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile) string
+func BaseURLForHost(host string) string
+func DecodeComment(raw []byte) (Comment, error)
+func DecodeComments(raw []byte) (CommentsPage, error)
+func DecodeConversation(raw []byte) (Conversation, error)
+func DecodeConversations(raw []byte) (ConversationsPage, error)
+func DecodeInsights(raw []byte, scope string) (Insights, error)
+func DecodeMedia(raw []byte) (Page[Media], error)
+func DecodePublishingLimit(body []byte) (PublishingLimit, error)
+func NewClient(cfg ClientConfig) *HTTPClient
+func NewDMRateLimiter(clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock) *DMRateLimiter
+func ProfileFor(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile) (Profile, bool)
+func Profiles() map[github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile]Profile
+method (*DMRateLimiter) Wait(ctx context.Context, accountKey string) error
+method (*HTTPClient) AssignedAccounts(ctx context.Context) ([]AccountRef, error)
+method (*HTTPClient) ContainerStatus(ctx context.Context, id string) (ContainerStatus, string, error)
+method (*HTTPClient) CreateContainer(ctx context.Context, s ContainerSpec) (string, error)
+method (*HTTPClient) DebugToken(ctx context.Context, inputToken string) (TokenDebug, error)
+method (*HTTPClient) DeleteComment(ctx context.Context, commentID string) error
+method (*HTTPClient) ExchangeCode(ctx context.Context, req ExchangeCodeRequest) (LongLivedToken, error)
+method (*HTTPClient) ExchangeLongLived(ctx context.Context, shortToken string, clientSecret string) (LongLivedToken, error)
+method (*HTTPClient) GetComment(ctx context.Context, commentID string) (Comment, error)
+method (*HTTPClient) GetConversation(ctx context.Context, threadID string, limit int) (Conversation, error)
+method (*HTTPClient) GetInsights(ctx context.Context, igUserID string, req InsightsRequest) (Insights, error)
+method (*HTTPClient) HideComment(ctx context.Context, commentID string, hide bool) error
+method (*HTTPClient) ListComments(ctx context.Context, mediaID string, limit int, after string) (CommentsPage, error)
+method (*HTTPClient) ListConversations(ctx context.Context, igUserID string, limit int, after string) (ConversationsPage, error)
+method (*HTTPClient) ListMedia(ctx context.Context, limit int, after string) (Page[Media], error)
+method (*HTTPClient) ListReplies(ctx context.Context, commentID string) ([]Comment, error)
+method (*HTTPClient) Me(ctx context.Context) (Me, error)
+method (*HTTPClient) MeByID(ctx context.Context, igUserID string) (Me, error)
+method (*HTTPClient) PageAccounts(ctx context.Context) ([]AccountRef, error)
+method (*HTTPClient) Permalink(ctx context.Context, mediaID string) (string, error)
+method (*HTTPClient) Profile() Profile
+method (*HTTPClient) Publish(ctx context.Context, creationID string) (string, error)
+method (*HTTPClient) PublishingLimit(ctx context.Context) (PublishingLimit, error)
+method (*HTTPClient) RefreshToken(ctx context.Context) (LongLivedToken, error)
+method (*HTTPClient) ReplyComment(ctx context.Context, commentID string, text string) (string, error)
+method (*HTTPClient) SendMessage(ctx context.Context, igUserID string, recipient string, text string, tag string) (string, error)
+method (Client) AssignedAccounts(ctx context.Context) ([]AccountRef, error)
+method (Client) DebugToken(ctx context.Context, inputToken string) (TokenDebug, error)
+method (Client) DeleteComment(ctx context.Context, commentID string) error
+method (Client) ExchangeCode(ctx context.Context, req ExchangeCodeRequest) (LongLivedToken, error)
+method (Client) ExchangeLongLived(ctx context.Context, shortToken string, clientSecret string) (LongLivedToken, error)
+method (Client) GetComment(ctx context.Context, commentID string) (Comment, error)
+method (Client) GetConversation(ctx context.Context, threadID string, limit int) (Conversation, error)
+method (Client) GetInsights(ctx context.Context, igUserID string, req InsightsRequest) (Insights, error)
+method (Client) HideComment(ctx context.Context, commentID string, hide bool) error
+method (Client) ListComments(ctx context.Context, mediaID string, limit int, after string) (CommentsPage, error)
+method (Client) ListConversations(ctx context.Context, igUserID string, limit int, after string) (ConversationsPage, error)
+method (Client) ListMedia(ctx context.Context, limit int, after string) (Page[Media], error)
+method (Client) ListReplies(ctx context.Context, commentID string) ([]Comment, error)
+method (Client) Me(ctx context.Context) (Me, error)
+method (Client) MeByID(ctx context.Context, igUserID string) (Me, error)
+method (Client) PageAccounts(ctx context.Context) ([]AccountRef, error)
+method (Client) PublishingLimit(ctx context.Context) (PublishingLimit, error)
+method (Client) RefreshToken(ctx context.Context) (LongLivedToken, error)
+method (Client) ReplyComment(ctx context.Context, commentID string, text string) (string, error)
+method (Client) SendMessage(ctx context.Context, igUserID string, recipient string, text string, tag string) (string, error)
+method (InsightsRequest) Validate(now time.Time) (InsightsRequest, error)
+method (Publisher) ContainerStatus(ctx context.Context, id string) (ContainerStatus, string, error)
+method (Publisher) CreateContainer(ctx context.Context, s ContainerSpec) (string, error)
+method (Publisher) Permalink(ctx context.Context, mediaID string) (string, error)
+method (Publisher) Publish(ctx context.Context, creationID string) (mediaID string, err error)
+type AccountRef struct
+type Client interface
+type ClientConfig struct
+type Comment struct
+type CommentsPage = Page[Comment]
+type ContainerSpec struct
+type ContainerStatus string
+type Conversation struct
+type ConversationsPage = Page[Conversation]
+type DMMessage struct
+type DMParticipant struct
+type DMRateLimiter struct
+type ExchangeCodeRequest struct
+type HTTPClient struct
+type InsightMetric struct
+type InsightPoint struct
+type Insights struct
+type InsightsRequest struct
+type LongLivedToken struct
+type Me struct
+type Media struct
+type Page[T any] struct
+type Profile struct
+type Publisher interface
+type PublishingLimit struct
+type RefreshStrategy string
+type TokenDebug struct
+type TokenType string
+var AllTools []string
+var AllowedAccountMetrics map[string]bool
+var AllowedMediaMetrics map[string]bool
+var CommentFields []string
+var CommentGetFields []string
+var DMTools []string
+var DefaultAccountMetrics []string
+var DefaultMediaMetrics []string
+var MeFields []string
+var MediaFields []string
+var RetiredMetrics map[string]string
+var W4Tools []string

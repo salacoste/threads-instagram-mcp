@@ -1,0 +1,15 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "manage_pending_reply",
+  "_status": 403,
+  "body": {
+    "error": {
+      "message": "Application does not have permission for this action",
+      "type": "OAuthException",
+      "code": 10,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

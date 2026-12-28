@@ -1,0 +1,15 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/retrieve-and-discover-posts",
+  "_redacted": true,
+  "_endpoint": "mentions",
+  "_status": 200,
+  "body": {
+    "data": [
+      {
+        "id": "1234567",
+        "username": "threadsapitestuser"
+      }
+    ]
+  }
+}

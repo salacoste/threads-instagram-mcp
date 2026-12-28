@@ -1,0 +1,13 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/documentation/threads/troubleshooting",
+  "_redacted": true,
+  "_endpoint": "container_status",
+  "_status": 200,
+  "_note": "Body shape matches the documented ERROR container; FAILED_DOWNLOADING_IMAGE is not in the documented message list, so the video message is reused as the generic download failure.",
+  "body": {
+    "status": "ERROR",
+    "id": "17889615691921648",
+    "error_message": "FAILED_DOWNLOADING_VIDEO"
+  }
+}

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"app_id\":\"123456\",\"topic\":\"moderate\",\"target_id\":\"78901\",\"time\":1723226877,\"values\":{\"field\":\"delete\",\"value\":{\"id\":\"8901236\",\"deleted_at\":\"2024-08-07T10:33:16+0000\"}}}")

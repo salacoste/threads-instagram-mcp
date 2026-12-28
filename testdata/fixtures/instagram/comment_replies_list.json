@@ -1,0 +1,26 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-17-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-comment/replies",
+  "_redacted": true,
+  "_endpoint": "ig_comment_replies_list",
+  "_status": 200,
+  "_note": "Synthesized IG GET /{ig-comment-id}/replies response.",
+  "body": {
+    "data": [
+      {
+        "id": "igc_003_r1",
+        "text": "Nice shot!",
+        "timestamp": "2026-12-01T12:05:00+0000",
+        "username": "foreign_user",
+        "like_count": 0,
+        "hidden": false
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "BEFORE_CURSOR",
+        "after": "AFTER_CURSOR"
+      }
+    }
+  }
+}

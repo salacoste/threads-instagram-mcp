@@ -1,0 +1,13 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/documentation/threads/get-started/get-access-tokens-and-permissions",
+  "_redacted": true,
+  "_endpoint": "oauth_authorize",
+  "_status": 200,
+  "_note": "The authorize step is a browser redirect with ?code=...; this JSON stand-in for the redirect parameters is not a Meta response body.",
+  "body": {
+    "redirect_to": "https://app.example.test/callback",
+    "code": "<redacted:token:1>",
+    "state": "state-0001"
+  }
+}

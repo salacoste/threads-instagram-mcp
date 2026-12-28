@@ -1,0 +1,160 @@
+const ApprovalLinkTokenBytes untyped int = 32
+const ApprovalPageCSP untyped string = "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'"
+const ChannelApprovalLink Channel = "approval_link"
+const ChannelElicitation Channel = "elicitation"
+const ChannelMRTR Channel = "mrtr"
+const ChannelScheduled Channel = "scheduled"
+const ChannelToolCode Channel = "tool_code"
+const ClassDestructive Class = "destructive"
+const ClassLocal Class = "local"
+const ClassRead Class = "read"
+const ClassWrite Class = "write"
+const CodePepperVaultName untyped string = "confirm.approval_code_pepper"
+const DecisionDeny DecisionKind = "Deny"
+const DecisionNeedInput DecisionKind = "NeedInput"
+const DecisionPending DecisionKind = "Pending"
+const DecisionProceed DecisionKind = "Proceed"
+const DefaultApprovalLinkTTL time.Duration = 900000000000
+const EraLegacy Era = "legacy"
+const EraModern Era = "modern"
+const ModeLocal Mode = "local"
+const ModeLocalDaemon Mode = "local-daemon"
+const ModeRemote Mode = "remote"
+const SourceInteractive Source = "interactive"
+const SourceScheduled Source = "scheduled"
+const StateKeyVaultName untyped string = "confirm.request_state_key"
+const ToolCodeLength untyped int = 6
+const ToolCodeMaxAttempts untyped int = 5
+const ToolCodeTTL time.Duration = 600000000000
+const ToolCodeWarning untyped string = "protects against accidents, not against a malicious agent"
+const TransportHTTPStateful Transport = "httpStateful"
+const TransportHTTPStateless Transport = "httpStateless"
+const TransportStdio Transport = "stdio"
+field Caps.ElicitationForm bool
+field Caps.MRTRForm bool
+field Deny.Code github.com/salacoste/threads-instagram-mcp/internal/errs.Code
+field Deny.Hint string
+field Deny.Reason string
+field Form.Message string "json:\"message\""
+field Form.Schema map[string]any "json:\"schema\""
+field GateInput.Caps Caps
+field GateInput.Class Class
+field GateInput.Era Era
+field GateInput.Mode Mode
+field GateInput.Now time.Time
+field GateInput.Op OpMeta
+field GateInput.RequestState string
+field GateInput.Responses *Responses
+field GateInput.Source Source
+field GateInput.ToolCodeEnabled bool
+field GateInput.Transport Transport
+field LinkRecord.ExpiresAt time.Time
+field LinkRecord.OpID string
+field LinkRecord.TokenHash string
+field LinkRecord.UsedAt time.Time
+field NeedInput.Channel Channel
+field NeedInput.Form Form
+field NeedInput.RequestState string
+field OpMeta.Digest string
+field OpMeta.ExpiresAt time.Time
+field OpMeta.ID string
+field OpMeta.Preview string
+field OpMeta.Principal string
+field PageDeps.AccountHandle func(ctx context.Context, accountID string) string
+field PageDeps.Audit *github.com/salacoste/threads-instagram-mcp/internal/audit.Log
+field PageDeps.CSRFKey []byte
+field PageDeps.CSRFKeyFn func(ctx context.Context) ([]byte, error)
+field PageDeps.Clock github.com/salacoste/threads-instagram-mcp/internal/clock.Clock
+field PageDeps.GrantCodec *StateCodec
+field PageDeps.GrantCodecFn func(ctx context.Context) (*StateCodec, error)
+field PageDeps.Jobs github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer
+field PageDeps.Links *LinkIssuer
+field PageDeps.LoginURL func(returnTo string) string
+field PageDeps.Ops PageOps
+field PageDeps.Sessions SessionLookup
+field Pending.Channel Channel
+field Proceed.Approval Approval
+field Responses.Decision string
+field StateClaims.Digest string
+field StateClaims.ExpiresAt time.Time
+field StateClaims.OpID string
+field StateClaims.Principal string
+func AdaptPrincipalLookup(fn func(r *net/http.Request) (principalID string, ok bool), cookieNames ...string) SessionLookup
+func ApprovedJobDedupeKey(opID string) string
+func HashToken(raw string) string
+func LoadOrCreateCodePepper(ctx context.Context, vault SecretVault) ([]byte, error)
+func LoadOrCreateStateKey(ctx context.Context, vault SecretVault) ([]byte, error)
+func NewApprovalPage(deps PageDeps) net/http.Handler
+func NewCodes(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, pepper []byte, reg *github.com/salacoste/threads-instagram-mcp/internal/obs.SecretRegistry) *Codes
+func NewCookieSessionLookup(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock) SessionLookup
+func NewGate(stateKey []byte) Gate
+func NewLinkIssuer(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, publicURL string, reg *github.com/salacoste/threads-instagram-mcp/internal/obs.SecretRegistry, opts ...LinkOption) *LinkIssuer
+func NewStateCodec(key []byte) StateCodec
+func OpenApproved(codec *StateCodec, grant ScheduledGrant, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, now time.Time) (Approval, error)
+func OpenScheduled(codec *StateCodec, grant ScheduledGrant, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, now time.Time) (Approval, error)
+func ParseEra(s string) Era
+func RewrapScheduled(oldCodec *StateCodec, newCodec *StateCodec, grant ScheduledGrant) (ScheduledGrant, error)
+func SealApproved(codec *StateCodec, approval Approval, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (ScheduledGrant, error)
+func SealScheduled(codec *StateCodec, approval Approval, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (ScheduledGrant, error)
+func WithLinkAudit(a *github.com/salacoste/threads-instagram-mcp/internal/audit.Log) LinkOption
+func WithLinkRand(r io.Reader) LinkOption
+method (*Codes) Issue(ctx context.Context, op OpMeta) (string, error)
+method (*Codes) Verify(ctx context.Context, op OpMeta, code string) (Approval, error)
+method (*LinkIssuer) Consume(ctx context.Context, rawToken string, principalID string, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (Approval, error)
+method (*LinkIssuer) Issue(ctx context.Context, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (rawToken string, approvalURL string, expiresAt time.Time, err error)
+method (*LinkIssuer) Lookup(ctx context.Context, rawToken string) (LinkRecord, error)
+method (*LinkIssuer) MarkUsed(ctx context.Context, rawToken string) error
+method (Approval) ApprovedAt() time.Time
+method (Approval) Channel() string
+method (Approval) Digest() string
+method (Approval) OpID() string
+method (Approval) Principal() string
+method (Approval) Valid() bool
+method (Deny) Err() *github.com/salacoste/threads-instagram-mcp/internal/errs.Error
+method (Deny) Kind() DecisionKind
+method (Gate) Decide(in GateInput) GateDecision
+method (GateDecision) Kind() DecisionKind
+method (NeedInput) Kind() DecisionKind
+method (PageOps) Approve(ctx context.Context, approval Approval) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (PageOps) Reject(ctx context.Context, opID string, principal string) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (PageOps) Schedule(ctx context.Context, approval Approval, runAt time.Time, codec *StateCodec, enq github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, github.com/salacoste/threads-instagram-mcp/internal/jobs.JobID, error)
+method (Pending) Kind() DecisionKind
+method (Proceed) Kind() DecisionKind
+method (SecretVault) Get(ctx context.Context, name string) ([]byte, error)
+method (SecretVault) Put(ctx context.Context, name string, plain []byte) error
+method (SessionLookup) LookupRequest(r *net/http.Request) (principalID string, sessionID string, ok bool)
+method (SessionLookupFunc) LookupRequest(r *net/http.Request) (string, string, bool)
+method (StateCodec) Open(state string, now time.Time) (StateClaims, error)
+method (StateCodec) Seal(opID string, digest string, principal string, exp time.Time) string
+type Approval struct
+type Caps struct
+type Channel string
+type Class string
+type Codes struct
+type DecisionKind string
+type Deny struct
+type Era string
+type Form struct
+type Gate struct
+type GateDecision interface
+type GateInput struct
+type LinkIssuer struct
+type LinkOption func(*LinkIssuer)
+type LinkRecord struct
+type Mode string
+type NeedInput struct
+type OpMeta struct
+type PageDeps struct
+type PageOps interface
+type Pending struct
+type Proceed struct
+type Responses struct
+type ScheduledGrant string
+type SecretVault interface
+type SessionLookup interface
+type SessionLookupFunc func(r *net/http.Request) (principalID string, sessionID string, ok bool)
+type Source string
+type StateClaims struct
+type StateCodec struct
+type ToolCodeStore = Codes
+type Transport string

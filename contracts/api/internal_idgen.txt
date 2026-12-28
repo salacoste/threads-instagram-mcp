@@ -1,0 +1,5 @@
+func NewULID(c github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, entropy io.Reader) *ULID
+method (*ULID) New(prefix string) string
+method (IDGen) New(prefix string) string
+type IDGen interface
+type ULID struct

@@ -1,0 +1,1183 @@
+// Package app is the composition root: subcommands, wiring, lifecycle (STORY-01-09).
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
+	"github.com/salacoste/threads-instagram-mcp/internal/audit"
+	"github.com/salacoste/threads-instagram-mcp/internal/authserver"
+	"github.com/salacoste/threads-instagram-mcp/internal/clock"
+	"github.com/salacoste/threads-instagram-mcp/internal/config"
+	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
+	"github.com/salacoste/threads-instagram-mcp/internal/domain"
+	"github.com/salacoste/threads-instagram-mcp/internal/idgen"
+	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
+	"github.com/salacoste/threads-instagram-mcp/internal/mcpserver"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/graph"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/threads"
+	"github.com/salacoste/threads-instagram-mcp/internal/obs"
+	"github.com/salacoste/threads-instagram-mcp/internal/ops"
+	"github.com/salacoste/threads-instagram-mcp/internal/publish"
+	"github.com/salacoste/threads-instagram-mcp/internal/quota"
+	"github.com/salacoste/threads-instagram-mcp/internal/secrets"
+	"github.com/salacoste/threads-instagram-mcp/internal/store"
+	"github.com/salacoste/threads-instagram-mcp/internal/transport"
+	"github.com/salacoste/threads-instagram-mcp/internal/webhook"
+)
+
+const (
+	defaultVersion    = "v0.0.0-dev"
+	defaultCommit     = "unknown"
+	defaultRemotePort = 8080
+)
+
+// BuildInfo is set by the main package from -ldflags -X values.
+type BuildInfo struct {
+	Version string
+	Commit  string
+}
+
+// Run executes one command line (args exclude the program name) and returns the process exit code:
+// 0 ok, 2 usage or config error, 1 runtime failure. It never writes to the real os.Stdout/os.Stderr;
+// stdout is only the MCP stdio stream or the output of --version, config show, and CLI subcommands.
+func Run(ctx context.Context, info BuildInfo, args []string, env map[string]string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if stdout == nil {
+		stdout = io.Discard
+	}
+	if stderr == nil {
+		stderr = io.Discard
+	}
+	ver := info.Version
+	if ver == "" {
+		ver = defaultVersion
+	}
+	com := info.Commit
+	if com == "" {
+		com = defaultCommit
+	}
+
+	if len(args) == 0 {
+		_, _ = fmt.Fprintln(stderr, "usage: threads-instagram-mcp <serve|config show|keys|accounts|audit|breaker|daemon|doctor|--version>")
+		return 2
+	}
+
+	switch args[0] {
+	case "--help", "-help", "-h", "help":
+		if args[0] == "help" && len(args) > 1 {
+			switch args[1] {
+			case "serve":
+				writeServeHelp(stdout)
+				return 0
+			case "config":
+				writeConfigHelp(stdout)
+				return 0
+			case "keys":
+				writeKeysHelp(stdout)
+				return 0
+			case "accounts":
+				writeAccountsHelp(stdout)
+				return 0
+			case "audit":
+				writeAuditVerifyHelp(stdout)
+				return 0
+			case "breaker":
+				writeBreakerResetHelp(stdout)
+				return 0
+			case "daemon":
+				writeDaemonHelp(stdout)
+				return 0
+			case "doctor":
+				writeDoctorHelp(stdout)
+				return 0
+			}
+		}
+		writeRootHelp(stdout)
+		return 0
+
+	case "--version", "-version":
+		_, _ = fmt.Fprintf(stdout, "threads-instagram-mcp %s commit %s mcp-eras %s,%s\n", ver, com, mcpserver.EraModern, mcpserver.EraLegacy)
+		return 0
+
+	case "config":
+		return runConfig(args[1:], env, stdout, stderr)
+
+	case "serve":
+		return runServe(ctx, ver, com, args[1:], env, stdin, stdout, stderr)
+
+	case "keys":
+		return runKeys(ctx, args[1:], env, stdout, stderr)
+
+	case "accounts":
+		return runAccounts(ctx, args[1:], env, stdin, stdout, stderr)
+
+	case "audit":
+		return runAudit(ctx, args[1:], env, stdout, stderr)
+
+	case "breaker":
+		return runBreaker(ctx, args[1:], env, stdout, stderr)
+
+	case "daemon":
+		return runDaemon(ctx, args[1:], env, stdout, stderr)
+
+	case "doctor":
+		return runDoctor(ctx, args[1:], env, stdout, stderr)
+
+	default:
+		_, _ = fmt.Fprintf(stderr, "unknown command %q; use one of: serve, config show, keys, accounts, audit, breaker, daemon, doctor, --version, --help\n", args[0])
+		return 2
+	}
+}
+
+func writeRootHelp(w io.Writer) {
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp <command> [flags]")
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintln(w, "Commands:")
+	_, _ = fmt.Fprintln(w, "  serve            Start the MCP server (local stdio, daemon HTTP, or remote HTTPS)")
+	_, _ = fmt.Fprintln(w, "  config show      Print effective configuration")
+	_, _ = fmt.Fprintln(w, "  keys rotate      Rotate the Key Encryption Key (KEK)")
+	_, _ = fmt.Fprintln(w, "  accounts import  Import a long-lived Meta Threads token")
+	_, _ = fmt.Fprintln(w, "  accounts list    List connected accounts")
+	_, _ = fmt.Fprintln(w, "  audit verify     Verify the tamper-evident audit hash chain")
+	_, _ = fmt.Fprintln(w, "  breaker reset    Reset a tripped per-account write circuit breaker")
+	_, _ = fmt.Fprintln(w, "  daemon token     Print or rotate the local-daemon bearer token")
+	_, _ = fmt.Fprintln(w, "  doctor           Run diagnostic checks")
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintln(w, "Global / Config Flags:")
+	_, _ = fmt.Fprintln(w, "  --mode=local|daemon|remote   Server mode (default: local)")
+	_, _ = fmt.Fprintln(w, "  --log-level=debug|info|warn|error")
+	_, _ = fmt.Fprintln(w, "  --toolsets=LIST              Comma-separated enabled toolsets")
+	_, _ = fmt.Fprintln(w, "  --readonly                   Disable all write and destructive tools")
+	_, _ = fmt.Fprintln(w, "  --enable-ig-dm               Enable Instagram Direct Messaging tools (ig.dm)")
+	_, _ = fmt.Fprintln(w, "  --ig-dm-human-agent          Allow HUMAN_AGENT tag for 7-day Instagram DM window")
+	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
+	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
+	_, _ = fmt.Fprintln(w, "  --db-path=PATH               SQLite database path (alias for --db)")
+	_, _ = fmt.Fprintln(w, "  --config=PATH                YAML config file path")
+	_, _ = fmt.Fprintln(w, "  --version                    Print version and commit information")
+	_, _ = fmt.Fprintln(w, "  --help, -h                   Show help")
+}
+
+func writeConfigHelp(w io.Writer) {
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--toolsets=LIST] [--readonly] [--enable-ig-dm] [--ig-dm-human-agent] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
+}
+
+func writeServeHelp(w io.Writer) {
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp serve [flags]")
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintln(w, "Config Flags:")
+	_, _ = fmt.Fprintln(w, "  --mode=local|daemon|remote   Server mode (default: local)")
+	_, _ = fmt.Fprintln(w, "  --log-level=debug|info|warn|error")
+	_, _ = fmt.Fprintln(w, "  --toolsets=LIST              Comma-separated enabled toolsets")
+	_, _ = fmt.Fprintln(w, "  --readonly                   Disable all write and destructive tools")
+	_, _ = fmt.Fprintln(w, "  --enable-ig-dm               Enable Instagram Direct Messaging tools (ig.dm)")
+	_, _ = fmt.Fprintln(w, "  --ig-dm-human-agent          Allow HUMAN_AGENT tag for 7-day Instagram DM window")
+	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
+	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
+	_, _ = fmt.Fprintln(w, "  --db-path=PATH               SQLite database path (alias for --db)")
+	_, _ = fmt.Fprintln(w, "  --config=PATH                YAML config file path")
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintln(w, "Server Flags:")
+	_, _ = fmt.Fprintln(w, "  --bind=HOST                  Listen host (default: 127.0.0.1)")
+	_, _ = fmt.Fprintln(w, "  --port=PORT                  Listen port (defaults: 8765 daemon, 8080 remote)")
+	_, _ = fmt.Fprintln(w, "  --kek-file=PATH              Path to 0600 KEK file (env: THREADS_INSTAGRAM_MCP_KEK_FILE)")
+	_, _ = fmt.Fprintln(w, "  --metrics-token=TOKEN        Bearer token for /metrics")
+	_, _ = fmt.Fprintln(w, "  --webhook-verify-token=TOKEN Verify token for Meta webhook GET challenges")
+	_, _ = fmt.Fprintln(w, "  --meta-app-id=ID             Meta App ID for OAuth")
+	_, _ = fmt.Fprintln(w, "  --meta-app-secret=SECRET     Meta App Secret for OAuth and webhook HMAC")
+	_, _ = fmt.Fprintln(w, "  --allow-insecure-public-url  Allow http:// --public-url in remote mode (testing only)")
+	_, _ = fmt.Fprintln(w, "  --confirm-tool-code          Enable opt-in local tool_code confirmation for writes")
+	_, _ = fmt.Fprintln(w, "  --help, -h                   Show help")
+}
+
+func runConfig(args []string, env map[string]string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && isHelpFlag(args[0]) {
+		writeConfigHelp(stdout)
+		return 0
+	}
+	if len(args) == 0 || args[0] != "show" {
+		_, _ = fmt.Fprintln(stderr, "usage: threads-instagram-mcp config show [--format=json] [flags...]")
+		return 2
+	}
+
+	format := "json"
+	cfgArgs := make([]string, 0, len(args)-1)
+	rest := args[1:]
+	for i := 0; i < len(rest); i++ {
+		arg := rest[i]
+		if isHelpFlag(arg) {
+			writeConfigHelp(stdout)
+			return 0
+		}
+		if arg == "--format" || arg == "-format" {
+			if i+1 >= len(rest) {
+				_, _ = fmt.Fprintln(stderr, "config error: format: missing value for --format")
+				return 2
+			}
+			i++
+			format = rest[i]
+			continue
+		}
+		if strings.HasPrefix(arg, "--format=") {
+			format = strings.TrimPrefix(arg, "--format=")
+			continue
+		}
+		if strings.HasPrefix(arg, "-format=") {
+			format = strings.TrimPrefix(arg, "-format=")
+			continue
+		}
+		cfgArgs = append(cfgArgs, arg)
+	}
+
+	if format != "json" {
+		_, _ = fmt.Fprintf(stderr, "config error: format: unsupported format %q (use json)\n", format)
+		return 2
+	}
+
+	cfg, err := loadConfig(cfgArgs, env)
+	if err != nil {
+		writeConfigError(stderr, err)
+		return 2
+	}
+
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: marshal config: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintln(stdout, string(b))
+	return 0
+}
+
+type serveFlags struct {
+	bind                   string
+	port                   int
+	portSet                bool
+	kekFile                string
+	metricsToken           string
+	allowInsecurePublicURL bool
+	webhookVerifyToken     string
+	metaAppID              string
+	metaAppSecret          string
+	confirmToolCode        bool
+}
+
+func parseServeFlags(args []string, env map[string]string) (serveFlags, []string, error) {
+	sf := serveFlags{
+		bind:               strings.TrimSpace(env[config.EnvPrefix+"BIND"]),
+		kekFile:            strings.TrimSpace(env[config.EnvPrefix+"KEK_FILE"]),
+		metricsToken:       strings.TrimSpace(env[config.EnvPrefix+"METRICS_TOKEN"]),
+		webhookVerifyToken: strings.TrimSpace(env[config.EnvPrefix+"WEBHOOK_VERIFY_TOKEN"]),
+		metaAppID:          strings.TrimSpace(env[config.EnvPrefix+"META_APP_ID"]),
+		metaAppSecret:      strings.TrimSpace(env[config.EnvPrefix+"META_APP_SECRET"]),
+	}
+	if p := strings.TrimSpace(env[config.EnvPrefix+"PORT"]); p != "" {
+		v, err := strconv.Atoi(p)
+		if err != nil || v < 0 || v > 65535 {
+			return sf, nil, &config.KeyError{Key: "port", Value: p, Hint: "use an integer between 0 and 65535"}
+		}
+		sf.port = v
+		sf.portSet = true
+	}
+	if raw := strings.TrimSpace(env[config.EnvPrefix+"ALLOW_INSECURE_PUBLIC_URL"]); raw != "" {
+		b, ok := parseSimpleBool(raw)
+		if !ok {
+			return sf, nil, &config.KeyError{Key: "allow_insecure_public_url", Value: raw, Hint: "use true or false"}
+		}
+		sf.allowInsecurePublicURL = b
+	}
+	if raw := strings.TrimSpace(env[config.EnvPrefix+"CONFIRM_TOOL_CODE"]); raw != "" {
+		b, ok := parseSimpleBool(raw)
+		if !ok {
+			return sf, nil, &config.KeyError{Key: "confirm_tool_code", Value: raw, Hint: "use true or false"}
+		}
+		sf.confirmToolCode = b
+	}
+
+	cfgArgs := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			cfgArgs = append(cfgArgs, args[i:]...)
+			break
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			cfgArgs = append(cfgArgs, arg)
+			continue
+		}
+		trimmed := strings.TrimPrefix(arg, "--")
+		if trimmed == arg {
+			trimmed = strings.TrimPrefix(arg, "-")
+		}
+		name, val, hasEq := strings.Cut(trimmed, "=")
+		key := strings.ReplaceAll(name, "-", "_")
+
+		readVal := func() (string, error) {
+			if hasEq {
+				return val, nil
+			}
+			if i+1 >= len(args) {
+				return "", &config.KeyError{Key: key, Hint: fmt.Sprintf("missing value for --%s", name)}
+			}
+			i++
+			return args[i], nil
+		}
+
+		switch key {
+		case "bind":
+			v, err := readVal()
+			if err != nil {
+				return sf, nil, err
+			}
+			sf.bind = strings.TrimSpace(v)
+		case "port":
+			v, err := readVal()
+			if err != nil {
+				return sf, nil, err
+			}
+			p, err := strconv.Atoi(strings.TrimSpace(v))
+			if err != nil || p < 0 || p > 65535 {
+				return sf, nil, &config.KeyError{Key: "port", Value: v, Hint: "use an integer between 0 and 65535"}
+			}
+			sf.port = p
+			sf.portSet = true
+		case "kek_file":
+			v, err := readVal()
+			if err != nil {
+				return sf, nil, err
+			}
+			sf.kekFile = strings.TrimSpace(v)
+		case "metrics_token":
+			v, err := readVal()
+			if err != nil {
+				return sf, nil, err
+			}
+			sf.metricsToken = strings.TrimSpace(v)
+		case "webhook_verify_token":
+			v, err := readVal()
+			if err != nil {
+				return sf, nil, err
+			}
+			sf.webhookVerifyToken = strings.TrimSpace(v)
+		case "meta_app_id":
+			v, err := readVal()
+			if err != nil {
+				return sf, nil, err
+			}
+			sf.metaAppID = strings.TrimSpace(v)
+		case "meta_app_secret":
+			v, err := readVal()
+			if err != nil {
+				return sf, nil, err
+			}
+			sf.metaAppSecret = strings.TrimSpace(v)
+		case "allow_insecure_public_url":
+			if !hasEq {
+				sf.allowInsecurePublicURL = true
+			} else {
+				b, ok := parseSimpleBool(val)
+				if !ok {
+					return sf, nil, &config.KeyError{Key: "allow_insecure_public_url", Value: val, Hint: "use true or false"}
+				}
+				sf.allowInsecurePublicURL = b
+			}
+		case "confirm_tool_code":
+			if !hasEq {
+				sf.confirmToolCode = true
+			} else {
+				b, ok := parseSimpleBool(val)
+				if !ok {
+					return sf, nil, &config.KeyError{Key: "confirm_tool_code", Value: val, Hint: "use true or false"}
+				}
+				sf.confirmToolCode = b
+			}
+		default:
+			cfgArgs = append(cfgArgs, arg)
+		}
+	}
+	return sf, cfgArgs, nil
+}
+
+func runServe(ctx context.Context, ver, com string, args []string, env map[string]string, stdin io.Reader, stdout, stderr io.Writer) int {
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if isHelpFlag(arg) {
+			writeServeHelp(stdout)
+			return 0
+		}
+	}
+
+	sf, cfgArgs, err := parseServeFlags(args, env)
+	if err != nil {
+		writeConfigError(stderr, err)
+		return 2
+	}
+
+	cfg, err := loadConfig(cfgArgs, env)
+	if err != nil {
+		writeConfigError(stderr, err)
+		return 2
+	}
+
+	// Pre-flight mode-specific startup guards before touching DB or sockets.
+	var kekProvider secrets.KEKProvider
+	switch cfg.Mode {
+	case "daemon":
+		if sf.bind != "" {
+			if err := transport.ValidateDaemonBind(sf.bind); err != nil {
+				_, _ = fmt.Fprintf(stderr, "config error: bind: %v\n", err)
+				return 2
+			}
+		}
+		kp, kErr := resolveKEKProvider(sf.kekFile, secrets.EnvKEKVar, env, true)
+		if kErr != nil {
+			writeKEKError(stderr, "KEK", kErr)
+			return 2
+		}
+		if err := validateKEKProvider(ctx, kp); err != nil {
+			writeKEKError(stderr, "KEK", err)
+			return 2
+		}
+		kekProvider = kp
+
+	case "remote":
+		if strings.TrimSpace(sf.kekFile) != "" || strings.TrimSpace(env[secrets.EnvKEKVar]) != "" {
+			kp, kErr := resolveKEKProvider(sf.kekFile, secrets.EnvKEKVar, env, false)
+			if kErr != nil {
+				writeKEKError(stderr, "KEK", kErr)
+				return 2
+			}
+			kekProvider = kp
+		}
+		if err := authserver.ValidateRemoteStartup(ctx, authserver.RemoteStartupConfig{
+			Mode:                   cfg.Mode,
+			PublicURL:              cfg.PublicURL,
+			AllowInsecurePublicURL: sf.allowInsecurePublicURL,
+		}, kekProvider); err != nil {
+			_, _ = fmt.Fprintf(stderr, "startup error: %v\n", err)
+			return 2
+		}
+	}
+
+	logger := obs.NewLogger(stderr, parseLogLevel(cfg.LogLevel))
+
+	dbPath := cfg.DBPath
+	if dbPath == "" {
+		if home := env["HOME"]; home != "" {
+			dbPath = filepath.Join(home, ".threads-instagram-mcp", "data.db")
+		} else {
+			dbPath = ":memory:"
+		}
+	}
+	parsedDB, err := config.ParseDBURL(dbPath)
+	if err != nil {
+		writeConfigError(stderr, err)
+		return 2
+	}
+	if parsedDB.Scheme == "sqlite" && parsedDB.Path != "" && parsedDB.Path != ":memory:" && !strings.HasPrefix(parsedDB.Path, "file:") {
+		if err := os.MkdirAll(filepath.Dir(parsedDB.Path), 0o750); err != nil {
+			logger.Error("create db dir failed", "err", err)
+			return 1
+		}
+	}
+
+	db, err := store.Open(ctx, dbPath)
+	if err != nil {
+		logger.Error("open db failed", "err", err)
+		return 1
+	}
+	if err := store.Migrate(ctx, db); err != nil {
+		_ = db.Close()
+		logger.Error("migrate db failed", "err", err)
+		return 1
+	}
+
+	logger.Info("server starting", "mode", cfg.Mode, "version", ver, "commit", com)
+
+	var runErr error
+	switch cfg.Mode {
+	case "local":
+		clk := clock.Real{}
+		ids := idgen.NewULID(clk, nil)
+		secReg := obs.DefaultRegistry()
+		var tokStore *accounts.TokenStore
+		if kp, kErr := resolveKEKProvider(sf.kekFile, secrets.EnvKEKVar, env, false); kErr == nil {
+			if validateKEKProvider(ctx, kp) == nil {
+				tokStore = accounts.NewTokenStore(db, secrets.NewEnvelope(kp), clk, secReg)
+			}
+		}
+		igBaseURL := strings.TrimSpace(env["THREADS_INSTAGRAM_MCP_META_BASE_URL"])
+		acctReg := accounts.NewRegistry(
+			db,
+			tokStore,
+			clk,
+			ids,
+			accounts.WithRequiredToolsets(cfg.Toolsets),
+			accounts.WithIGBaseURL(igBaseURL),
+		)
+		srv, initErr := mcpserver.New(mcpserver.Options{
+			Version:         ver,
+			Commit:          com,
+			Config:          cfg,
+			Clock:           clk,
+			DB:              db,
+			Accounts:        acctReg,
+			ToolCodeEnabled: sf.confirmToolCode,
+			Stderr:          stderr,
+			Logger:          logger,
+		})
+		if initErr != nil {
+			_ = db.Close()
+			var ke *config.KeyError
+			if errors.As(initErr, &ke) {
+				writeConfigError(stderr, ke)
+				return 2
+			}
+			_, _ = fmt.Fprintf(stderr, "error: init server: %v\n", initErr)
+			return 1
+		}
+		inRC, ok := stdin.(io.ReadCloser)
+		if !ok {
+			if stdin == nil {
+				inRC = io.NopCloser(strings.NewReader(""))
+			} else {
+				inRC = io.NopCloser(stdin)
+			}
+		}
+		runErr = transport.ServeStdio(ctx, srv, inRC, nopWriteCloser{stdout})
+
+	case "daemon", "remote":
+		var exitCode int
+		exitCode, runErr = serveHTTPMode(ctx, ver, com, cfg, sf, env, db, kekProvider, stderr, logger)
+		if exitCode == 2 {
+			_ = db.Close()
+			return 2
+		}
+	}
+
+	if closeErr := db.Close(); closeErr != nil && runErr == nil {
+		runErr = closeErr
+	}
+
+	if runErr != nil {
+		logger.Error("server stopped with error", "err", runErr)
+		logger.Info("shutdown complete")
+		return 1
+	}
+	logger.Info("shutdown complete")
+	return 0
+}
+
+type appNotifierFunc func(context.Context, domain.Notification) error
+
+func (f appNotifierFunc) Notify(ctx context.Context, n domain.Notification) error { return f(ctx, n) }
+
+type appOpsAuditFunc func(context.Context, ops.AuditEvent) error
+
+func (f appOpsAuditFunc) RecordOpEvent(ctx context.Context, ev ops.AuditEvent) error {
+	return f(ctx, ev)
+}
+
+type appQuotaReleaser struct {
+	ledger *quota.Ledger
+	db     *store.DB
+}
+
+func (r appQuotaReleaser) Release(ctx context.Context, opID string) error {
+	if r.ledger != nil {
+		if err := r.ledger.ApplyPhase(ctx, opID, domain.CANCELLED); err != nil {
+			return err
+		}
+	}
+	if r.db != nil && opID != "" {
+		_, _ = r.db.SQL().ExecContext(ctx,
+			`UPDATE quota_ledger SET state = 'released' WHERE op_id LIKE ? AND state = 'reserved'`,
+			opID+"#%",
+		)
+	}
+	return nil
+}
+
+type appLimitSource struct {
+	accounts *accounts.Registry
+	threads  threads.ThreadsAPI
+	db       *store.DB
+}
+
+func (s appLimitSource) PublishingLimit(ctx context.Context, accountID string) (domain.LimitSnapshot, error) {
+	if s.accounts == nil || s.db == nil {
+		return domain.LimitSnapshot{}, fmt.Errorf("limit source not configured")
+	}
+	var principal, platform string
+	if err := s.db.SQL().QueryRowContext(ctx,
+		`SELECT principal_id, platform FROM accounts WHERE id = ?`, accountID,
+	).Scan(&principal, &platform); err != nil {
+		return domain.LimitSnapshot{}, err
+	}
+	if platform == accounts.PlatformInstagram {
+		client, _, err := s.accounts.IGClient(ctx, domain.AccountID(accountID))
+		if err != nil {
+			return domain.LimitSnapshot{}, err
+		}
+		lim, err := client.PublishingLimit(ctx)
+		if err != nil {
+			return domain.LimitSnapshot{}, err
+		}
+		return domain.LimitSnapshot{
+			QuotaUsage:    lim.Used,
+			QuotaTotal:    lim.Total,
+			QuotaDuration: int(lim.Window.Seconds()),
+		}, nil
+	}
+	if s.threads == nil {
+		return domain.LimitSnapshot{}, fmt.Errorf("threads client not configured")
+	}
+	acct, err := s.accounts.Get(ctx, principal, accountID)
+	if err != nil {
+		return domain.LimitSnapshot{}, err
+	}
+	var snap domain.LimitSnapshot
+	err = s.accounts.Use(ctx, principal, acct.Ref(), func(useCtx context.Context, tok accounts.Token) error {
+		res, callErr := s.threads.PublishingLimit(useCtx, tok.Value, acct.MetaUserID)
+		if callErr != nil {
+			return callErr
+		}
+		snap = res
+		return nil
+	})
+	return snap, err
+}
+
+func serveHTTPMode(
+	ctx context.Context,
+	ver, com string,
+	cfg config.Config,
+	sf serveFlags,
+	procEnv map[string]string,
+	db *store.DB,
+	kek secrets.KEKProvider,
+	stderr io.Writer,
+	logger *slog.Logger,
+) (int, error) {
+	clk := clock.Real{}
+	ids := idgen.NewULID(clk, nil)
+	secReg := obs.DefaultRegistry()
+
+	if sf.metricsToken != "" {
+		secReg.Register(sf.metricsToken)
+	}
+	if sf.webhookVerifyToken != "" {
+		secReg.Register(sf.webhookVerifyToken)
+	}
+	if sf.metaAppSecret != "" {
+		secReg.Register(sf.metaAppSecret)
+	}
+
+	env := secrets.NewEnvelope(kek)
+	vault := secrets.NewVault(db, env, clk)
+
+	stateKey, err := loadOrCreateVaultKey(ctx, vault, vaultKeyConfirmState, secReg)
+	if err != nil {
+		return 1, err
+	}
+	defer clear(stateKey)
+
+	csrfKey, err := loadOrCreateVaultKey(ctx, vault, vaultKeyConfirmCSRF, secReg)
+	if err != nil {
+		return 1, err
+	}
+	defer clear(csrfKey)
+
+	pepperKey, err := loadOrCreateVaultKey(ctx, vault, vaultKeyCodePepper, secReg)
+	if err != nil {
+		return 1, err
+	}
+	defer clear(pepperKey)
+
+	var (
+		metrics = obs.NopMetrics()
+		metricsHandler http.Handler
+	)
+	if cfg.Mode == "remote" {
+		metrics, metricsHandler = obs.NewPrometheus()
+	}
+
+	metaBaseURL := strings.TrimSpace(procEnv["THREADS_INSTAGRAM_MCP_META_BASE_URL"])
+	auditLog := audit.NewLog(db, audit.WithClock(clk), audit.WithRegistry(secReg))
+	tokStore := accounts.NewTokenStore(db, env, clk, secReg)
+	acctReg := accounts.NewRegistry(
+		db,
+		tokStore,
+		clk,
+		ids,
+		accounts.WithRequiredToolsets(cfg.Toolsets),
+		accounts.WithIGBaseURL(metaBaseURL),
+	)
+	thClient := threads.New(&graph.Client{
+		BaseURL: metaBaseURL,
+		Doer:    &http.Client{Timeout: 30 * time.Second},
+		Clock:   clk,
+	})
+	connector := accounts.NewConnector(db, acctReg, tokStore, thClient, clk, accounts.OAuthConfig{
+		ClientID:        sf.metaAppID,
+		ClientSecret:    sf.metaAppSecret,
+		RedirectURI:     strings.TrimRight(cfg.PublicURL, "/") + "/oauth/meta/callback",
+		DefaultToolsets: cfg.Toolsets,
+	})
+
+	ledger := quota.NewLedger(db, clk, ids, nil)
+	breaker := quota.NewBreaker(db, ledger, clk, auditLog, quota.BreakerConfig{})
+	limitSrc := appLimitSource{accounts: acctReg, threads: thClient, db: db}
+	guard := quota.NewGuard(db, ledger, limitSrc, clk, quota.GuardConfig{}, quota.WithBreaker(breaker), quota.WithLogger(logger))
+	schedCfg := jobs.DefaultConfig()
+	schedCfg.OwnerID = jobs.DefaultOwnerID(ids)
+	schedCfg.Logger = logger
+	if raw := strings.TrimSpace(procEnv[config.EnvPrefix+"JOB_LEASE"]); raw != "" {
+		if d, dErr := time.ParseDuration(raw); dErr == nil && d > 0 {
+			schedCfg.Lease = d
+			schedCfg.Heartbeat = d / 2
+		}
+	}
+	if raw := strings.TrimSpace(procEnv[config.EnvPrefix+"JOB_POLL_INTERVAL"]); raw != "" {
+		if d, dErr := time.ParseDuration(raw); dErr == nil && d > 0 {
+			schedCfg.PollInterval = d
+		}
+	}
+	sched := jobs.New(db, clk, ids, schedCfg)
+
+	stateCodec := confirm.NewStateCodec(stateKey)
+	gate := confirm.NewGate(stateKey)
+	codes := confirm.NewCodes(db, clk, pepperKey, secReg)
+
+	var proxyNotif func(context.Context, domain.Notification) error
+	notifAdapter := appNotifierFunc(func(ctx context.Context, n domain.Notification) error {
+		if proxyNotif != nil {
+			return proxyNotif(ctx, n)
+		}
+		return nil
+	})
+	var proxyAudit func(context.Context, ops.AuditEvent) error
+	auditAdapter := appOpsAuditFunc(func(ctx context.Context, ev ops.AuditEvent) error {
+		if proxyAudit != nil {
+			return proxyAudit(ctx, ev)
+		}
+		return nil
+	})
+
+	opsSvc := ops.New(db, clk, ids, appQuotaReleaser{ledger: ledger, db: db},
+		ops.WithCodes(codes),
+		ops.WithNotifier(notifAdapter),
+		ops.WithAuditHook(auditAdapter),
+	)
+	igClientFactory := func(callCtx context.Context, accountID string) (instagram.Client, error) {
+		client, _, igErr := acctReg.IGClient(callCtx, domain.AccountID(accountID))
+		return client, igErr
+	}
+	executor := publish.NewExecutor(publish.ExecutorDeps{
+		DB:                    db,
+		API:                   thClient,
+		Accounts:              acctReg,
+		Quota:                 ledger,
+		Guard:                 guard,
+		Clock:                 clk,
+		Notifier:              notifAdapter,
+		AuditHook:             auditAdapter,
+		IGClientFactory:       igClientFactory,
+		IGDMHumanAgentEnabled: cfg.IGDM.HumanAgentEnabled,
+	})
+	reconciler := publish.NewReconciler(publish.ReconcilerDeps{
+		DB:              db,
+		API:             thClient,
+		Accounts:        acctReg,
+		Quota:           ledger,
+		Guard:           guard,
+		Clock:           clk,
+		Notifier:        notifAdapter,
+		AuditHook:       auditAdapter,
+		IGClientFactory: igClientFactory,
+	})
+
+	var (
+		linkIssuer       *confirm.LinkIssuer
+		principalFromCtx func(context.Context) string
+	)
+	if cfg.Mode == "remote" {
+		linkIssuer = confirm.NewLinkIssuer(db, clk, cfg.PublicURL, secReg, confirm.WithLinkAudit(auditLog))
+		principalFromCtx = func(ctx context.Context) string {
+			id, _ := authserver.PrincipalIDFrom(ctx)
+			return id
+		}
+	}
+
+	srv, err := mcpserver.New(mcpserver.Options{
+		Version:          ver,
+		Commit:           com,
+		Config:           cfg,
+		Clock:            clk,
+		DB:               db,
+		Accounts:         acctReg,
+		Connector:        connector,
+		Threads:          thClient,
+		Ops:              opsSvc,
+		Gate:             &gate,
+		Codes:            codes,
+		Quota:            ledger,
+		Audit:            auditLog,
+		ToolCodeEnabled:  sf.confirmToolCode,
+		PrincipalFromCtx: principalFromCtx,
+		Stderr:           stderr,
+		Logger:           logger,
+		Guard:            guard,
+		Breaker:          breaker,
+		Executor:         executor,
+		Reconciler:       reconciler,
+		PublicURL:        cfg.PublicURL,
+		LinkIssuer:       linkIssuer,
+		StateCodec:       &stateCodec,
+		Jobs:             sched,
+		Metrics:          metrics,
+	})
+	if err != nil {
+		var ke *config.KeyError
+		if errors.As(err, &ke) {
+			writeConfigError(stderr, ke)
+			return 2, ke
+		}
+		return 1, err
+	}
+	proxyNotif = srv.Notify
+	proxyAudit = srv.OpsAuditHook().RecordOpEvent
+
+	sched.Register(jobs.KindPublishScheduled, publish.NewScheduledHandler(publish.ScheduledDeps{
+		DB:        db,
+		Exec:      executor,
+		Guard:     guard,
+		Accounts:  acctReg,
+		Codec:     &stateCodec,
+		Enqueuer:  sched,
+		Notifier:  notifAdapter,
+		AuditHook: auditAdapter,
+		Clock:     clk,
+	}))
+	sched.Register(jobs.KindExecuteApproved, publish.NewApprovedHandler(publish.ApprovedDeps{
+		DB:        db,
+		Ops:       opsSvc,
+		Exec:      executor,
+		Enqueuer:  sched,
+		Notifier:  notifAdapter,
+		AuditHook: auditAdapter,
+		Codec:     &stateCodec,
+		Clock:     clk,
+	}))
+	sched.Register(jobs.KindReconcile, publish.NewReconcileHandler(reconciler))
+	sched.Register(jobs.KindWebhookProcess, webhook.NewProcessHandler(webhook.ProcessDeps{
+		DB:          db,
+		Audit:       auditLog,
+		Notify:      srv,
+		Clock:       clk,
+		IDs:         ids,
+		IGDMEnabled: cfg.IGDM.Enabled,
+	}))
+
+	// Build the underlying MCP HTTP handler via an internal mux so we can wrap /mcp with
+	// DaemonGuard (daemon mode) or RSMiddleware (remote mode).
+	innerMux := http.NewServeMux()
+	mcpHandler := transport.NewHTTP(innerMux, srv)
+
+	mux := http.NewServeMux()
+
+	bindHost := sf.bind
+	if bindHost == "" {
+		bindHost = "127.0.0.1"
+	}
+	port := sf.port
+	if !sf.portSet {
+		if cfg.Mode == "daemon" {
+			port = transport.DefaultDaemonPort
+		} else {
+			port = defaultRemotePort
+		}
+	}
+
+	ln, err := net.Listen("tcp", net.JoinHostPort(bindHost, strconv.Itoa(port)))
+	if err != nil {
+		return 1, err
+	}
+	actualPort := port
+	if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok {
+		actualPort = tcpAddr.Port
+	}
+
+	switch cfg.Mode {
+	case "daemon":
+		if _, err := transport.LoadOrCreateDaemonToken(ctx, vault, secReg); err != nil {
+			_ = ln.Close()
+			return 1, err
+		}
+		guardCfg := transport.DaemonGuardConfig{
+			Port: actualPort,
+			Bearer: func() []byte {
+				raw, gErr := vault.Get(context.Background(), transport.DaemonBearerVaultKey)
+				if gErr != nil {
+					return nil
+				}
+				return raw
+			},
+		}
+		mux.Handle("/mcp", transport.DaemonGuard(guardCfg, mcpHandler))
+		mux.Handle("/metrics", obs.MetricsHandler(cfg.Mode, sf.metricsToken, nil))
+
+	case "remote":
+		sessions := authserver.NewSessionStore(db, clk, cfg.PublicURL, secReg)
+		threadsAuth := authserver.NewThreadsAuthenticator(authserver.ThreadsAuthConfig{
+			PublicURL: cfg.PublicURL,
+			DB:        db,
+			Clock:     clk,
+			Registry:  acctReg,
+			Tokens:    tokStore,
+			Connector: connector,
+			API:       thClient,
+			OAuth: accounts.OAuthConfig{
+				ClientID:        sf.metaAppID,
+				ClientSecret:    sf.metaAppSecret,
+				RedirectURI:     strings.TrimRight(cfg.PublicURL, "/") + "/oauth/meta/callback",
+				DefaultToolsets: cfg.Toolsets,
+			},
+			Sessions:  sessions,
+			Audit:     auditLog,
+			SecretReg: secReg,
+		})
+		asSrv := authserver.New(authserver.Config{
+			PublicURL: cfg.PublicURL,
+			DB:        db,
+			Clock:     clk,
+			IDs:       ids,
+			Auth:      threadsAuth,
+			Audit:     auditLog,
+			Registry:  secReg,
+			Metrics:   metrics,
+		})
+
+		prmURL := authserver.PRMURL(cfg.PublicURL)
+		verifier := authserver.NewOpaqueVerifier(db, clk, authserver.ResourceURL(cfg.PublicURL), secReg)
+
+		mux.Handle("/.well-known/oauth-protected-resource", withRouteMetrics(metrics, "/.well-known/*", authserver.PRMHandler(cfg.PublicURL, nil)))
+		asMux := http.NewServeMux()
+		asSrv.Routes(asMux)
+		mux.Handle("/.well-known/oauth-authorization-server", withRouteMetrics(metrics, "/.well-known/*", asMux))
+		mux.Handle("/authorize", withRouteMetrics(metrics, "/authorize", asMux))
+		mux.Handle("/token", withRouteMetrics(metrics, "/token", asMux))
+		mux.Handle("/register", withRouteMetrics(metrics, "/register", asMux))
+		mux.Handle("/oauth/meta/callback", withRouteMetrics(metrics, "/oauth/meta/callback", http.HandlerFunc(asSrv.HandleAuthCallback)))
+
+		mux.Handle("/mcp", withRouteMetrics(metrics, "/mcp", authserver.RSMiddleware(verifier, prmURL, mcpHandler)))
+
+		approvalPage := confirm.NewApprovalPage(confirm.PageDeps{
+			Links:      linkIssuer,
+			Ops:        opsSvc,
+			Jobs:       sched,
+			Sessions:   confirm.NewCookieSessionLookup(db, clk),
+			Audit:      auditLog,
+			Clock:      clk,
+			CSRFKey:    csrfKey,
+			GrantCodec: &stateCodec,
+		})
+		mux.Handle("/approve/", withRouteMetrics(metrics, "/approve/*", approvalPage))
+
+		whHandler := buildWebhookRouteHandler(db, clk, sched, auditLog, metrics, sf.webhookVerifyToken, sf.metaAppSecret, cfg.IGDM.Enabled)
+		mux.Handle("/webhooks/threads", withRouteMetrics(metrics, "/webhooks/*", whHandler))
+		mux.Handle("/webhooks/instagram", withRouteMetrics(metrics, "/webhooks/*", whHandler))
+
+		mux.Handle("/metrics", obs.MetricsHandler(cfg.Mode, sf.metricsToken, metricsHandler))
+	}
+
+	schedCtx, cancelSched := context.WithCancel(ctx)
+	schedDone := make(chan struct{})
+	go func() {
+		defer close(schedDone)
+		_ = sched.Run(schedCtx)
+	}()
+
+	httpSrv := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("http listening", "addr", ln.Addr().String())
+		if sErr := httpSrv.Serve(ln); sErr != nil && !errors.Is(sErr, http.ErrServerClosed) {
+			errCh <- sErr
+			return
+		}
+		errCh <- nil
+	}()
+
+	var serveErr error
+	select {
+	case serveErr = <-errCh:
+	case <-ctx.Done():
+		shutCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(shutCtx)
+		serveErr = <-errCh
+	}
+
+	cancelSched()
+	<-schedDone
+	return 0, serveErr
+}
+
+func buildWebhookRouteHandler(
+	db *store.DB,
+	clk clock.Clock,
+	enq jobs.Enqueuer,
+	auditLog *audit.Log,
+	metrics obs.Metrics,
+	verifyToken string,
+	appSecret string,
+	igDMEnabled bool,
+) http.Handler {
+	challengeH := webhook.NewChallengeHandlerWithMetrics(
+		webhook.TokenSourceFunc(func(context.Context) (string, error) {
+			return verifyToken, nil
+		}),
+		metrics,
+	)
+	postH := webhook.NewPostHandler(webhook.PostDeps{
+		Secrets: webhook.SecretSourceFunc(func(context.Context, webhook.Platform) ([]byte, error) {
+			if appSecret == "" {
+				return nil, errors.New("webhook app secret not configured")
+			}
+			return []byte(appSecret), nil
+		}),
+		Sink:    webhook.NewSinkWithOptions(db, clk, enq, metrics, webhook.SinkOptions{IGDMEnabled: igDMEnabled}),
+		Audit:   auditLog,
+		Clock:   clk,
+		Metrics: metrics,
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			challengeH.ServeHTTP(w, r)
+		case http.MethodPost:
+			postH.ServeHTTP(w, r)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	code int
+}
+
+func (sr *statusRecorder) WriteHeader(code int) {
+	sr.code = code
+	sr.ResponseWriter.WriteHeader(code)
+}
+
+func (sr *statusRecorder) Flush() {
+	if f, ok := sr.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func withRouteMetrics(m obs.Metrics, routeTemplate string, next http.Handler) http.Handler {
+	if m == nil || next == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sr := &statusRecorder{ResponseWriter: w, code: http.StatusOK}
+		next.ServeHTTP(sr, r)
+		m.HTTPRequest(routeTemplate, sr.code)
+	})
+}
+
+func loadConfig(args []string, env map[string]string) (config.Config, error) {
+	cfgPath := findConfigPath(args, env)
+	var fileBytes []byte
+	if cfgPath != "" {
+		b, err := os.ReadFile(cfgPath) // #nosec G304 -- user-configured config file path
+		if err != nil {
+			return config.Config{}, &config.KeyError{
+				Key:   "config",
+				Value: cfgPath,
+				Hint:  fmt.Sprintf("cannot read config file: %v", err),
+			}
+		}
+		fileBytes = b
+	}
+	return config.Load(config.Sources{
+		Args: args,
+		Env:  env,
+		File: fileBytes,
+	})
+}
+
+func findConfigPath(args []string, env map[string]string) string {
+	path := env[config.EnvPrefix+"CONFIG"]
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "--config=") {
+			path = strings.TrimPrefix(arg, "--config=")
+		} else if strings.HasPrefix(arg, "-config=") {
+			path = strings.TrimPrefix(arg, "-config=")
+		} else if (arg == "--config" || arg == "-config") && i+1 < len(args) {
+			i++
+			path = args[i]
+		}
+	}
+	return path
+}
+
+func writeConfigError(w io.Writer, err error) {
+	var ke *config.KeyError
+	if errors.As(err, &ke) {
+		if ke.Key == "mode" {
+			_, _ = fmt.Fprintf(w, "config error: %s: unknown mode %q (%s)\n", ke.Key, ke.Value, ke.Hint)
+			return
+		}
+		_, _ = fmt.Fprintf(w, "config error: %s: %s\n", ke.Key, ke.Hint)
+		return
+	}
+	_, _ = fmt.Fprintf(w, "config error: %v\n", err)
+}
+
+func parseLogLevel(lvl string) slog.Level {
+	switch strings.ToLower(strings.TrimSpace(lvl)) {
+	case "debug":
+		return slog.LevelDebug
+	case "warn":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
+	}
+}
+
+type nopWriteCloser struct {
+	io.Writer
+}
+
+func (nopWriteCloser) Close() error { return nil }

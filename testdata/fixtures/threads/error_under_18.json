@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 403,
+  "_note": "Synthesized Threads error for an under-18 account under the 2027-03-22 public 18+ rule. Re-verify at G-LIVE.",
+  "body": {
+    "error": {
+      "message": "Threads API access requires a public 18+ profile; account holder is under 18.",
+      "type": "OAuthException",
+      "code": 10,
+      "error_subcode": 4279002,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

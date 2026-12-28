@@ -1,0 +1,16 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/reply-management/reply-approvals",
+  "_redacted": true,
+  "_endpoint": "manage_pending_reply",
+  "_status": 400,
+  "body": {
+    "error": {
+      "message": "Pending reply not found or already processed",
+      "type": "OAuthException",
+      "code": 100,
+      "error_subcode": 33,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

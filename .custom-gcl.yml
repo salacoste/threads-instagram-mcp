@@ -1,0 +1,13 @@
+# Custom golangci-lint build configuration (STORY-01-13, architecture §0.1 D-16 / §13).
+# Version pinned to v2.16.0 to match `.github/workflows/ci.yml` (`golangci/golangci-lint-action@v8`,
+# which installs the latest golangci-lint v2 release; v2.16.0 per architecture candidate-go.md).
+version: v2.16.0
+name: golangci-lint
+destination: ./bin
+plugins:
+  - module: github.com/salacoste/threads-instagram-mcp
+    import: github.com/salacoste/threads-instagram-mcp/tools/lintplugin/frozenanalyzer
+    path: .
+  - module: go.uber.org/nilaway
+    import: go.uber.org/nilaway/cmd/gclplugin
+    version: v0.0.0-20261228022306-5a29d8c0e87c

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"text\":\"Read more\",\"text_attachment\":{\"plaintext\":\"Long form content\",\"link_url\":\"https://example.com/post\",\"styling\":[{\"offset\":0,\"length\":4,\"style\":\"bold\"}]}}")

@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-17-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "ig_comment_delete",
+  "_status": 400,
+  "_note": "Synthesized Meta OAuthException code 100 subcode 33 returned when an IG comment does not exist or was deleted.",
+  "body": {
+    "error": {
+      "message": "Unsupported get request. Object with ID 'igc_002' does not exist, cannot be loaded due to missing permissions, or does not support this operation.",
+      "type": "OAuthException",
+      "code": 100,
+      "error_subcode": 33,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

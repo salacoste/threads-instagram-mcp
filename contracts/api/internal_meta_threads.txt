@@ -1,0 +1,219 @@
+field ChildrenEdge.Data []IDRef "json:\"data,omitempty\""
+field Client.Graph *github.com/salacoste/threads-instagram-mcp/internal/meta/graph.Client
+field ContainerStatusResult.ErrorMessage string "json:\"error_message,omitempty\""
+field ContainerStatusResult.ID string "json:\"id\""
+field ContainerStatusResult.Status string "json:\"status\""
+field CreateContainerRequest.AltText string
+field CreateContainerRequest.Children []string
+field CreateContainerRequest.EnableReplyApprovals bool
+field CreateContainerRequest.GIF *github.com/salacoste/threads-instagram-mcp/internal/domain.GIFRef
+field CreateContainerRequest.Ghost bool
+field CreateContainerRequest.ImageURL string
+field CreateContainerRequest.IsCarouselItem bool
+field CreateContainerRequest.IsMadeWithAI bool
+field CreateContainerRequest.LinkAttachment string
+field CreateContainerRequest.LocationID string
+field CreateContainerRequest.MediaType string
+field CreateContainerRequest.Poll *github.com/salacoste/threads-instagram-mcp/internal/domain.PollSpec
+field CreateContainerRequest.QuotePostID string
+field CreateContainerRequest.ReplyControl string
+field CreateContainerRequest.ReplyToID string
+field CreateContainerRequest.SpoilerMedia bool
+field CreateContainerRequest.Text string
+field CreateContainerRequest.TextAttachment *github.com/salacoste/threads-instagram-mcp/internal/domain.TextAttachment
+field CreateContainerRequest.TextSpoilers []github.com/salacoste/threads-instagram-mcp/internal/domain.TextSpoiler
+field CreateContainerRequest.TopicTag string
+field CreateContainerRequest.VideoURL string
+field DeleteResult.DeletedID string "json:\"deleted_id\""
+field DeleteResult.Success bool "json:\"success\""
+field ExchangeCodeRequest.ClientID string
+field ExchangeCodeRequest.ClientSecret string
+field ExchangeCodeRequest.Code string
+field ExchangeCodeRequest.GrantType string
+field ExchangeCodeRequest.RedirectURI string
+field IDRef.ID string "json:\"id\""
+field InsightMetric.Description string "json:\"description,omitempty\""
+field InsightMetric.ID string "json:\"id\""
+field InsightMetric.Name string "json:\"name\""
+field InsightMetric.Period string "json:\"period,omitempty\""
+field InsightMetric.Title string "json:\"title,omitempty\""
+field InsightMetric.TotalValue *InsightValue "json:\"total_value,omitempty\""
+field InsightMetric.Values []InsightValue "json:\"values,omitempty\""
+field InsightValue.Value any "json:\"value\""
+field ListPostsOptions.Cursor string
+field ListPostsOptions.Fields []string
+field ListPostsOptions.Limit int
+field ListPostsOptions.Since time.Time
+field ListPostsOptions.Until time.Time
+field LongLivedToken.AccessToken string "json:\"access_token\""
+field LongLivedToken.ExpiresIn int64 "json:\"expires_in\""
+field LongLivedToken.TokenType string "json:\"token_type\""
+field PageOptions.Cursor string
+field PageOptions.Fields []string
+field PageOptions.Limit int
+field PageOptions.Status string
+field PendingReply.ID string "json:\"id\""
+field PendingReply.IsReply bool "json:\"is_reply,omitempty\""
+field PendingReply.MediaProductType string "json:\"media_product_type,omitempty\""
+field PendingReply.MediaType string "json:\"media_type,omitempty\""
+field PendingReply.Permalink string "json:\"permalink,omitempty\""
+field PendingReply.RepliedTo *IDRef "json:\"replied_to,omitempty\""
+field PendingReply.ReplyApprovalStatus string "json:\"reply_approval_status,omitempty\""
+field PendingReply.RootPost *IDRef "json:\"root_post,omitempty\""
+field PendingReply.Shortcode string "json:\"shortcode,omitempty\""
+field PendingReply.Text string "json:\"text,omitempty\""
+field PendingReply.Timestamp string "json:\"timestamp,omitempty\""
+field PendingReply.Username string "json:\"username,omitempty\""
+field PendingReplyPage.NextCursor string
+field PendingReplyPage.Replies []PendingReply
+field Post.AltText string "json:\"alt_text,omitempty\""
+field Post.Children *ChildrenEdge "json:\"children,omitempty\""
+field Post.HasReplies bool "json:\"has_replies,omitempty\""
+field Post.HideStatus string "json:\"hide_status,omitempty\""
+field Post.ID string "json:\"id\""
+field Post.IsQuotePost bool "json:\"is_quote_post,omitempty\""
+field Post.IsReply bool "json:\"is_reply,omitempty\""
+field Post.LinkAttachmentURL string "json:\"link_attachment_url,omitempty\""
+field Post.MediaProductType string "json:\"media_product_type,omitempty\""
+field Post.MediaType string "json:\"media_type,omitempty\""
+field Post.MediaURL string "json:\"media_url,omitempty\""
+field Post.Owner *IDRef "json:\"owner,omitempty\""
+field Post.Permalink string "json:\"permalink,omitempty\""
+field Post.QuotedPost *IDRef "json:\"quoted_post,omitempty\""
+field Post.RepliedTo *IDRef "json:\"replied_to,omitempty\""
+field Post.ReplyAudience string "json:\"reply_audience,omitempty\""
+field Post.RepostedPost *IDRef "json:\"reposted_post,omitempty\""
+field Post.RootPost *IDRef "json:\"root_post,omitempty\""
+field Post.Shortcode string "json:\"shortcode,omitempty\""
+field Post.Text string "json:\"text,omitempty\""
+field Post.ThumbnailURL string "json:\"thumbnail_url,omitempty\""
+field Post.Timestamp string "json:\"timestamp,omitempty\""
+field Post.TopicTag string "json:\"topic_tag,omitempty\""
+field Post.Username string "json:\"username,omitempty\""
+field PostPage.NextCursor string
+field PostPage.Posts []Post
+field Profile.Biography string "json:\"threads_biography,omitempty\""
+field Profile.ID string "json:\"id\""
+field Profile.IsVerified bool "json:\"is_verified\""
+field Profile.Name string "json:\"name,omitempty\""
+field Profile.ProfilePictureURL string "json:\"threads_profile_picture_url,omitempty\""
+field Profile.Username string "json:\"username\""
+field Reply.HasReplies bool "json:\"has_replies,omitempty\""
+field Reply.HideStatus string "json:\"hide_status,omitempty\""
+field Reply.ID string "json:\"id\""
+field Reply.IsReply bool "json:\"is_reply,omitempty\""
+field Reply.MediaProductType string "json:\"media_product_type,omitempty\""
+field Reply.MediaType string "json:\"media_type,omitempty\""
+field Reply.Permalink string "json:\"permalink,omitempty\""
+field Reply.RepliedTo *IDRef "json:\"replied_to,omitempty\""
+field Reply.RootPost *IDRef "json:\"root_post,omitempty\""
+field Reply.Shortcode string "json:\"shortcode,omitempty\""
+field Reply.Text string "json:\"text,omitempty\""
+field Reply.Timestamp string "json:\"timestamp,omitempty\""
+field Reply.TopicTag string "json:\"topic_tag,omitempty\""
+field Reply.Username string "json:\"username,omitempty\""
+field ReplyPage.NextCursor string
+field ReplyPage.Replies []Reply
+field SearchOptions.AuthorUsername string
+field SearchOptions.Cursor string
+field SearchOptions.Fields []string
+field SearchOptions.Limit int
+field SearchOptions.MediaType string
+field SearchOptions.Query string
+field SearchOptions.SearchMode string
+field SearchOptions.SearchType string
+field SearchOptions.Since time.Time
+field SearchOptions.Until time.Time
+field ShortLivedToken.AccessToken string "json:\"access_token\""
+field ShortLivedToken.TokenType string "json:\"token_type\""
+field ShortLivedToken.UserID FlexID "json:\"user_id\""
+field TokenDebug.AppID string "json:\"app_id,omitempty\""
+field TokenDebug.DataAccessExpiresAt int64 "json:\"data_access_expires_at,omitempty\""
+field TokenDebug.ExpiresAt int64 "json:\"expires_at\""
+field TokenDebug.IsValid bool "json:\"is_valid\""
+field TokenDebug.Scopes []string "json:\"scopes,omitempty\""
+field TokenDebug.Type string "json:\"type,omitempty\""
+field TokenDebug.UserID string "json:\"user_id\""
+field UserInsightsOptions.Breakdown string
+field UserInsightsOptions.Metrics []string
+field UserInsightsOptions.Since time.Time
+field UserInsightsOptions.Until time.Time
+func New(g *github.com/salacoste/threads-instagram-mcp/internal/meta/graph.Client) *Client
+method (*Client) ContainerStatus(ctx context.Context, token string, containerID string) (ContainerStatusResult, error)
+method (*Client) Conversation(ctx context.Context, token string, postID string, opts PageOptions) (ReplyPage, error)
+method (*Client) CreateContainer(ctx context.Context, token string, userID string, req CreateContainerRequest) (string, error)
+method (*Client) DebugToken(ctx context.Context, token string, inputToken string) (TokenDebug, error)
+method (*Client) Delete(ctx context.Context, token string, postID string) (DeleteResult, error)
+method (*Client) ExchangeCode(ctx context.Context, req ExchangeCodeRequest) (ShortLivedToken, error)
+method (*Client) ExchangeLongLived(ctx context.Context, shortToken string, clientSecret string) (LongLivedToken, error)
+method (*Client) GetPost(ctx context.Context, token string, postID string, fields []string) (Post, error)
+method (*Client) HideReply(ctx context.Context, token string, replyID string) error
+method (*Client) KeywordSearch(ctx context.Context, token string, opts SearchOptions) (PostPage, error)
+method (*Client) ListPosts(ctx context.Context, token string, userID string, opts ListPostsOptions) (PostPage, error)
+method (*Client) ManagePendingReply(ctx context.Context, token string, replyID string, approve bool) error
+method (*Client) Me(ctx context.Context, token string) (Profile, error)
+method (*Client) MediaInsights(ctx context.Context, token string, postID string, metrics []string) ([]InsightMetric, error)
+method (*Client) Mentions(ctx context.Context, token string, userID string, opts PageOptions) (PostPage, error)
+method (*Client) PendingReplies(ctx context.Context, token string, postID string, opts PageOptions) (PendingReplyPage, error)
+method (*Client) Publish(ctx context.Context, token string, userID string, creationID string) (string, error)
+method (*Client) PublishingLimit(ctx context.Context, token string, userID string) (github.com/salacoste/threads-instagram-mcp/internal/domain.LimitSnapshot, error)
+method (*Client) RefreshToken(ctx context.Context, token string) (LongLivedToken, error)
+method (*Client) Replies(ctx context.Context, token string, postID string, opts PageOptions) (ReplyPage, error)
+method (*Client) Repost(ctx context.Context, token string, postID string) (string, error)
+method (*Client) UnhideReply(ctx context.Context, token string, replyID string) error
+method (*Client) UserInsights(ctx context.Context, token string, userID string, opts UserInsightsOptions) ([]InsightMetric, error)
+method (*FlexID) UnmarshalJSON(b []byte) error
+method (InsightMetric) IntValue() (int, bool)
+method (ThreadsAPI) ContainerStatus(ctx context.Context, token string, containerID string) (ContainerStatusResult, error)
+method (ThreadsAPI) Conversation(ctx context.Context, token string, postID string, opts PageOptions) (ReplyPage, error)
+method (ThreadsAPI) CreateContainer(ctx context.Context, token string, userID string, req CreateContainerRequest) (string, error)
+method (ThreadsAPI) DebugToken(ctx context.Context, token string, inputToken string) (TokenDebug, error)
+method (ThreadsAPI) Delete(ctx context.Context, token string, postID string) (DeleteResult, error)
+method (ThreadsAPI) ExchangeCode(ctx context.Context, req ExchangeCodeRequest) (ShortLivedToken, error)
+method (ThreadsAPI) ExchangeLongLived(ctx context.Context, shortToken string, clientSecret string) (LongLivedToken, error)
+method (ThreadsAPI) GetPost(ctx context.Context, token string, postID string, fields []string) (Post, error)
+method (ThreadsAPI) HideReply(ctx context.Context, token string, replyID string) error
+method (ThreadsAPI) KeywordSearch(ctx context.Context, token string, opts SearchOptions) (PostPage, error)
+method (ThreadsAPI) ListPosts(ctx context.Context, token string, userID string, opts ListPostsOptions) (PostPage, error)
+method (ThreadsAPI) ManagePendingReply(ctx context.Context, token string, replyID string, approve bool) error
+method (ThreadsAPI) Me(ctx context.Context, token string) (Profile, error)
+method (ThreadsAPI) MediaInsights(ctx context.Context, token string, postID string, metrics []string) ([]InsightMetric, error)
+method (ThreadsAPI) Mentions(ctx context.Context, token string, userID string, opts PageOptions) (PostPage, error)
+method (ThreadsAPI) PendingReplies(ctx context.Context, token string, postID string, opts PageOptions) (PendingReplyPage, error)
+method (ThreadsAPI) Publish(ctx context.Context, token string, userID string, creationID string) (string, error)
+method (ThreadsAPI) PublishingLimit(ctx context.Context, token string, userID string) (github.com/salacoste/threads-instagram-mcp/internal/domain.LimitSnapshot, error)
+method (ThreadsAPI) RefreshToken(ctx context.Context, token string) (LongLivedToken, error)
+method (ThreadsAPI) Replies(ctx context.Context, token string, postID string, opts PageOptions) (ReplyPage, error)
+method (ThreadsAPI) Repost(ctx context.Context, token string, postID string) (string, error)
+method (ThreadsAPI) UnhideReply(ctx context.Context, token string, replyID string) error
+method (ThreadsAPI) UserInsights(ctx context.Context, token string, userID string, opts UserInsightsOptions) ([]InsightMetric, error)
+type ChildrenEdge struct
+type Client struct
+type ContainerStatusResult struct
+type CreateContainerRequest struct
+type DeleteResult struct
+type ExchangeCodeRequest struct
+type FlexID string
+type IDRef struct
+type InsightMetric struct
+type InsightValue struct
+type ListPostsOptions struct
+type LongLivedToken struct
+type PageOptions struct
+type PendingReply struct
+type PendingReplyPage struct
+type Post struct
+type PostPage struct
+type Profile struct
+type Reply struct
+type ReplyPage struct
+type SearchOptions struct
+type ShortLivedToken struct
+type ThreadsAPI interface
+type TokenDebug struct
+type UserInsightsOptions struct
+var DefaultPendingReplyFields []string
+var DefaultPostFields []string
+var DefaultReplyFields []string
+var DefaultSearchFields []string
+var ProfileFields []string

@@ -1,0 +1,258 @@
+const CodecAAC untyped string = "aac"
+const CodecAV1 untyped string = "av1"
+const CodecH264 untyped string = "h264"
+const CodecHEVC untyped string = "hevc"
+const CodecVP9 untyped string = "vp9"
+const DefaultAutoReleaseInterval time.Duration = 60000000000
+const DefaultProbeTimeout time.Duration = 15000000000
+const DefaultPublicTTL time.Duration = 86400000000000
+const DefaultReleaseDelay time.Duration = 600000000000
+const DefaultSelfDownloadsLeft untyped int = 3
+const DefaultSelfTTL time.Duration = 3600000000000
+const FormatGIF untyped string = "gif"
+const FormatHEIC untyped string = "heic"
+const FormatJPEG untyped string = "jpeg"
+const FormatMOV untyped string = "mov"
+const FormatMP4 untyped string = "mp4"
+const FormatPNG untyped string = "png"
+const FormatWebP untyped string = "webp"
+const IGRoleCarouselItem IGRole = "carousel_item"
+const IGRoleSingle IGRole = "single"
+const IGRoleStory IGRole = "story"
+const MaxIGReelVideoBytes int64 = 1073741824
+const MaxIGStoryCarouselVideoBytes int64 = 104857600
+const MaxImageBytes int64 = 8388608
+const MaxListLimit untyped int = 100
+const MaxPresignTTL time.Duration = 604800000000000
+const MaxVideoBytes int64 = 1073741824
+const MinPresignTTL time.Duration = 3600000000000
+const RecommendationUsePublicS3 untyped string = "set --media-url=public (F25: presigned URL was not fetchable)"
+const S3PathStyleAuto untyped string = "auto"
+const S3PathStyleOff untyped string = "off"
+const S3PathStyleOn untyped string = "on"
+const S3URLModePresigned untyped string = "presigned"
+const S3URLModePublic untyped string = "public"
+const StateAttached MediaState = "attached"
+const StateReleased MediaState = "released"
+const StateStaged MediaState = "staged"
+const TargetIGImage Target = "ig_image"
+const TargetThreadsImage Target = "threads_image"
+const TargetThreadsVideo Target = "threads_video"
+field ConstraintSpec.Codecs []string "json:\"codecs,omitempty\""
+field ConstraintSpec.ContentTypes []string "json:\"content_types\""
+field ConstraintSpec.Formats []string "json:\"formats\""
+field ConstraintSpec.MaxAspectRatio float64 "json:\"max_aspect_ratio,omitempty\""
+field ConstraintSpec.MaxBytes int64 "json:\"max_bytes,omitempty\""
+field ConstraintSpec.MaxDurationSec float64 "json:\"max_duration_s,omitempty\""
+field ConstraintSpec.MaxWidth int "json:\"max_width,omitempty\""
+field ConstraintSpec.MinWidth int "json:\"min_width,omitempty\""
+field ConstraintSpec.Target Target "json:\"target\""
+field DoctorReport.CleanupOK bool "json:\"cleanup_ok\""
+field DoctorReport.Host string "json:\"host\""
+field DoctorReport.OK bool "json:\"ok\""
+field DoctorReport.Probe ProbeResult "json:\"probe\""
+field DoctorReport.Recommendation string "json:\"recommendation,omitempty\""
+field DoctorReport.StageError string "json:\"stage_error,omitempty\""
+field DoctorReport.StageOK bool "json:\"stage_ok\""
+field DoctorReport.URL string "json:\"url,omitempty\""
+field DoctorReport.URLMode string "json:\"url_mode,omitempty\""
+field Expect.Bytes int64
+field Expect.ContentType string
+field Expect.Target Target
+field LookupInfo.AudioCodec string
+field LookupInfo.Bytes int64
+field LookupInfo.ContentType string
+field LookupInfo.Duration time.Duration
+field LookupInfo.Format string
+field LookupInfo.Head []byte
+field LookupInfo.Height int
+field LookupInfo.ID string
+field LookupInfo.SHA256 string
+field LookupInfo.URL string
+field LookupInfo.VideoCodec string
+field LookupInfo.Width int
+field MediaMeta.AudioCodec string "json:\"audio_codec,omitempty\""
+field MediaMeta.Bytes int64 "json:\"bytes\""
+field MediaMeta.Codec string "json:\"codec,omitempty\""
+field MediaMeta.ContentType string "json:\"content_type\""
+field MediaMeta.Duration time.Duration "json:\"duration,omitempty\""
+field MediaMeta.Format string "json:\"format\""
+field MediaMeta.Height int "json:\"height\""
+field MediaMeta.Width int "json:\"width\""
+field MemObject.ContentType string
+field MemObject.Data []byte
+field MemObject.ExpiresAt time.Time
+field MemObject.Key string
+field MemObject.URL string
+field ProbeResult.At time.Time "json:\"at\""
+field ProbeResult.Bytes int64 "json:\"bytes,omitempty\""
+field ProbeResult.ContentType string "json:\"content_type,omitempty\""
+field ProbeResult.OK bool "json:\"ok\""
+field ProbeResult.Reason string "json:\"reason\""
+field ProbeResult.Status int "json:\"status\""
+field ProbeResult.Via string "json:\"via\""
+field ReleaseJobPayload.PrincipalID string "json:\"principal_id,omitempty\""
+field ReleaseJobPayload.StagedMediaID string "json:\"staged_media_id\""
+field S3Config.AccessKey string
+field S3Config.Bucket string
+field S3Config.Clock github.com/salacoste/threads-instagram-mcp/internal/clock.Clock
+field S3Config.Endpoint string
+field S3Config.HTTPClient *net/http.Client
+field S3Config.InsecureHTTP bool
+field S3Config.Logger *log/slog.Logger
+field S3Config.PathStyle string
+field S3Config.PresignTTL time.Duration
+field S3Config.PublicTTL time.Duration
+field S3Config.Region string
+field S3Config.SecretKey string
+field S3Config.URLMode string
+field SelfHostOptions.DataDir string
+field SelfHostOptions.DownloadsLeft int
+field SelfHostOptions.TTL time.Duration
+field StagedMedia.AudioCodec string "json:\"audio_codec,omitempty\""
+field StagedMedia.Bytes int64 "json:\"bytes\""
+field StagedMedia.ContentType string "json:\"content_type\""
+field StagedMedia.DownloadsLeft int "json:\"downloads_left\""
+field StagedMedia.Duration time.Duration "json:\"duration,omitempty\""
+field StagedMedia.ExpiresAt time.Time "json:\"expires_at\""
+field StagedMedia.Format string "json:\"format,omitempty\""
+field StagedMedia.Head []byte "json:\"-\""
+field StagedMedia.Height int "json:\"height,omitempty\""
+field StagedMedia.Host string "json:\"host\""
+field StagedMedia.ID string "json:\"staged_media_id\""
+field StagedMedia.Key string "json:\"key\""
+field StagedMedia.OpID string "json:\"op_id,omitempty\""
+field StagedMedia.PrincipalID string "json:\"principal_id\""
+field StagedMedia.Probe *ProbeResult "json:\"probe,omitempty\""
+field StagedMedia.PublishedAt *time.Time "json:\"published_at,omitempty\""
+field StagedMedia.ReleasedAt *time.Time "json:\"released_at,omitempty\""
+field StagedMedia.SHA256 string "json:\"sha256\""
+field StagedMedia.State MediaState "json:\"state\""
+field StagedMedia.URL string "json:\"url\""
+field StagedMedia.VideoCodec string "json:\"video_codec,omitempty\""
+field StagedMedia.Width int "json:\"width,omitempty\""
+field ValidatedMedia.Ext string "json:\"ext\""
+field ValidatedMedia.Meta MediaMeta "json:\"meta\""
+field ValidatedMedia.Target Target "json:\"target\""
+field VideoProbe.AudioCodec string
+field VideoProbe.Container string
+field VideoProbe.Duration time.Duration
+field VideoProbe.Size int64
+field VideoProbe.VideoCodec string
+func BucketPolicyJSON(bucket string) ([]byte, error)
+func CheckIGImage(head []byte, contentType string) error
+func CheckIGVideo(kind github.com/salacoste/threads-instagram-mcp/internal/domain.IGKind, role IGRole, p VideoProbe) error
+func CheckIGVideoRemote(kind github.com/salacoste/threads-instagram-mcp/internal/domain.IGKind, role IGRole, container string, size int64) error
+func ConstraintsJSON() ([]byte, error)
+func DoctorCheck(ctx context.Context, host MediaHost, prober *Prober) DoctorReport
+func EnqueueReleaseJob(ctx context.Context, enq github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer, principalID string, stagedMediaID string, runAt time.Time) (github.com/salacoste/threads-instagram-mcp/internal/jobs.JobID, error)
+func ExtForContentType(contentType string) string
+func ExtForFormat(format string) string
+func GenerateHexKey(ext string) (string, error)
+func GenerateS3Key(now time.Time, ext string) (string, error)
+func Inspect(r io.ReaderAt, size int64) (MediaMeta, error)
+func InspectBytes(data []byte) (MediaMeta, error)
+func LifecycleConfigXML() ([]byte, error)
+func LifecycleRuleJSON() ([]byte, error)
+func NewAutoReleaser(stager *Stager, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, interval time.Duration) *AutoReleaser
+func NewMemHost(baseURL string, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, opts ...MemHostOption) *MemHost
+func NewProber(rt net/http.RoundTripper, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, opts ...ProberOption) *Prober
+func NewReleaseHandler(stager *Stager) github.com/salacoste/threads-instagram-mcp/internal/jobs.Handler
+func NewS3Host(cfg S3Config) (*S3Host, error)
+func NewSelfHost(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, publicURL string, opts SelfHostOptions) (*SelfHost, error)
+func NewStager(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, host MediaHost, prober *Prober, netClient *net/http.Client, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, ids github.com/salacoste/threads-instagram-mcp/internal/idgen.IDGen, opts ...StagerOption) *Stager
+func Recommendation(hostName string, urlMode string, lastProbe *ProbeResult) string
+func ReleaseJobDedupeKey(stagedMediaID string) string
+func ResolveS3Config(cfg S3Config) (S3Config, error)
+func Validate(mediaType string, _ string, data []byte, meta MediaMeta) (ValidatedMedia, error)
+func ValidateMeta(target Target, m MediaMeta) error
+func WithDefaultTTL(d time.Duration) StagerOption
+func WithListCursor(cursor string) ListOption
+func WithListLimit(limit int) ListOption
+func WithListState(state MediaState) ListOption
+func WithLocalFilesAllowed(allow bool) StagerOption
+func WithMaxFetchBytes(n int64) StagerOption
+func WithMemHostName(name string) MemHostOption
+func WithMemHostTTL(d time.Duration) MemHostOption
+func WithMemHostURLMode(mode string) MemHostOption
+func WithProbeTimeout(d time.Duration) ProberOption
+func WithProbeVia(probeViaURL string, client *net/http.Client) ProberOption
+func WithReleaseDelay(d time.Duration) StagerOption
+method (*AutoReleaser) RunOnce(ctx context.Context) (int, error)
+method (*AutoReleaser) Start(ctx context.Context) error
+method (*MemHost) DefaultDownloadsLeft() int
+method (*MemHost) DefaultTTL() time.Duration
+method (*MemHost) Delete(_ context.Context, key string) error
+method (*MemHost) FailNext(err error)
+method (*MemHost) FailNextDelete(err error)
+method (*MemHost) FailNextPut(err error)
+method (*MemHost) Name() string
+method (*MemHost) Objects() map[string]MemObject
+method (*MemHost) Put(_ context.Context, key string, contentType string, data []byte, ttl time.Duration) (string, error)
+method (*MemHost) Released() []string
+method (*MemHost) RoundTripper() net/http.RoundTripper
+method (*MemHost) URLMode() string
+method (*Prober) Probe(ctx context.Context, rawURL string, expectedContentType string) (ProbeResult, error)
+method (*Prober) ProbeExpect(ctx context.Context, rawURL string, want Expect) (ProbeResult, error)
+method (*S3Host) Config() S3Config
+method (*S3Host) DefaultDownloadsLeft() int
+method (*S3Host) DefaultTTL() time.Duration
+method (*S3Host) Delete(ctx context.Context, key string) error
+method (*S3Host) EnsureBucket(ctx context.Context) error
+method (*S3Host) Name() string
+method (*S3Host) Put(ctx context.Context, key string, contentType string, data []byte, ttl time.Duration) (string, error)
+method (*S3Host) URLMode() string
+method (*SelfHost) DefaultDownloadsLeft() int
+method (*SelfHost) DefaultTTL() time.Duration
+method (*SelfHost) Delete(ctx context.Context, key string) error
+method (*SelfHost) Handler() net/http.Handler
+method (*SelfHost) Name() string
+method (*SelfHost) Put(ctx context.Context, key string, contentType string, data []byte, ttl time.Duration) (string, error)
+method (*SelfHost) URLMode() string
+method (*Stager) Attach(ctx context.Context, principalID string, id string, opID string) error
+method (*Stager) AutoReleaseDue(ctx context.Context) (int, error)
+method (*Stager) Get(ctx context.Context, principalID string, id string) (StagedMedia, error)
+method (*Stager) List(ctx context.Context, principalID string, opts ...ListOption) ([]StagedMedia, error)
+method (*Stager) LookupFor(ctx context.Context, principalID string) Lookup
+method (*Stager) MarkPublished(ctx context.Context, id string, at time.Time) error
+method (*Stager) ProbeRemoteURL(ctx context.Context, rawURL string) (ProbeResult, error)
+method (*Stager) ProbeStaged(ctx context.Context, id string) (ProbeResult, error)
+method (*Stager) Release(ctx context.Context, principalID string, id string) error
+method (*Stager) StageBase64(ctx context.Context, principalID string, encoded string, mediaType string) (StagedMedia, error)
+method (*Stager) StageFile(ctx context.Context, principalID string, path string, mediaType string) (StagedMedia, error)
+method (*Stager) StageURL(ctx context.Context, principalID string, rawURL string, mediaType string) (StagedMedia, error)
+method (DoctorReport) Lines() []string
+method (Lookup) LookupStaged(id string) (LookupInfo, error)
+method (Lookup) LookupURL(rawURL string) (LookupInfo, error)
+method (MediaHost) Delete(ctx context.Context, key string) error
+method (MediaHost) Name() string
+method (MediaHost) Put(ctx context.Context, key string, contentType string, data []byte, ttl time.Duration) (url string, err error)
+type AutoReleaser struct
+type ConstraintSpec struct
+type DoctorReport struct
+type Expect struct
+type IGRole string
+type ListOption func(*listOpts)
+type Lookup interface
+type LookupInfo struct
+type MediaHost interface
+type MediaMeta struct
+type MediaState string
+type MemHost struct
+type MemHostOption func(*MemHost)
+type MemObject struct
+type ProbeResult struct
+type Prober struct
+type ProberOption func(*Prober)
+type ReleaseJobPayload struct
+type S3Config struct
+type S3Host struct
+type SelfHost struct
+type SelfHostOptions struct
+type StagedMedia struct
+type Stager struct
+type StagerOption func(*Stager)
+type Target string
+type ValidatedMedia struct
+type VideoProbe struct
+var Constraints map[Target]ConstraintSpec

@@ -1,0 +1,56 @@
+# T-11-09-3
+# FR-085 AC1
+# CLI daemon token loads or creates a 256-bit (43 base64url char) bearer token in vault,
+# prints only that line on stdout, rotates it on --rotate, rejects invalid KEK file modes,
+# and never prints raw KEK bytes.
+
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+
+# 1. First invocation creates and prints a 43-char base64url bearer token on stdout.
+exitcode 0 $BIN daemon token --db-path=$WORK/daemon.db
+stdout '^[A-Za-z0-9_-]{43}\n$'
+! stderr .
+! stdout 'ERERERERERERERERERERERERERERERERERERERERERE='
+cp stdout tok1.txt
+
+# 2. Second invocation returns the exact same token (idempotent load).
+exitcode 0 $BIN daemon token --db-path=$WORK/daemon.db
+stdout '^[A-Za-z0-9_-]{43}\n$'
+! stderr .
+cp stdout tok2.txt
+cmp tok1.txt tok2.txt
+
+# 3. --rotate replaces the stored token with a distinct 43-char base64url token.
+exitcode 0 $BIN daemon token --rotate --db-path=$WORK/daemon.db
+stdout '^[A-Za-z0-9_-]{43}\n$'
+! stderr .
+! stdout 'ERERERERERERERERERERERERERERERERERERERERERE='
+cp stdout tok3.txt
+! cmp tok1.txt tok3.txt
+
+# 4. Subsequent load returns the rotated token.
+exitcode 0 $BIN daemon token --db-path=$WORK/daemon.db
+cp stdout tok4.txt
+cmp tok3.txt tok4.txt
+
+# 5. --kek-file with 0600 permissions works when env var is unset.
+env THREADS_INSTAGRAM_MCP_KEK=
+chmod 0600 good.key
+exitcode 0 $BIN daemon token --db-path=$WORK/daemon.db --kek-file=good.key
+cp stdout tok5.txt
+cmp tok3.txt tok5.txt
+
+# 6. --kek-file with mode 0644 fails with exit 2 (KEK source error).
+chmod 0644 bad_mode.key
+exitcode 2 $BIN daemon token --db-path=$WORK/daemon.db --kek-file=bad_mode.key
+stderr '0600'
+
+# 7. Unknown subcommand or flag exits 2 with usage on stderr.
+exitcode 2 $BIN daemon bogus
+stderr 'usage:'
+! stdout .
+
+-- good.key --
+ERERERERERERERERERERERERERERERERERERERERERE=
+-- bad_mode.key --
+ERERERERERERERERERERERERERERERERERERERERERE=

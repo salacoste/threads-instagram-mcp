@@ -1,0 +1,788 @@
+package publish
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
+	"github.com/salacoste/threads-instagram-mcp/internal/clock"
+	"github.com/salacoste/threads-instagram-mcp/internal/domain"
+	"github.com/salacoste/threads-instagram-mcp/internal/errs"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
+	"github.com/salacoste/threads-instagram-mcp/internal/ops"
+	"github.com/salacoste/threads-instagram-mcp/internal/store"
+)
+
+const (
+	// DefaultIGPollInitial is the initial Instagram image/carousel container poll interval (STORY-16-06).
+	DefaultIGPollInitial = 2 * time.Second
+	// DefaultIGPollMax is the maximum Instagram image/carousel container poll backoff (STORY-16-06).
+	DefaultIGPollMax = 30 * time.Second
+	// DefaultIGPollBudget is the virtual-time polling budget for Instagram images/carousels (STORY-16-06).
+	DefaultIGPollBudget = 5 * time.Minute
+
+	// DefaultIGVideoPollInitial is the initial Instagram video/reel/story poll interval (STORY-16-07).
+	DefaultIGVideoPollInitial = 5 * time.Second
+	// DefaultIGVideoPollMax is the maximum Instagram video/reel/story poll backoff (STORY-16-07).
+	DefaultIGVideoPollMax = 60 * time.Second
+	// DefaultIGVideoPollBudget is the virtual-time polling budget for Instagram video items (STORY-16-07).
+	DefaultIGVideoPollBudget = 15 * time.Minute
+)
+
+// igContainerRecord is JSON-compatible with ContainerRecord while also tracking
+// whether the reconciler has already used its single allowed re-publish on FINISHED.
+type igContainerRecord struct {
+	ContainerID          string   `json:"container_id"`
+	ChildIDs             []string `json:"child_ids,omitempty"`
+	ReconcileRepublished bool     `json:"reconcile_republished,omitempty"`
+}
+
+func parseIGContainerRecord(op domain.Operation) (igContainerRecord, error) {
+	raw := strings.TrimSpace(op.ContainerIDsJSON)
+	if raw == "" {
+		return igContainerRecord{}, nil
+	}
+	var rec igContainerRecord
+	if err := json.Unmarshal([]byte(raw), &rec); err != nil {
+		return igContainerRecord{}, fmt.Errorf("publish: decode ig container record for %s: %w", op.ID, err)
+	}
+	return rec, nil
+}
+
+func resolveIGPublisher(
+	ctx context.Context,
+	factory func(ctx context.Context, accountID string) (instagram.Client, error),
+	accts *accounts.Registry,
+	accountID string,
+) (instagram.Publisher, instagram.Client, error) {
+	var (
+		client instagram.Client
+		err    error
+	)
+	switch {
+	case factory != nil:
+		client, err = factory(ctx, accountID)
+	case accts != nil:
+		client, _, err = accts.IGClient(ctx, domain.AccountID(accountID))
+	default:
+		return nil, nil, errs.New(errs.CodeInternal, "instagram publisher is not configured")
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	pub, ok := client.(instagram.Publisher)
+	if !ok {
+		return nil, nil, errs.New(errs.CodeInternal, "instagram client does not implement instagram.Publisher")
+	}
+	return pub, client, nil
+}
+
+func igPollPolicy(intent domain.IGPostIntent, overrideBudget time.Duration) (initial, maxBackoff, budget time.Duration) {
+	hasVideo := intent.IGKind == domain.IGKindVideo || intent.IGKind == domain.IGKindReel
+	if !hasVideo {
+		for _, item := range intent.Items {
+			if item.Kind == domain.MediaKindVideo {
+				hasVideo = true
+				break
+			}
+		}
+	}
+	if hasVideo {
+		initial, maxBackoff, budget = DefaultIGVideoPollInitial, DefaultIGVideoPollMax, DefaultIGVideoPollBudget
+	} else {
+		initial, maxBackoff, budget = DefaultIGPollInitial, DefaultIGPollMax, DefaultIGPollBudget
+	}
+	if overrideBudget > 0 {
+		budget = overrideBudget
+	}
+	return initial, maxBackoff, budget
+}
+
+func (e *Executor) checkIGPublishScope(ctx context.Context, op domain.Operation) error {
+	if e.accounts == nil {
+		return nil
+	}
+	acct, err := e.accounts.Get(ctx, op.PrincipalID, op.AccountID)
+	if err != nil {
+		return err
+	}
+	prof, ok := instagram.ProfileFor(domain.AuthProfile(acct.AuthProfile))
+	if !ok {
+		return nil
+	}
+	reqScopes := prof.ToolScopes["ig_publish"]
+	if len(reqScopes) == 0 || len(acct.Scopes) == 0 {
+		return nil
+	}
+	for _, req := range reqScopes {
+		if !slices.Contains(acct.Scopes, req) {
+			return missingScopeError(req)
+		}
+	}
+	return nil
+}
+
+func (e *Executor) executeIGPublish(ctx context.Context, op domain.Operation, intent domain.IGPostIntent) (domain.Operation, error) {
+	if err := e.checkIGPublishScope(ctx, op); err != nil {
+		return e.failOp(ctx, op, domain.APPROVED, opErrorFromErr(err), err, "")
+	}
+
+	pub, _, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
+	if err != nil {
+		return e.failOp(ctx, op, domain.APPROVED, opErrorFromErr(err), err, "")
+	}
+
+	resolvedMedia, stagedIDs, resErr := resolveMediaRefs(ctx, e.media, op.PrincipalID, intent.Items)
+	if resErr != nil {
+		return e.failOp(ctx, op, domain.APPROVED, opErrorFromErr(resErr), resErr, "")
+	}
+	var resolvedCover *domain.MediaRef
+	if intent.Cover != nil {
+		covers, coverStagedIDs, coverErr := resolveMediaRefs(ctx, e.media, op.PrincipalID, []domain.MediaRef{*intent.Cover})
+		if coverErr != nil {
+			return e.failOp(ctx, op, domain.APPROVED, opErrorFromErr(coverErr), coverErr, "")
+		}
+		if len(covers) > 0 {
+			resolvedCover = &covers[0]
+		}
+		stagedIDs = append(stagedIDs, coverStagedIDs...)
+	}
+
+	pollInitial, pollMax, pollBudget := igPollPolicy(intent, e.igPollBudgetOverride)
+
+	parentID, childIDs, createOE, createErr := e.createIGParentContainer(
+		ctx, pub, intent, resolvedMedia, resolvedCover, op.AccountID, pollInitial, pollMax, pollBudget,
+	)
+	if createErr != nil {
+		recJSON := ""
+		if len(childIDs) > 0 {
+			recJSON = encodeJSON(igContainerRecord{ChildIDs: childIDs})
+		}
+		return e.failOp(ctx, op, domain.APPROVED, createOE, createErr, recJSON)
+	}
+
+	recJSON := encodeJSON(igContainerRecord{ContainerID: parentID, ChildIDs: childIDs})
+	if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
+		domain.APPROVED, domain.CONTAINER_CREATED,
+		store.OpPatch{ContainerIDsJSON: recJSON},
+		ops.EventDetail{ContainerID: parentID},
+	); err != nil {
+		return domain.Operation{}, err
+	}
+
+	if pollOE, pollErr := pollIGContainerUntilReady(
+		ctx, pub, e.clk, parentID, nil, pollInitial, pollMax, pollBudget, e.guard, op.AccountID,
+	); pollErr != nil {
+		return e.failOp(ctx, op, domain.CONTAINER_CREATED, pollOE, pollErr, recJSON)
+	}
+
+	if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
+		domain.CONTAINER_CREATED, domain.CONTAINER_READY,
+		store.OpPatch{},
+		ops.EventDetail{ContainerID: parentID},
+	); err != nil {
+		return domain.Operation{}, err
+	}
+
+	return e.publishIGContainer(ctx, pub, op, parentID, stagedIDs)
+}
+
+func (e *Executor) resumeIGFromContainer(
+	ctx context.Context,
+	op domain.Operation,
+	intent domain.IGPostIntent,
+	alreadyReady bool,
+) (domain.Operation, error) {
+	rec, err := parseIGContainerRecord(op)
+	if err != nil || strings.TrimSpace(rec.ContainerID) == "" {
+		oe := OpError{
+			Code:    string(errs.CodeInternal),
+			Kind:    string(errs.CodeInternal),
+			Message: "missing persisted container_id when resuming IG operation",
+		}
+		return e.failOp(ctx, op, op.Phase, oe, errs.New(errs.CodeInternal, oe.Message), op.ContainerIDsJSON)
+	}
+
+	pub, _, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
+	if err != nil {
+		return e.failOp(ctx, op, op.Phase, opErrorFromErr(err), err, op.ContainerIDsJSON)
+	}
+
+	pollInitial, pollMax, pollBudget := igPollPolicy(intent, e.igPollBudgetOverride)
+	if !alreadyReady {
+		if pollOE, pollErr := pollIGContainerUntilReady(
+			ctx, pub, e.clk, rec.ContainerID, nil, pollInitial, pollMax, pollBudget, e.guard, op.AccountID,
+		); pollErr != nil {
+			return e.failOp(ctx, op, domain.CONTAINER_CREATED, pollOE, pollErr, op.ContainerIDsJSON)
+		}
+		if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
+			domain.CONTAINER_CREATED, domain.CONTAINER_READY,
+			store.OpPatch{},
+			ops.EventDetail{ContainerID: rec.ContainerID},
+		); err != nil {
+			return domain.Operation{}, err
+		}
+	}
+
+	return e.publishIGContainer(ctx, pub, op, rec.ContainerID, collectIGStagedIDs(intent))
+}
+
+func (e *Executor) publishIGContainer(
+	ctx context.Context,
+	pub instagram.Publisher,
+	op domain.Operation,
+	parentID string,
+	stagedIDs []string,
+) (domain.Operation, error) {
+	// Invariant I3: persist PUBLISHING via CAS BEFORE calling instagram.Publisher.Publish.
+	if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
+		domain.CONTAINER_READY, domain.PUBLISHING,
+		store.OpPatch{},
+		ops.EventDetail{ContainerID: parentID},
+	); err != nil {
+		return domain.Operation{}, err
+	}
+
+	pubCtx, cancel := withClockTimeout(ctx, e.clk, e.publishTimeout)
+	mediaID, pubErr := pub.Publish(pubCtx, parentID)
+	cancel()
+
+	if pubErr != nil {
+		persistCtx := context.WithoutCancel(ctx)
+		observeUpstreamError(persistCtx, e.guard, op.AccountID, domain.KindIGPublish, pubErr)
+
+		if isUnknownOutcome(pubErr, pubCtx) {
+			oe := outcomeUnknownOpError(pubErr.Error())
+			if err := transitionAndRecord(persistCtx, e.db, e.clk, e.notifier, e.auditHook, op,
+				domain.PUBLISHING, domain.OUTCOME_UNKNOWN,
+				store.OpPatch{ErrorJSON: encodeOpError(oe)},
+				ops.EventDetail{ContainerID: parentID, ErrorCode: oe.Code},
+			); err != nil {
+				return domain.Operation{}, err
+			}
+			return e.db.Operations().Get(persistCtx, op.ID)
+		}
+
+		return e.failOp(persistCtx, op, domain.PUBLISHING, opErrorFromErr(pubErr), pubErr, "")
+	}
+
+	permalink := fetchIGPermalinkBestEffort(ctx, pub, mediaID)
+	if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
+		domain.PUBLISHING, domain.PUBLISHED,
+		store.OpPatch{MediaID: mediaID, Permalink: permalink},
+		ops.EventDetail{ContainerID: parentID, MediaID: mediaID},
+	); err != nil {
+		return domain.Operation{}, err
+	}
+	// Invariant I4: commit quota ONLY on PUBLISHED.
+	applyQuotaPhase(ctx, e.quota, op.ID, domain.PUBLISHED)
+	markStagedPublished(ctx, e.media, e.clk, stagedIDs)
+
+	return e.db.Operations().Get(ctx, op.ID)
+}
+
+func (e *Executor) createIGParentContainer(
+	ctx context.Context,
+	pub instagram.Publisher,
+	intent domain.IGPostIntent,
+	resolvedMedia []domain.MediaRef,
+	resolvedCover *domain.MediaRef,
+	accountID string,
+	pollInitial, pollMax, pollBudget time.Duration,
+) (parentID string, childIDs []string, oe OpError, err error) {
+	switch intent.IGKind {
+	case domain.IGKindImage:
+		if len(resolvedMedia) != 1 {
+			bad := errs.InvalidArgument("media", "image publish requires exactly 1 media item")
+			return "", nil, opErrorFromErr(bad), bad
+		}
+		spec := instagram.ContainerSpec{
+			MediaType: "IMAGE",
+			ImageURL:  resolvedMedia[0].URL,
+			Caption:   intent.Caption,
+			AltText:   intent.AltText,
+		}
+		parentID, err = pub.CreateContainer(ctx, spec)
+		if err != nil {
+			observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
+			return "", nil, opErrorFromErr(err), err
+		}
+		return parentID, nil, OpError{}, nil
+
+	case domain.IGKindVideo, domain.IGKindReel:
+		if len(resolvedMedia) != 1 {
+			bad := errs.InvalidArgument("media", fmt.Sprintf("%s publish requires exactly 1 media item", intent.IGKind))
+			return "", nil, opErrorFromErr(bad), bad
+		}
+		shareToFeed := true
+		if intent.IGKind == domain.IGKindReel && intent.ShareToFeed != nil {
+			shareToFeed = *intent.ShareToFeed
+		}
+		spec := instagram.ContainerSpec{
+			MediaType:   "REELS",
+			VideoURL:    resolvedMedia[0].URL,
+			Caption:     intent.Caption,
+			ShareToFeed: &shareToFeed,
+		}
+		if resolvedCover != nil {
+			spec.CoverURL = resolvedCover.URL
+		}
+		parentID, err = pub.CreateContainer(ctx, spec)
+		if err != nil {
+			observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
+			return "", nil, opErrorFromErr(err), err
+		}
+		return parentID, nil, OpError{}, nil
+
+	case domain.IGKindStory:
+		if len(resolvedMedia) != 1 {
+			bad := errs.InvalidArgument("media", "story publish requires exactly 1 media item")
+			return "", nil, opErrorFromErr(bad), bad
+		}
+		if intent.Caption != "" {
+			bad := errs.InvalidArgument("caption", "Instagram stories do not support captions")
+			return "", nil, opErrorFromErr(bad), bad
+		}
+		spec := instagram.ContainerSpec{
+			MediaType: "STORIES",
+		}
+		if resolvedMedia[0].Kind == domain.MediaKindVideo {
+			spec.VideoURL = resolvedMedia[0].URL
+		} else {
+			spec.ImageURL = resolvedMedia[0].URL
+		}
+		parentID, err = pub.CreateContainer(ctx, spec)
+		if err != nil {
+			observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
+			return "", nil, opErrorFromErr(err), err
+		}
+		return parentID, nil, OpError{}, nil
+
+	case domain.IGKindCarousel:
+		if len(resolvedMedia) < 2 || len(resolvedMedia) > 20 {
+			bad := errs.InvalidArgument("media", "carousel requires 2 to 20 media items")
+			return "", nil, opErrorFromErr(bad), bad
+		}
+		childIDs = make([]string, 0, len(resolvedMedia))
+		for idx, item := range resolvedMedia {
+			childSpec := instagram.ContainerSpec{
+				MediaType:      "IMAGE",
+				ImageURL:       item.URL,
+				AltText:        item.AltText,
+				IsCarouselItem: true,
+			}
+			if item.Kind == domain.MediaKindVideo {
+				childSpec.MediaType = "VIDEO"
+				childSpec.ImageURL = ""
+				childSpec.VideoURL = item.URL
+			}
+			cid, cErr := pub.CreateContainer(ctx, childSpec)
+			if cErr != nil {
+				observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, cErr)
+				childOE := opErrorFromErr(cErr)
+				if childOE.Details == nil {
+					childOE.Details = map[string]any{}
+				}
+				childOE.Details["item_index"] = idx
+				return "", childIDs, childOE, cErr
+			}
+			childIDs = append(childIDs, cid)
+		}
+
+		for idx, cid := range childIDs {
+			i := idx
+			if pollOE, pollErr := pollIGContainerUntilReady(
+				ctx, pub, e.clk, cid, &i, pollInitial, pollMax, pollBudget, e.guard, accountID,
+			); pollErr != nil {
+				return "", childIDs, pollOE, pollErr
+			}
+		}
+
+		parentSpec := instagram.ContainerSpec{
+			MediaType: "CAROUSEL",
+			Children:  childIDs,
+			Caption:   intent.Caption,
+		}
+		parentID, err = pub.CreateContainer(ctx, parentSpec)
+		if err != nil {
+			observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
+			return "", childIDs, opErrorFromErr(err), err
+		}
+		return parentID, childIDs, OpError{}, nil
+
+	default:
+		bad := errs.InvalidArgument("kind", fmt.Sprintf("unsupported ig_publish kind %q", intent.IGKind))
+		return "", nil, opErrorFromErr(bad), bad
+	}
+}
+
+func collectIGStagedIDs(intent domain.IGPostIntent) []string {
+	ids := collectStagedIDs(intent.Items)
+	if intent.Cover != nil && strings.TrimSpace(intent.Cover.StagedID) != "" {
+		ids = append(ids, strings.TrimSpace(intent.Cover.StagedID))
+	}
+	return ids
+}
+
+func pollIGContainerUntilReady(
+	ctx context.Context,
+	pub instagram.Publisher,
+	clk clock.Clock,
+	containerID string,
+	itemIndex *int,
+	pollInitial, pollMax, pollBudget time.Duration,
+	guard UpstreamObserver,
+	accountID string,
+) (OpError, error) {
+	deadline := clk.Now().Add(pollBudget)
+	backoff := pollInitial
+
+	for {
+		st, statusMsg, err := pub.ContainerStatus(ctx, containerID)
+		if err != nil {
+			observeUpstreamError(ctx, guard, accountID, domain.KindIGPublish, err)
+			if e, ok := errs.As(err); ok && e.Retryable {
+				now := clk.Now()
+				if !now.Before(deadline) {
+					return igContainerTimeoutOpError(containerID, itemIndex)
+				}
+				wait := backoff
+				if now.Add(wait).After(deadline) {
+					wait = deadline.Sub(now)
+				}
+				if sleepErr := clk.Sleep(ctx, wait); sleepErr != nil {
+					return opErrorFromErr(sleepErr), sleepErr
+				}
+				backoff = min(backoff*2, pollMax)
+				continue
+			}
+			return opErrorFromErr(err), err
+		}
+
+		switch st {
+		case instagram.ContainerStatusFinished, instagram.ContainerStatusPublished:
+			return OpError{}, nil
+		case instagram.ContainerStatusError:
+			return igContainerErrorOpError(statusMsg, itemIndex)
+		case instagram.ContainerStatusExpired:
+			return igContainerExpiredOpError(containerID, string(st), itemIndex)
+		case instagram.ContainerStatusInProgress:
+			now := clk.Now()
+			if !now.Before(deadline) {
+				return igContainerTimeoutOpError(containerID, itemIndex)
+			}
+			wait := backoff
+			if now.Add(wait).After(deadline) {
+				wait = deadline.Sub(now)
+			}
+			if sleepErr := clk.Sleep(ctx, wait); sleepErr != nil {
+				return opErrorFromErr(sleepErr), sleepErr
+			}
+			backoff = min(backoff*2, pollMax)
+		default:
+			now := clk.Now()
+			if !now.Before(deadline) {
+				return igContainerTimeoutOpError(containerID, itemIndex)
+			}
+			wait := backoff
+			if now.Add(wait).After(deadline) {
+				wait = deadline.Sub(now)
+			}
+			if sleepErr := clk.Sleep(ctx, wait); sleepErr != nil {
+				return opErrorFromErr(sleepErr), sleepErr
+			}
+			backoff = min(backoff*2, pollMax)
+		}
+	}
+}
+
+func igContainerErrorOpError(rawMsg string, itemIndex *int) (OpError, *errs.Error) {
+	msg := strings.TrimSpace(rawMsg)
+	if msg == "" {
+		msg = "container processing failed"
+	}
+	normMsg := truncateUntrusted(msg)
+	details := map[string]any{
+		"upstream": normMsg,
+	}
+	if itemIndex != nil {
+		details["item_index"] = *itemIndex
+	}
+	domErr := errs.New(
+		errs.CodeMediaInvalid,
+		"Instagram container processing failed",
+		errs.WithDetails(details),
+		errs.WithUpstream(errs.UpstreamError{Message: normMsg}),
+	)
+	oe := OpError{
+		Code:      string(errs.CodeMediaInvalid),
+		Kind:      string(errs.CodeMediaInvalid),
+		Message:   domErr.Error(),
+		Retryable: false,
+		Details:   details,
+		Upstream:  &OpUpstreamError{Message: normMsg},
+	}
+	return oe, domErr
+}
+
+func igContainerTimeoutOpError(containerID string, itemIndex *int) (OpError, *errs.Error) {
+	details := map[string]any{
+		"reason":       errCodeContainerTimeout,
+		"container_id": containerID,
+	}
+	if itemIndex != nil {
+		details["item_index"] = *itemIndex
+	}
+	hint := "Instagram did not finish processing the media container within the polling budget; retry with a new operation."
+	domErr := errs.New(
+		errs.CodeUpstreamError,
+		"Instagram container processing timed out",
+		errs.WithDetails(details),
+		errs.WithHint(hint),
+	)
+	oe := OpError{
+		Code:      string(errs.CodeUpstreamError),
+		Kind:      string(errs.CodeUpstreamError),
+		Message:   domErr.Error(),
+		Hint:      hint,
+		Retryable: false,
+		Details:   details,
+	}
+	return oe, domErr
+}
+
+func igContainerExpiredOpError(containerID, status string, itemIndex *int) (OpError, *errs.Error) {
+	details := map[string]any{
+		"reason":       "container_expired",
+		"container_id": containerID,
+		"status":       status,
+	}
+	if itemIndex != nil {
+		details["item_index"] = *itemIndex
+	}
+	domErr := errs.New(
+		errs.CodeUpstreamError,
+		fmt.Sprintf("Instagram container %s is %s", containerID, strings.ToLower(status)),
+		errs.WithDetails(details),
+	)
+	oe := OpError{
+		Code:      string(errs.CodeUpstreamError),
+		Kind:      string(errs.CodeUpstreamError),
+		Message:   domErr.Error(),
+		Retryable: false,
+		Details:   details,
+	}
+	return oe, domErr
+}
+
+func fetchIGPermalinkBestEffort(ctx context.Context, pub instagram.Publisher, mediaID string) string {
+	if strings.TrimSpace(mediaID) == "" {
+		return ""
+	}
+	p, err := pub.Permalink(ctx, mediaID)
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+// ---- IG Reconciler -------------------------------------------------------------------
+
+func (r *Reconciler) reconcileIGPublishOp(ctx context.Context, op domain.Operation, intent domain.IGPostIntent) (domain.Operation, error) {
+	rec, err := parseIGContainerRecord(op)
+	if err != nil || strings.TrimSpace(rec.ContainerID) == "" {
+		oe := OpError{
+			Code:    string(errs.CodeInternal),
+			Kind:    string(errs.CodeInternal),
+			Message: "missing container_id for OUTCOME_UNKNOWN Instagram operation",
+		}
+		return r.failReconcile(ctx, op, oe, "")
+	}
+
+	persistCtx := context.WithoutCancel(ctx)
+	pub, client, err := resolveIGPublisher(ctx, r.igFactory, r.accounts, op.AccountID)
+	if err != nil {
+		if isReconcileRetryable(err, ctx) {
+			return r.selfLoopReconcile(persistCtx, op, err.Error(), "", rec.ContainerID)
+		}
+		return r.failReconcile(persistCtx, op, opErrorFromErr(err), "")
+	}
+
+	callCtx, cancel := withClockTimeout(ctx, r.clk, r.callTimeout)
+	st, statusMsg, stErr := pub.ContainerStatus(callCtx, rec.ContainerID)
+	cancel()
+
+	if stErr != nil {
+		observeUpstreamError(persistCtx, r.guard, op.AccountID, domain.KindIGPublish, stErr)
+		// Never call media_publish while container status is unknown (FR-112 AC2).
+		if isReconcileRetryable(stErr, callCtx) {
+			return r.selfLoopReconcile(persistCtx, op, stErr.Error(), "", rec.ContainerID)
+		}
+		return r.failReconcile(persistCtx, op, opErrorFromErr(stErr), "")
+	}
+
+	stagedIDs := collectIGStagedIDs(intent)
+
+	switch st {
+	case instagram.ContainerStatusPublished:
+		// Container was already published by the ambiguous call; NEVER call media_publish again.
+		// Resolve the committed media ID by listing recent IG media created at/after PUBLISHING.
+		publishingAt := r.lookupPublishingTimestamp(persistCtx, op)
+		listCtx, listCancel := withClockTimeout(ctx, r.clk, r.callTimeout)
+		page, listErr := client.ListMedia(listCtx, 25, "")
+		listCancel()
+
+		if listErr != nil {
+			observeUpstreamError(persistCtx, r.guard, op.AccountID, domain.KindIGPublish, listErr)
+			if isReconcileRetryable(listErr, listCtx) {
+				return r.selfLoopReconcile(persistCtx, op, listErr.Error(), "", rec.ContainerID)
+			}
+			return r.failReconcile(persistCtx, op, opErrorFromErr(listErr), "")
+		}
+
+		matched, found := matchCommittedIGMedia(page.Items, intent, publishingAt)
+		if !found {
+			return r.selfLoopReconcile(persistCtx, op, "container is PUBLISHED but committed media not yet visible in ListMedia", "", rec.ContainerID)
+		}
+
+		permalink := strings.TrimSpace(matched.Permalink)
+		if permalink == "" {
+			permalink = fetchIGPermalinkBestEffort(persistCtx, pub, matched.ID)
+		}
+		return r.publishReconcile(persistCtx, op, matched.ID, permalink, "", rec.ContainerID, stagedIDs)
+
+	case instagram.ContainerStatusFinished:
+		// Container was NOT published yet: allow at most ONE re-publish under the same approval.
+		if rec.ReconcileRepublished {
+			oe := OpError{
+				Code:    string(errs.CodeUpstreamError),
+				Kind:    string(errs.CodeUpstreamError),
+				Message: "Instagram container remained FINISHED after single reconcile re-publish attempt",
+				Details: map[string]any{"container_id": rec.ContainerID},
+			}
+			return r.failReconcile(persistCtx, op, oe, "")
+		}
+
+		rec.ReconcileRepublished = true
+		recJSON := encodeJSON(rec)
+		if err := updateContainerIDsInPlace(persistCtx, r.db, r.clk, op.ID, domain.OUTCOME_UNKNOWN, recJSON); err != nil {
+			return r.selfLoopReconcile(persistCtx, op, err.Error(), "", rec.ContainerID)
+		}
+
+		pubCtx, pubCancel := withClockTimeout(ctx, r.clk, r.callTimeout)
+		mediaID, pubErr := pub.Publish(pubCtx, rec.ContainerID)
+		pubCancel()
+
+		if pubErr != nil {
+			observeUpstreamError(persistCtx, r.guard, op.AccountID, domain.KindIGPublish, pubErr)
+			if isReconcileRetryable(pubErr, pubCtx) {
+				return r.selfLoopReconcile(persistCtx, op, pubErr.Error(), recJSON, rec.ContainerID)
+			}
+			return r.failReconcile(persistCtx, op, opErrorFromErr(pubErr), recJSON)
+		}
+
+		permalink := fetchIGPermalinkBestEffort(persistCtx, pub, mediaID)
+		return r.publishReconcile(persistCtx, op, mediaID, permalink, recJSON, rec.ContainerID, stagedIDs)
+
+	case instagram.ContainerStatusInProgress:
+		return r.selfLoopReconcile(persistCtx, op, "Instagram container still IN_PROGRESS", "", rec.ContainerID)
+
+	case instagram.ContainerStatusError:
+		oe, _ := igContainerErrorOpError(statusMsg, nil)
+		return r.failReconcile(persistCtx, op, oe, "")
+
+	case instagram.ContainerStatusExpired:
+		oe, _ := igContainerExpiredOpError(rec.ContainerID, string(st), nil)
+		return r.failReconcile(persistCtx, op, oe, "")
+
+	default:
+		oe, _ := igContainerExpiredOpError(rec.ContainerID, string(st), nil)
+		return r.failReconcile(persistCtx, op, oe, "")
+	}
+}
+
+func (r *Reconciler) lookupPublishingTimestamp(ctx context.Context, op domain.Operation) time.Time {
+	if r.db != nil {
+		var rawAt string
+		err := r.db.SQL().QueryRowContext(ctx, `
+			SELECT at FROM operation_events
+			WHERE op_id = ? AND to_phase = ?
+			ORDER BY id DESC
+			LIMIT 1
+		`, op.ID, string(domain.PUBLISHING)).Scan(&rawAt)
+		if err == nil && rawAt != "" {
+			for _, layout := range []string{sortableTimeLayout, time.RFC3339Nano, time.RFC3339} {
+				if t, pErr := time.Parse(layout, rawAt); pErr == nil {
+					return t.UTC()
+				}
+			}
+		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return op.CreatedAt.UTC()
+		}
+	}
+	return op.CreatedAt.UTC()
+}
+
+func matchCommittedIGMedia(items []instagram.Media, intent domain.IGPostIntent, publishingAt time.Time) (instagram.Media, bool) {
+	if len(items) == 0 {
+		return instagram.Media{}, false
+	}
+
+	// Meta media timestamps have 1-second precision (no nanoseconds); truncate publishingAt
+	// to whole seconds with a 1s tolerance so a media committed in the same second is included.
+	cutoff := time.Time{}
+	if !publishingAt.IsZero() {
+		cutoff = publishingAt.UTC().Truncate(time.Second).Add(-1 * time.Second)
+	}
+
+	wantDigest := sha256.Sum256([]byte(intent.Caption))
+	wantType := expectedIGMediaType(intent.IGKind)
+
+	var candidates []instagram.Media
+	for _, m := range items {
+		if !cutoff.IsZero() && !m.Timestamp.IsZero() && m.Timestamp.UTC().Before(cutoff) {
+			continue
+		}
+		candidates = append(candidates, m)
+	}
+	if len(candidates) == 0 {
+		return instagram.Media{}, false
+	}
+
+	// Pass 1: exact caption digest + expected media_type.
+	for _, m := range candidates {
+		if sha256.Sum256([]byte(m.Caption)) == wantDigest && (wantType == "" || strings.EqualFold(m.MediaType, wantType)) {
+			return m, true
+		}
+	}
+	// Pass 2: exact caption digest regardless of media_type.
+	for _, m := range candidates {
+		if sha256.Sum256([]byte(m.Caption)) == wantDigest {
+			return m, true
+		}
+	}
+	// Pass 3: newest committed media at/after cutoff.
+	return candidates[0], true
+}
+
+func expectedIGMediaType(kind domain.IGKind) string {
+	switch kind {
+	case domain.IGKindImage:
+		return "IMAGE"
+	case domain.IGKindCarousel:
+		return "CAROUSEL_ALBUM"
+	case domain.IGKindVideo, domain.IGKindReel:
+		return "VIDEO"
+	case domain.IGKindStory:
+		return ""
+	default:
+		return ""
+	}
+}

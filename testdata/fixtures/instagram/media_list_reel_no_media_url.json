@@ -1,0 +1,26 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); Meta 2026-07-30 change omitting media_url on reels with protected audio",
+  "_redacted": true,
+  "_endpoint": "ig_media_list",
+  "_status": 200,
+  "_note": "Synthesized IG media list containing a Reel without media_url (NEEDS-LIVE-FIXTURE).",
+  "body": {
+    "data": [
+      {
+        "id": "17900000000010099",
+        "media_type": "VIDEO",
+        "media_product_type": "REELS",
+        "caption": "Reel with protected audio",
+        "permalink": "https://www.instagram.com/reel/MFIGREEL1/",
+        "thumbnail_url": "https://scontent.cdninstagram.com/v/mfigreel1_thumb.jpg",
+        "timestamp": "2026-12-01T12:00:00+0000"
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "BEFORE_CURSOR"
+      }
+    }
+  }
+}

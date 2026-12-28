@@ -1,0 +1,16 @@
+{
+  "error": {
+    "details": {
+      "reason": "ig_messages_access_disabled"
+    },
+    "hint": "Enable 'Allow access to messages' in the Instagram app under Settings \u003e Messages and story replies \u003e Message controls.",
+    "kind": "missing_scope",
+    "message": "Instagram messaging access is disabled in Instagram app settings",
+    "retryable": false,
+    "upstream": {
+      "code": 200,
+      "fbtrace_id": "A0000000000",
+      "message": "[untrusted] (#200) Allow access to messages is disabled in Instagram app settings"
+    }
+  }
+}

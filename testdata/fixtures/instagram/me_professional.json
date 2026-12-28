@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user",
+  "_redacted": true,
+  "_endpoint": "ig_me",
+  "_status": 200,
+  "_note": "Synthesized Instagram professional (BUSINESS) account profile response for Graph API v22.0.",
+  "body": {
+    "id": "17841400000010001",
+    "username": "metafake_ig_biz",
+    "name": "Metafake IG Business",
+    "account_type": "BUSINESS",
+    "followers_count": 1250,
+    "media_count": 12,
+    "profile_picture_url": "https://scontent.cdninstagram.com/v/ig_profile.jpg"
+  }
+}

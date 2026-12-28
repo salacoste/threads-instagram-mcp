@@ -1,0 +1,13 @@
+{
+  "error": {
+    "details": {
+      "account": "metafake_ig_biz",
+      "auth_profile": "unified",
+      "tool": "ig_get_insights"
+    },
+    "hint": "grant missing scope(s): instagram_manage_insights",
+    "kind": "missing_scope",
+    "message": "tool ig_get_insights is unavailable for Instagram account @metafake_ig_biz (unified)",
+    "retryable": false
+  }
+}

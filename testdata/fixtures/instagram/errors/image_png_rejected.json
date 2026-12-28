@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/content-publishing",
+  "_redacted": true,
+  "_endpoint": "ig_media_create",
+  "_status": 400,
+  "_note": "Synthesized Meta error rejecting PNG image_url on IG image container creation (NEEDS-LIVE-FIXTURE Q8).",
+  "body": {
+    "error": {
+      "message": "Only JPEG images are supported for Instagram publishing; PNG image rejected.",
+      "type": "OAuthException",
+      "code": 100,
+      "error_subcode": 2207026,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

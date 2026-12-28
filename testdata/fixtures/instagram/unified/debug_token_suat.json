@@ -1,0 +1,24 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/graph-api/reference/v22.0/debug_token",
+  "_redacted": true,
+  "_endpoint": "debug_token",
+  "_status": 200,
+  "_note": "Synthesized Unified Login SUAT debug_token response (NEEDS-LIVE-FIXTURE Q2).",
+  "body": {
+    "data": {
+      "app_id": "ig_app_1",
+      "type": "SYSTEM_USER",
+      "is_valid": true,
+      "user_id": "17841400000010001",
+      "expires_at": 0,
+      "data_access_expires_at": 0,
+      "scopes": [
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "business_management"
+      ]
+    }
+  }
+}

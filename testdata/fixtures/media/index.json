@@ -1,0 +1,86 @@
+[
+  {
+    "file": "320x320.jpg",
+    "format": "jpeg",
+    "content_type": "image/jpeg",
+    "width": 320,
+    "height": 320
+  },
+  {
+    "file": "ok_640x480.jpg",
+    "format": "jpeg",
+    "content_type": "image/jpeg",
+    "width": 640,
+    "height": 480
+  },
+  {
+    "file": "ok_1080x1350.png",
+    "format": "png",
+    "content_type": "image/png",
+    "width": 1080,
+    "height": 1350
+  },
+  {
+    "file": "ok_h264_5s.mp4",
+    "format": "mp4",
+    "content_type": "video/mp4",
+    "codec": "h264",
+    "width": 1280,
+    "height": 720,
+    "duration_s": 5
+  },
+  {
+    "file": "ok_hevc_5s.mov",
+    "format": "mov",
+    "content_type": "video/quicktime",
+    "codec": "hevc",
+    "width": 1920,
+    "height": 1080,
+    "duration_s": 5
+  },
+  {
+    "file": "vp9_5s.mp4",
+    "format": "mp4",
+    "content_type": "video/mp4",
+    "codec": "vp9",
+    "width": 1280,
+    "height": 720,
+    "duration_s": 5
+  },
+  {
+    "file": "anim.gif",
+    "format": "gif",
+    "content_type": "image/gif",
+    "width": 64,
+    "height": 64
+  },
+  {
+    "file": "png_named.jpg",
+    "format": "png",
+    "content_type": "image/png",
+    "width": 640,
+    "height": 480
+  },
+  {
+    "file": "bad_aspect.jpg",
+    "format": "jpeg",
+    "content_type": "image/jpeg",
+    "width": 1100,
+    "height": 100
+  },
+  {
+    "file": "too_narrow.jpg",
+    "format": "jpeg",
+    "content_type": "image/jpeg",
+    "width": 160,
+    "height": 160
+  },
+  {
+    "file": "corrupt.bin",
+    "format": "",
+    "content_type": "",
+    "width": 0,
+    "height": 0,
+    "corrupt": true
+  }
+]

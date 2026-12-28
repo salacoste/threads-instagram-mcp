@@ -1,0 +1,32 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/retrieve-and-discover-posts/retrieve-posts",
+  "_redacted": true,
+  "_endpoint": "threads_list",
+  "_status": 200,
+  "body": {
+    "data": [
+      {
+        "id": "1234567",
+        "media_product_type": "THREADS",
+        "media_type": "TEXT_POST",
+        "permalink": "https://www.threads.com/@threadsapitestuser/post/abcdefg",
+        "owner": {
+          "id": "1234567"
+        },
+        "username": "threadsapitestuser",
+        "text": "Today Is Monday",
+        "topic_tag": "Mondays",
+        "timestamp": "2023-10-17T05:42:03+0000",
+        "shortcode": "abcdefg",
+        "is_quote_post": false
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "BEFORE_CURSOR",
+        "after": "AFTER_CURSOR"
+      }
+    }
+  }
+}

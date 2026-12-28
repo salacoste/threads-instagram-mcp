@@ -1,0 +1,11 @@
+{
+  "error": {
+    "details": {
+      "field": "limit"
+    },
+    "hint": "Fix the argument named in details.field and call the tool again.",
+    "kind": "invalid_argument",
+    "message": "limit must be between 1 and 25",
+    "retryable": false
+  }
+}

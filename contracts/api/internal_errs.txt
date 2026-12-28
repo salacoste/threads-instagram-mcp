@@ -1,0 +1,75 @@
+const CategoryAuth Category = "auth"
+const CategoryConfirmation Category = "confirmation"
+const CategoryConflict Category = "conflict"
+const CategoryInternal Category = "internal"
+const CategoryInvalidArgument Category = "invalid_argument"
+const CategoryNotFound Category = "not_found"
+const CategoryPermission Category = "permission"
+const CategoryQuota Category = "quota"
+const CategoryUnavailable Category = "unavailable"
+const CategoryUpstream Category = "upstream"
+const CodeAccountIneligible Code = "account_ineligible"
+const CodeAccountRequired Code = "account_required"
+const CodeApprovalExpired Code = "approval_expired"
+const CodeApprovalUsed Code = "approval_used"
+const CodeCircuitOpen Code = "circuit_open"
+const CodeConfirmationCodeInvalid Code = "confirmation_code_invalid"
+const CodeConfirmationDenied Code = "confirmation_denied"
+const CodeConfirmationMismatch Code = "confirmation_mismatch"
+const CodeConflict Code = "conflict"
+const CodeInternal Code = "internal"
+const CodeInvalidArgument Code = "invalid_argument"
+const CodeKEKUnavailable Code = "kek_unavailable"
+const CodeMediaInvalid Code = "media_invalid"
+const CodeMediaUnreachable Code = "media_unreachable"
+const CodeMissingScope Code = "missing_scope"
+const CodeNotFound Code = "not_found"
+const CodePolicyViolation Code = "policy_violation"
+const CodeQuotaExceeded Code = "quota_exceeded"
+const CodeRateLimited Code = "rate_limited"
+const CodeReauthRequired Code = "reauth_required"
+const CodeToolDisabled Code = "tool_disabled"
+const CodeURLBlocked Code = "url_blocked"
+const CodeUnavailable Code = "unavailable"
+const CodeUpstreamError Code = "upstream_error"
+field CodeInfo.Category Category "json:\"category\""
+field CodeInfo.Code Code "json:\"code\""
+field CodeInfo.Hint string "json:\"hint\""
+field CodeInfo.Retryable bool "json:\"retryable\""
+field Envelope.Error ErrorBody "json:\"error\""
+field Error.Category Category
+field Error.Code Code
+field Error.Details map[string]any
+field Error.Hint string
+field Error.Retryable bool
+field Error.Upstream *UpstreamError
+field ErrorBody.Details map[string]any "json:\"details,omitempty\""
+field ErrorBody.Hint string "json:\"hint\""
+field ErrorBody.Kind Code "json:\"kind\""
+field ErrorBody.Message string "json:\"message\""
+field ErrorBody.Retryable bool "json:\"retryable\""
+field ErrorBody.Upstream *UpstreamError "json:\"upstream,omitempty\""
+field UpstreamError.Code int "json:\"code\""
+field UpstreamError.FBTraceID string "json:\"fbtrace_id,omitempty\""
+field UpstreamError.Message string "json:\"message\""
+field UpstreamError.Subcode int "json:\"subcode,omitempty\""
+field WireError.Structured Envelope
+field WireError.Text string
+func As(err error) (*Error, bool)
+func Codes() []CodeInfo
+func InvalidArgument(field string, msg string) *Error
+func New(code Code, msg string, opts ...Option) *Error
+func Wire(err error) WireError
+func WithHint(hint string) Option
+func WithUpstream(u UpstreamError) Option
+method (*Error) Error() string
+type Category string
+type Code string
+type CodeInfo struct
+type Envelope struct
+type Error struct
+type ErrorBody struct
+type Option interface
+type UpstreamError struct
+type WireError struct
+type WithDetails map[string]any

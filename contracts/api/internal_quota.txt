@@ -1,0 +1,104 @@
+const ActBreakerTripped untyped string = "quota.breaker_tripped"
+const BucketIGPosts github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket = "ig_posts"
+const DefaultDaySoftFraction untyped float = 4/5
+const DefaultIGMaxFallbackAge time.Duration = 3600000000000
+const DefaultIGStaleAfter time.Duration = 300000000000
+const DefaultMaxWritesPerHour untyped int = 30
+const DefaultStaleAfter time.Duration = 900000000000
+const DefaultThresholdPct untyped float = 1/10
+const Window time.Duration = 86400000000000
+field AccountQuotaStatus.AccountID string
+field AccountQuotaStatus.Breaker *BreakerStatus
+field AccountQuotaStatus.Buckets map[github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket]BucketStatus
+field BreakerConfig.DaySoftFraction float64
+field BreakerConfig.DisableDaySoft bool
+field BreakerConfig.MaxWritesPerDaySoft int
+field BreakerConfig.MaxWritesPerHour int
+field BreakerStatus.DailyCount int
+field BreakerStatus.DailySoftLimit int
+field BreakerStatus.DailySoftWarning bool
+field BreakerStatus.HourlyCount int
+field BreakerStatus.HourlyLimit int
+field BreakerStatus.LastResetAt time.Time
+field BreakerStatus.Open bool
+field BreakerStatus.Reason string
+field BreakerStatus.ResetsAt time.Time
+field BucketFull.Bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket
+field BucketFull.Limit int
+field BucketFull.ResetsAt time.Time
+field BucketStatus.Bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket
+field BucketStatus.EffectiveRem int
+field BucketStatus.ExhaustedUntil time.Time
+field BucketStatus.Limit int
+field BucketStatus.LocalUsed int
+field BucketStatus.ResetsAt time.Time
+field BucketStatus.Snapshot *StoredSnapshot
+field GuardConfig.StaleAfter time.Duration
+field GuardConfig.ThresholdPct float64
+field IGQuotaStatus.Bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket
+field IGQuotaStatus.FetchedAt time.Time
+field IGQuotaStatus.Limit int
+field IGQuotaStatus.Remaining int
+field IGQuotaStatus.Reserved int
+field IGQuotaStatus.ResetsAt time.Time
+field IGQuotaStatus.Source string
+field IGQuotaStatus.Used int
+field IGQuotaStatus.WindowSeconds int
+field StoredSnapshot.AccountID string
+field StoredSnapshot.At time.Time
+field StoredSnapshot.Bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket
+field StoredSnapshot.ConfigJSON string
+field StoredSnapshot.ExhaustedUntil time.Time
+field StoredSnapshot.QuotaTotal int
+field StoredSnapshot.QuotaUsage int
+field StoredSnapshot.Window time.Duration
+field Usage.Limit int
+field Usage.Remaining int
+field Usage.ResetsAt time.Time
+field Usage.Used int
+func IsLimitError(err error) bool
+func NewBreaker(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, ledger *Ledger, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, auditLog AuditAppender, cfg BreakerConfig) *Breaker
+func NewGuard(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, ledger *Ledger, src LimitSource, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, cfg GuardConfig, opts ...GuardOption) *Guard
+func NewLedger(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, ids github.com/salacoste/threads-instagram-mcp/internal/idgen.IDGen, limits Limits) *Ledger
+func WithBreaker(b *Breaker) GuardOption
+func WithIGLimitSource(src LimitSource) GuardOption
+func WithLogger(l *log/slog.Logger) GuardOption
+method (*Breaker) Allow(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket) error
+method (*Breaker) Check(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket) error
+method (*Breaker) Reset(ctx context.Context, accountID string, actor string, reason string) error
+method (*Breaker) Status(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket) (BreakerStatus, error)
+method (*BucketFull) Error() string
+method (*Guard) IGQuota(ctx context.Context, accountID string) (IGQuotaStatus, error)
+method (*Guard) ObserveUpstream(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket, upstreamErr error) error
+method (*Guard) Reserve(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket, opID string) (ReservationID, error)
+method (*Guard) Snapshot(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket) (StoredSnapshot, bool, error)
+method (*Guard) Status(ctx context.Context, accountID string) (AccountQuotaStatus, error)
+method (*Ledger) ApplyPhase(ctx context.Context, opID string, phase github.com/salacoste/threads-instagram-mcp/internal/domain.Phase) error
+method (*Ledger) Commit(ctx context.Context, id ReservationID) error
+method (*Ledger) Count(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket, now time.Time) (int, error)
+method (*Ledger) Record(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket) error
+method (*Ledger) Release(ctx context.Context, id ReservationID) error
+method (*Ledger) Reserve(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket, opID string) (ReservationID, error)
+method (*Ledger) Usage(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket) (Usage, error)
+method (AuditAppender) Append(ctx context.Context, e github.com/salacoste/threads-instagram-mcp/internal/audit.Entry) (int64, error)
+method (LimitSource) PublishingLimit(ctx context.Context, accountID string) (github.com/salacoste/threads-instagram-mcp/internal/domain.LimitSnapshot, error)
+type AccountQuotaStatus struct
+type AuditAppender interface
+type Breaker struct
+type BreakerConfig struct
+type BreakerStatus struct
+type BucketFull struct
+type BucketStatus struct
+type Guard struct
+type GuardConfig struct
+type GuardOption func(*Guard)
+type IGQuotaStatus struct
+type Ledger struct
+type LimitSource interface
+type Limits map[github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket]int
+type ReservationID string
+type StoredSnapshot struct
+type Usage struct
+var DefaultLimits Limits
+var ErrCounterOnlyBucket error
+var ErrNotCounterBucket error

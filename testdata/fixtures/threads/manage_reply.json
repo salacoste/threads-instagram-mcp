@@ -1,0 +1,10 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/reply-management",
+  "_redacted": true,
+  "_endpoint": "manage_reply",
+  "_status": 200,
+  "body": {
+    "success": true
+  }
+}

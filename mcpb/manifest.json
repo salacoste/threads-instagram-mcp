@@ -1,0 +1,80 @@
+{
+  "dxt_version": "0.1",
+  "manifest_version": "0.2",
+  "name": "threads-instagram-mcp",
+  "display_name": "Threads & Instagram MCP Server",
+  "version": "1.0.0",
+  "description": "Local-first MCP server for Meta Threads and Instagram APIs",
+  "author": {
+    "name": "salacoste",
+    "url": "https://github.com/salacoste/threads-instagram-mcp"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salacoste/threads-instagram-mcp"
+  },
+  "license": "MIT",
+  "server": {
+    "type": "binary",
+    "entry_point": "threads-instagram-mcp",
+    "mcp_config": {
+      "command": "${__dirname}/threads-instagram-mcp",
+      "args": [
+        "serve",
+        "--mode=local"
+      ],
+      "env": {
+        "THREADS_INSTAGRAM_MCP_DATA_DIR": "${user_config.data_dir}",
+        "THREADS_INSTAGRAM_MCP_LOG_LEVEL": "${user_config.log_level}"
+      },
+      "platform_overrides": {
+        "darwin": {
+          "command": "${__dirname}/threads-instagram-mcp"
+        },
+        "linux": {
+          "command": "${__dirname}/threads-instagram-mcp"
+        },
+        "win32": {
+          "command": "${__dirname}/threads-instagram-mcp.exe"
+        }
+      }
+    }
+  },
+  "user_config": {
+    "data_dir": {
+      "type": "directory",
+      "title": "Data Directory",
+      "description": "Optional directory for SQLite state and audit logs",
+      "required": false
+    },
+    "log_level": {
+      "type": "string",
+      "title": "Log Level",
+      "description": "Logging verbosity (debug, info, warn, error)",
+      "default": "info",
+      "required": false
+    }
+  },
+  "tools": [
+    {
+      "name": "threads_post_create",
+      "description": "Create and publish a text, image, video, or carousel post on Threads"
+    },
+    {
+      "name": "threads_post_list",
+      "description": "List recent posts and replies on a connected Threads account"
+    },
+    {
+      "name": "instagram_media_publish",
+      "description": "Create and publish an image, reel, story, or carousel on Instagram"
+    },
+    {
+      "name": "instagram_media_list",
+      "description": "List published media items for a connected Instagram Business or Creator account"
+    },
+    {
+      "name": "meta_account_status",
+      "description": "Inspect connected accounts, token health, and publishing quota budgets"
+    }
+  ]
+}

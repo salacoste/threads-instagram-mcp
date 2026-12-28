@@ -1,0 +1,36 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-17-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media/insights",
+  "_redacted": true,
+  "_endpoint": "ig_insights",
+  "_status": 200,
+  "_note": "Synthesized IG GET /{ig-media-id}/insights response for reach and likes.",
+  "body": {
+    "data": [
+      {
+        "name": "reach",
+        "period": "lifetime",
+        "values": [
+          {
+            "value": 1200
+          }
+        ],
+        "title": "Accounts Reached",
+        "description": "The number of unique accounts that have seen this media.",
+        "id": "igm_1/insights/reach/lifetime"
+      },
+      {
+        "name": "likes",
+        "period": "lifetime",
+        "values": [
+          {
+            "value": 150
+          }
+        ],
+        "title": "Likes",
+        "description": "The number of likes on this media.",
+        "id": "igm_1/insights/likes/lifetime"
+      }
+    ]
+  }
+}

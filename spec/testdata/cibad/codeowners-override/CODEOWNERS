@@ -1,0 +1,16 @@
+# Frozen paths: only the owner (handle in spec/OWNER) may approve changes. Last matching line wins,
+# so do not add overriding lines below these. See architecture section 13 and 14.5.
+/spec/**                 @salacoste
+/metafake/**             @salacoste
+/testdata/**             @salacoste
+/contracts/**            @salacoste
+/internal/testkit/**     @salacoste
+/internal/**/*_test.go   @salacoste
+/tools/freeze/**         @salacoste
+/.github/**              @salacoste
+/CODEOWNERS              @salacoste
+/.golangci.yml           @salacoste
+# OQ-A05: the agent deny rules and the test-change-request template are outside frozen.globs.
+/.claude/settings.json   @salacoste
+/docs/test-change-requests/** @salacoste
+/spec/**                 @someone-else

@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-20-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api",
+  "_redacted": true,
+  "_endpoint": "ig_dm_send",
+  "_status": 400,
+  "_note": "Synthesized Meta OAuthException code 10 subcode 2018278 when sending a DM outside the 24h or 7d HUMAN_AGENT window (NEEDS-LIVE-FIXTURE).",
+  "body": {
+    "error": {
+      "message": "(#10) This message is sent outside of allowed window",
+      "type": "OAuthException",
+      "code": 10,
+      "error_subcode": 2018278,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/insights",
+  "_redacted": true,
+  "_endpoint": "insights_user",
+  "_status": 200,
+  "body": {
+    "data": [
+      {
+        "name": "views",
+        "period": "day",
+        "total_value": {
+          "value": 1
+        },
+        "title": "views",
+        "description": "The number of times your profile was viewed.",
+        "id": "1234567/insights/views/day"
+      }
+    ]
+  }
+}

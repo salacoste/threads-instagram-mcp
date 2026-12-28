@@ -1,0 +1,15 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 400,
+  "body": {
+    "error": {
+      "message": "User request limit reached",
+      "type": "OAuthException",
+      "code": 17,
+      "fbtrace_id": "A0000000017"
+    }
+  }
+}

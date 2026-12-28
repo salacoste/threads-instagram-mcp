@@ -1,0 +1,15 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/threads-profiles",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 200,
+  "body": {
+    "id": "1234567",
+    "username": "threadsapitestuser",
+    "name": "Threads API Test User",
+    "threads_profile_picture_url": "https://scontent.cdninstagram.com/link/to/profile/picture/on/threads/",
+    "threads_biography": "This is my Threads bio.",
+    "is_verified": false
+  }
+}

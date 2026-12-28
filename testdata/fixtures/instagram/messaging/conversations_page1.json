@@ -1,0 +1,35 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-20-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api",
+  "_redacted": true,
+  "_endpoint": "ig_dm_conversations",
+  "_status": 200,
+  "_note": "Synthesized IG conversations list page 1 with participants and paging cursors (NEEDS-LIVE-FIXTURE).",
+  "body": {
+    "data": [
+      {
+        "id": "igconv_1",
+        "updated_time": "2026-12-01T11:55:00+0000",
+        "participants": {
+          "data": [
+            {
+              "id": "igb_1",
+              "username": "metafake_ig_biz"
+            },
+            {
+              "id": "igsid_101",
+              "username": "dm_user_01"
+            }
+          ]
+        }
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "BEFORE_CURSOR",
+        "after": "AFTER_CURSOR"
+      },
+      "next": "https://graph.facebook.com/v22.0/igb_1/conversations?platform=instagram&limit=2&after=AFTER_CURSOR"
+    }
+  }
+}

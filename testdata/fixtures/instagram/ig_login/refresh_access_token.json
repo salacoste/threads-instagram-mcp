@@ -1,0 +1,13 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login",
+  "_redacted": true,
+  "_endpoint": "ig_refresh_access_token",
+  "_status": 200,
+  "_note": "Synthesized Instagram Login GET /refresh_access_token response.",
+  "body": {
+    "access_token": "FAKE_IG_TOK_REFRESH_0001",
+    "token_type": "bearer",
+    "expires_in": 5184000
+  }
+}

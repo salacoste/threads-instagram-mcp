@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/get-started",
+  "_redacted": true,
+  "_endpoint": "ig_fb_pages",
+  "_status": 200,
+  "_note": "Synthesized Facebook Login GET /v22.0/me/accounts linked pages response (NEEDS-LIVE-FIXTURE Q3).",
+  "body": {
+    "data": [
+      {
+        "id": "109876543210001",
+        "name": "Metafake Linked Page",
+        "access_token": "FAKE_PAGE_TOK_0001"
+      }
+    ]
+  }
+}

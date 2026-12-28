@@ -1,0 +1,38 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-20-01 / EPIC-16 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api",
+  "_redacted": true,
+  "_endpoint": "ig_dm_thread",
+  "_status": 200,
+  "_note": "Synthesized IG conversation thread messages response, newest first (NEEDS-LIVE-FIXTURE).",
+  "body": {
+    "id": "igconv_1",
+    "messages": {
+      "data": [
+        {
+          "id": "mid_0001",
+          "created_time": "2026-12-01T11:55:00+0000",
+          "from": {
+            "id": "igsid_101",
+            "username": "dm_user_01"
+          },
+          "to": {
+            "data": [
+              {
+                "id": "igb_1",
+                "username": "metafake_ig_biz"
+              }
+            ]
+          },
+          "message": "Sample inbound DM message"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "BEFORE_CURSOR",
+          "after": "AFTER_CURSOR"
+        }
+      }
+    }
+  }
+}

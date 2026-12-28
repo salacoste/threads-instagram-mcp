@@ -1,0 +1,7 @@
+const C untyped int = 1
+field T.X int
+func F(a int) error
+method (*T) P()
+method (T) M() string
+type T struct
+var V string

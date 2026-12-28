@@ -1,0 +1,8 @@
+# T-01-09-1
+# FR-001 AC1
+# An unknown mode exits 2 with the mode and the allowed values on stderr, and writes nothing to stdout.
+
+exitcode 2 $BIN serve --mode=bogus
+stderr 'unknown mode "bogus"'
+stderr 'use one of: local, daemon, remote'
+! stdout .

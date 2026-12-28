@@ -1,0 +1,45 @@
+[
+  {
+    "target": "threads_image",
+    "formats": [
+      "jpeg",
+      "png"
+    ],
+    "content_types": [
+      "image/jpeg",
+      "image/png"
+    ],
+    "max_bytes": 8388608,
+    "min_width": 320,
+    "max_width": 4096,
+    "max_aspect_ratio": 10
+  },
+  {
+    "target": "threads_video",
+    "formats": [
+      "mov",
+      "mp4"
+    ],
+    "content_types": [
+      "video/quicktime",
+      "video/mp4"
+    ],
+    "codecs": [
+      "h264",
+      "hevc"
+    ],
+    "max_bytes": 1073741824,
+    "max_width": 1920,
+    "max_duration_s": 300
+  },
+  {
+    "target": "ig_image",
+    "formats": [
+      "jpeg"
+    ],
+    "content_types": [
+      "image/jpeg"
+    ],
+    "max_bytes": 8388608
+  }
+]

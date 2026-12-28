@@ -1,0 +1,3 @@
+[mcp_servers.threads-instagram-mcp]
+command = "npx"
+args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]

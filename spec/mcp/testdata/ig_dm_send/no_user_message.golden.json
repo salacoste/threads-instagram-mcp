@@ -1,0 +1,11 @@
+{
+  "error": {
+    "details": {
+      "reason": "no_user_message"
+    },
+    "hint": "Instagram only allows replying after the user initiates a conversation; see docs/guides/instagram-dms.md#troubleshooting.",
+    "kind": "policy_violation",
+    "message": "cannot send Instagram DM: no prior message from user",
+    "retryable": false
+  }
+}

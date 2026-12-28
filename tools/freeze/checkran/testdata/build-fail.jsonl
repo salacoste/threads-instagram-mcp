@@ -1,0 +1,6 @@
+{"ImportPath":"example.com/m/internal/ops_test [example.com/m/internal/ops.test]","Action":"build-output","Output":"# example.com/m/internal/ops_test [example.com/m/internal/ops.test]\n"}
+{"ImportPath":"example.com/m/internal/ops_test [example.com/m/internal/ops.test]","Action":"build-output","Output":"internal/ops/ops_test.go:5:28: undefined: undefinedSymbol\n"}
+{"ImportPath":"example.com/m/internal/ops_test [example.com/m/internal/ops.test]","Action":"build-fail"}
+{"Time":"2026-12-27T11:17:12.925152+03:00","Action":"start","Package":"example.com/m/internal/ops"}
+{"Time":"2026-12-27T11:17:12.925575+03:00","Action":"output","Package":"example.com/m/internal/ops","Output":"FAIL\texample.com/m/internal/ops [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-27T11:17:12.925605+03:00","Action":"fail","Package":"example.com/m/internal/ops","Elapsed":0,"FailedBuild":"example.com/m/internal/ops_test [example.com/m/internal/ops.test]"}

@@ -1,0 +1,13 @@
+{
+  "error": {
+    "details": {
+      "field": "metrics",
+      "metric": "impressions",
+      "replacement": "views"
+    },
+    "hint": "replace retired metric \"impressions\" with \"views\"",
+    "kind": "invalid_argument",
+    "message": "metric \"impressions\" is retired; use \"views\" instead",
+    "retryable": false
+  }
+}

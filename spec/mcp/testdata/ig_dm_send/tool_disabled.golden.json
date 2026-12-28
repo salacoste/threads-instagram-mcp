@@ -1,0 +1,13 @@
+{
+  "error": {
+    "details": {
+      "reason": "flag_disabled",
+      "tool": "ig_dm_send",
+      "toolset": "ig.dm"
+    },
+    "hint": "start the server with --enable-ig-dm",
+    "kind": "tool_disabled",
+    "message": "tool \"ig_dm_send\" is disabled (flag_disabled)",
+    "retryable": false
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "threads-instagram-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "threads-instagram-mcp",
+        "serve",
+        "--mode=local"
+      ]
+    }
+  }
+}

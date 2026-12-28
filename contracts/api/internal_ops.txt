@@ -1,0 +1,107 @@
+const ActorAgent untyped string = "agent"
+const ActorSystem untyped string = "system"
+const DefaultListLimit untyped int = 20
+const MaxListLimit untyped int = 100
+const MaxScheduleHorizon time.Duration = 5184000000000000
+const NotificationKindHumanCode untyped string = "human_code"
+const NotificationKindResourceUpdated untyped string = "resource_updated"
+const PreparedTTL time.Duration = 900000000000
+field AuditEvent.Action string
+field AuditEvent.Actor string
+field AuditEvent.At time.Time
+field AuditEvent.Detail EventDetail
+field AuditEvent.FromPhase github.com/salacoste/threads-instagram-mcp/internal/domain.Phase
+field AuditEvent.OpID string
+field AuditEvent.PrincipalID string
+field AuditEvent.ToPhase github.com/salacoste/threads-instagram-mcp/internal/domain.Phase
+field EventDetail.Attempt int "json:\"attempt,omitempty\""
+field EventDetail.Channel string "json:\"channel,omitempty\""
+field EventDetail.ContainerID string "json:\"container_id,omitempty\""
+field EventDetail.ErrorCode string "json:\"error_code,omitempty\""
+field EventDetail.MediaID string "json:\"media_id,omitempty\""
+field EventDetail.Reason string "json:\"reason,omitempty\""
+field ListFilter.Account string
+field ListFilter.Cursor string
+field ListFilter.Limit int
+field ListFilter.Phases []github.com/salacoste/threads-instagram-mcp/internal/domain.Phase
+field ListFilter.Since time.Time
+field ListFilter.Until time.Time
+field ListPage.Items []OpSummary "json:\"items\""
+field ListPage.NextCursor string "json:\"next_cursor,omitempty\""
+field OpEventView.Actor string "json:\"actor\""
+field OpEventView.At time.Time "json:\"at\""
+field OpEventView.Detail EventDetail "json:\"detail,omitempty\""
+field OpEventView.From string "json:\"from\""
+field OpEventView.To string "json:\"to\""
+field OpSummary.Account string "json:\"account\""
+field OpSummary.ConfirmChannel string "json:\"confirm_channel,omitempty\""
+field OpSummary.CreatedAt time.Time "json:\"created_at\""
+field OpSummary.ExpiresAt *time.Time "json:\"expires_at,omitempty\""
+field OpSummary.Kind string "json:\"kind\""
+field OpSummary.MediaID string "json:\"media_id,omitempty\""
+field OpSummary.OpID string "json:\"op_id\""
+field OpSummary.Permalink string "json:\"permalink,omitempty\""
+field OpSummary.Phase github.com/salacoste/threads-instagram-mcp/internal/domain.Phase "json:\"phase\""
+field OpSummary.PreviewText string "json:\"preview_text\""
+field OpSummary.UpdatedAt time.Time "json:\"updated_at\""
+field OpView.Account string "json:\"account\""
+field OpView.ConfirmChannel string "json:\"confirm_channel,omitempty\""
+field OpView.CreatedAt time.Time "json:\"created_at\""
+field OpView.Error encoding/json.RawMessage "json:\"error,omitempty\""
+field OpView.Events []OpEventView "json:\"events\""
+field OpView.ExpiresAt *time.Time "json:\"expires_at,omitempty\""
+field OpView.Kind string "json:\"kind\""
+field OpView.MediaID string "json:\"media_id,omitempty\""
+field OpView.OpID string "json:\"op_id\""
+field OpView.Permalink string "json:\"permalink,omitempty\""
+field OpView.Phase github.com/salacoste/threads-instagram-mcp/internal/domain.Phase "json:\"phase\""
+field OpView.PreviewText string "json:\"preview_text\""
+field OpView.UpdatedAt time.Time "json:\"updated_at\""
+field PrepareInput.AccountID string
+field PrepareInput.Actor string
+field PrepareInput.Intent github.com/salacoste/threads-instagram-mcp/internal/domain.Intent
+field PrepareInput.Preview string
+field PrepareInput.Principal string
+field RequestCodeResult.Channel string "json:\"channel\""
+field RequestCodeResult.Instruction string "json:\"instruction\""
+field RequestCodeResult.OpID string "json:\"op_id\""
+field RequestCodeResult.Phase github.com/salacoste/threads-instagram-mcp/internal/domain.Phase "json:\"phase\""
+field ScheduledJobPayload.Grant github.com/salacoste/threads-instagram-mcp/internal/confirm.ScheduledGrant "json:\"grant\""
+field ScheduledJobPayload.OpID string "json:\"op_id\""
+func HumanActor(principal string) string
+func KindClass(kind github.com/salacoste/threads-instagram-mcp/internal/domain.Kind) github.com/salacoste/threads-instagram-mcp/internal/confirm.Class
+func New(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, ids github.com/salacoste/threads-instagram-mcp/internal/idgen.IDGen, releaser Releaser, opts ...Option) *Service
+func OperationResourceURI(opID string) string
+func ScheduledJobDedupeKey(opID string) string
+func ValidateScheduleAt(now time.Time, runAt time.Time) error
+func WithAuditHook(h AuditHook) Option
+func WithCodes(c *github.com/salacoste/threads-instagram-mcp/internal/confirm.Codes) Option
+func WithNotifier(n github.com/salacoste/threads-instagram-mcp/internal/domain.Notifier) Option
+method (*Service) Approve(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Service) Cancel(ctx context.Context, opID string, actor string, reason string) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Service) CancelForPrincipal(ctx context.Context, principal string, opID string, actor string, reason string) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Service) CancelScheduled(ctx context.Context, principal string, opID string, actor string, reason string, sched *github.com/salacoste/threads-instagram-mcp/internal/jobs.Scheduler) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Service) ConfirmWithCode(ctx context.Context, principal string, opID string, code string, mode github.com/salacoste/threads-instagram-mcp/internal/confirm.Mode, toolCodeEnabled bool) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Service) ExpireDue(ctx context.Context) (int, error)
+method (*Service) Get(ctx context.Context, principal string, opID string) (OpView, error)
+method (*Service) List(ctx context.Context, principal string, filter ListFilter) (ListPage, error)
+method (*Service) Prepare(ctx context.Context, in PrepareInput) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Service) Reject(ctx context.Context, opID string, principal string) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Service) RequestCode(ctx context.Context, principal string, opID string, mode github.com/salacoste/threads-instagram-mcp/internal/confirm.Mode, toolCodeEnabled bool) (RequestCodeResult, error)
+method (*Service) Schedule(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval, runAt time.Time, codec *github.com/salacoste/threads-instagram-mcp/internal/confirm.StateCodec, enq github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, github.com/salacoste/threads-instagram-mcp/internal/jobs.JobID, error)
+method (AuditHook) RecordOpEvent(ctx context.Context, ev AuditEvent) error
+method (Releaser) Release(ctx context.Context, opID string) error
+type AuditEvent struct
+type AuditHook interface
+type EventDetail struct
+type ListFilter struct
+type ListPage struct
+type OpEventView struct
+type OpSummary struct
+type OpView struct
+type Option func(*Service)
+type PrepareInput struct
+type Releaser interface
+type RequestCodeResult struct
+type ScheduledJobPayload struct
+type Service struct

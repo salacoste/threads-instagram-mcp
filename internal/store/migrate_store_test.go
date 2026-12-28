@@ -1,0 +1,253 @@
+package store_test
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/salacoste/threads-instagram-mcp/internal/store"
+	"github.com/salacoste/threads-instagram-mcp/internal/testkit"
+)
+
+// Tables of architecture section 8.1 (phase 1), hand-copied from the table.
+var section81Tables = []string{
+	"accounts", "approval_codes", "approval_links", "audit_log", "inbox_items", "jobs", "meta_apps",
+	"oauth_clients", "oauth_codes", "oauth_tokens", "operation_events", "operations", "principals",
+	"quota_ledger", "quota_snapshots", "staged_media", "tokens", "webhook_events",
+}
+
+func userTables(t *testing.T, db *sql.DB) []string {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(),
+		`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+	if err != nil {
+		t.Fatalf("listing tables: %v", err)
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, n)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
+func columns(t *testing.T, db *sql.DB, table string) []string {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(), `SELECT name FROM pragma_table_info(?)`, table)
+	if err != nil {
+		t.Fatalf("table_info(%s): %v", table, err)
+	}
+	defer rows.Close()
+	var cols []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		cols = append(cols, n)
+	}
+	return cols
+}
+
+// T-01-08-1
+// FR-007 AC1
+func TestMigrate_EmptyDBAndIdempotent(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "empty.db"))
+	if err != nil {
+		t.Fatalf("Open() = %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	if before := userTables(t, db.SQL()); slices.ContainsFunc(before, func(n string) bool { return slices.Contains(section81Tables, n) }) {
+		t.Fatalf("Open() on an empty file already created tables: %v", before)
+	}
+
+	if err := store.Migrate(ctx, db); err != nil {
+		t.Fatalf("Migrate() on an empty database = %v", err)
+	}
+	first := userTables(t, db.SQL())
+	for _, want := range section81Tables {
+		if !slices.Contains(first, want) {
+			t.Errorf("table %q missing after Migrate(); have %v", want, first)
+		}
+	}
+
+	if err := store.Migrate(ctx, db); err != nil {
+		t.Fatalf("second Migrate() = %v, want a no-op without error", err)
+	}
+	if second := userTables(t, db.SQL()); !slices.Equal(first, second) {
+		t.Fatalf("second Migrate() changed the schema: before %v, after %v", first, second)
+	}
+
+	t.Run("operations-columns", func(t *testing.T) {
+		got := columns(t, db.SQL(), "operations")
+		for _, want := range []string{
+			"id", "principal_id", "account_id", "kind", "phase", "intent_json", "payload_digest", "preview_text",
+			"confirm_channel", "approved_by", "approved_at", "expires_at", "scheduled_at", "container_ids_json",
+			"media_id", "permalink", "error_json", "attempts", "version", "created_at", "updated_at",
+		} {
+			if !slices.Contains(got, want) {
+				t.Errorf("operations has no column %q; columns: %v", want, got)
+			}
+		}
+	})
+
+	t.Run("operation-events-columns", func(t *testing.T) {
+		got := columns(t, db.SQL(), "operation_events")
+		for _, want := range []string{"id", "op_id", "at", "from_phase", "to_phase", "actor", "detail_json"} {
+			if !slices.Contains(got, want) {
+				t.Errorf("operation_events has no column %q; columns: %v", want, got)
+			}
+		}
+	})
+}
+
+func userTablesForDialect(t *testing.T, db *store.DB) []string {
+	t.Helper()
+	q := `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`
+	if db.Dialect() == "postgres" {
+		q = `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename`
+	}
+	rows, err := db.SQL().QueryContext(context.Background(), q)
+	if err != nil {
+		t.Fatalf("listing tables (%s): %v", db.Dialect(), err)
+	}
+	defer func() { _ = rows.Close() }()
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, n)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
+func gooseVersion(t *testing.T, db *store.DB) int64 {
+	t.Helper()
+	q := `SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied = 1`
+	if db.Dialect() == "postgres" {
+		q = `SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied = TRUE`
+	}
+	var v int64
+	if err := db.SQL().QueryRowContext(context.Background(), q).Scan(&v); err != nil {
+		t.Fatalf("goose version (%s): %v", db.Dialect(), err)
+	}
+	return v
+}
+
+// T-18-02-1
+// FR-120 AC1
+func TestMigrate_AllTablesAndIdempotent(t *testing.T) {
+	ctx := context.Background()
+	dbURL := testkit.DBURL(t)
+	db, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("Open(%q) = %v", dbURL, err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	if wantDialect := testkit.Dialect(); db.Dialect() != wantDialect {
+		t.Fatalf("db.Dialect() = %q, want %q", db.Dialect(), wantDialect)
+	}
+
+	if before := userTablesForDialect(t, db); slices.ContainsFunc(before, func(n string) bool { return slices.Contains(section81Tables, n) }) {
+		t.Fatalf("Open() on an empty %s database already created tables: %v", db.Dialect(), before)
+	}
+
+	if err := store.Migrate(ctx, db); err != nil {
+		t.Fatalf("first Migrate(%s) = %v", db.Dialect(), err)
+	}
+	first := userTablesForDialect(t, db)
+	for _, want := range section81Tables {
+		if !slices.Contains(first, want) {
+			t.Errorf("table %q missing after Migrate(%s); have %v", want, db.Dialect(), first)
+		}
+	}
+
+	const expectedGooseVersion = 10
+	ver1 := gooseVersion(t, db)
+	if ver1 != expectedGooseVersion {
+		t.Fatalf("goose version (%s) = %d, want %d", db.Dialect(), ver1, expectedGooseVersion)
+	}
+
+	if err := store.Migrate(ctx, db); err != nil {
+		t.Fatalf("second Migrate(%s) = %v, want no-op", db.Dialect(), err)
+	}
+	second := userTablesForDialect(t, db)
+	if !slices.Equal(first, second) {
+		t.Fatalf("second Migrate(%s) changed schema: before %v, after %v", db.Dialect(), first, second)
+	}
+	if ver2 := gooseVersion(t, db); ver2 != ver1 {
+		t.Fatalf("second Migrate(%s) changed goose version: before %d, after %d", db.Dialect(), ver1, ver2)
+	}
+}
+
+// T-01-08-2
+// FR-007 AC1
+func TestMigrate_PragmasWALBusyTimeout(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "pragmas.db"))
+	if err != nil {
+		t.Fatalf("Open(sqlite) = %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := store.Migrate(ctx, db); err != nil {
+		t.Fatalf("Migrate(sqlite) = %v", err)
+	}
+
+	// busy_timeout and foreign_keys are per-connection settings: check several
+	// connections held open at the same time, not just whichever the pool returns.
+	const conns = 4
+	var held []*sql.Conn
+	for i := 0; i < conns; i++ {
+		c, err := db.SQL().Conn(ctx)
+		if err != nil {
+			t.Fatalf("Conn() #%d = %v", i, err)
+		}
+		held = append(held, c)
+	}
+	t.Cleanup(func() {
+		for _, c := range held {
+			_ = c.Close()
+		}
+	})
+
+	for i, c := range held {
+		var mode string
+		if err := c.QueryRowContext(ctx, `PRAGMA journal_mode`).Scan(&mode); err != nil {
+			t.Fatalf("conn %d journal_mode: %v", i, err)
+		}
+		if mode != "wal" {
+			t.Errorf("conn %d journal_mode = %q, want wal", i, mode)
+		}
+		var timeout int
+		if err := c.QueryRowContext(ctx, `PRAGMA busy_timeout`).Scan(&timeout); err != nil {
+			t.Fatalf("conn %d busy_timeout: %v", i, err)
+		}
+		if timeout != 5000 {
+			t.Errorf("conn %d busy_timeout = %d, want 5000", i, timeout)
+		}
+		var fk int
+		if err := c.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&fk); err != nil {
+			t.Fatalf("conn %d foreign_keys: %v", i, err)
+		}
+		if fk != 1 {
+			t.Errorf("conn %d foreign_keys = %d, want 1", i, fk)
+		}
+	}
+}

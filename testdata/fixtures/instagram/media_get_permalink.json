@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media",
+  "_redacted": true,
+  "_endpoint": "ig_media_get",
+  "_status": 200,
+  "_note": "Synthesized IG GET /{ig-media-id}?fields=id,permalink,media_type,timestamp,caption response.",
+  "body": {
+    "id": "18090000000000001",
+    "media_type": "IMAGE",
+    "media_product_type": "FEED",
+    "permalink": "https://www.instagram.com/p/MFIG00001/",
+    "timestamp": "2026-12-01T12:00:00+0000",
+    "caption": "Sample IG post"
+  }
+}

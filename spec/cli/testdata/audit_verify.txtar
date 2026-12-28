@@ -1,0 +1,98 @@
+# T-09-04-1 T-09-04-2 T-09-04-3 T-09-04-4 T-09-04-5 T-09-04-6
+# FR-072 AC1
+# CLI audit verify checks the SQLite audit_log hash chain via audit.Verify:
+# exit 0 when intact ({ok: true, entries: N}), exit 1 when tampered ({ok: false, entries: N, first_bad_seq: S}),
+# and exit 2 on missing DB or bad flags without creating a DB file.
+
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+
+# 1. T-09-04-5: Empty migrated DB -> exit 0, entries: 0.
+exitcode 0 $BIN accounts list --db-path=$WORK/empty.db
+exitcode 0 $BIN audit verify --db=$WORK/empty.db
+stdout '"ok":\s*true'
+stdout '"entries":\s*0'
+! stdout 'first_bad_seq'
+
+# 2. T-09-04-1: Seed 3 chained entries (2 accounts imports + 1 breaker reset) -> exit 0, entries: 3.
+stdin tok1.txt
+exitcode 0 $BIN accounts import --platform=threads --db-path=$WORK/audit.db --token-stdin --label=alice --skip-verify
+stdin tok2.txt
+exitcode 0 $BIN accounts import --platform=threads --db-path=$WORK/audit.db --token-stdin --label=bob --skip-verify
+exitcode 0 $BIN breaker reset --account=alice --reason=verify-seed --db-path=$WORK/audit.db
+
+exitcode 0 $BIN audit verify --db-path=$WORK/audit.db
+stdout '"ok":\s*true'
+stdout '"entries":\s*3'
+! stdout 'first_bad_seq'
+
+# Snapshot intact DB for separate tamper scenarios.
+cp $WORK/audit.db $WORK/edited.db
+cp $WORK/audit.db $WORK/deleted.db
+cp $WORK/audit.db $WORK/inserted.db
+
+# 3. T-09-04-2: Edit detail_json of seq 2 -> exit 1, entries: 1, first_bad_seq: 2.
+exec python3 tamper.py $WORK/edited.db edit
+exitcode 1 $BIN audit verify --db=$WORK/edited.db
+stdout '"ok":\s*false'
+stdout '"entries":\s*1'
+stdout '"first_bad_seq":\s*2'
+stderr 'first bad entry seq=2'
+
+# 4. T-09-04-3: Delete seq 2 -> exit 1, entries: 1, first_bad_seq: 2.
+exec python3 tamper.py $WORK/deleted.db delete
+exitcode 1 $BIN audit verify --db=$WORK/deleted.db
+stdout '"ok":\s*false'
+stdout '"entries":\s*1'
+stdout '"first_bad_seq":\s*2'
+stderr 'first bad entry seq=2'
+
+# 5. T-09-04-4: Renumber seq>=2 and insert forged row at seq 2 -> exit 1, entries: 1, first_bad_seq: 2.
+exec python3 tamper.py $WORK/inserted.db insert
+exitcode 1 $BIN audit verify --db=$WORK/inserted.db
+stdout '"ok":\s*false'
+stdout '"entries":\s*1'
+stdout '"first_bad_seq":\s*2'
+
+# 6. T-09-04-6: Missing DB -> exit 2, stderr starts with "audit verify:", and no DB file is created.
+exitcode 2 $BIN audit verify --db=$WORK/missing.db
+stderr '^audit verify:'
+! exists $WORK/missing.db
+
+# 7. Usage / bad flags -> exit 2; --help documents exit codes and exits 0.
+exitcode 2 $BIN audit verify --bogus-flag
+stderr 'audit verify:'
+exitcode 0 $BIN audit verify --help
+stdout 'Exit codes:'
+
+-- tok1.txt --
+TH_AUDIT_TEST_TOKEN_01
+-- tok2.txt --
+TH_AUDIT_TEST_TOKEN_02
+-- tamper.py --
+import sqlite3
+import sys
+
+db_path, mode = sys.argv[1], sys.argv[2]
+conn = sqlite3.connect(db_path)
+conn.execute("DROP TRIGGER IF EXISTS trg_audit_log_no_update")
+conn.execute("DROP TRIGGER IF EXISTS trg_audit_log_no_delete")
+
+if mode == "edit":
+    conn.execute("UPDATE audit_log SET detail_json='{}' WHERE seq=2")
+elif mode == "delete":
+    conn.execute("DELETE FROM audit_log WHERE seq=2")
+elif mode == "insert":
+    conn.execute("UPDATE audit_log SET seq=seq+10 WHERE seq>=2")
+    conn.execute("UPDATE audit_log SET seq=seq-9 WHERE seq>=12")
+    conn.execute(
+        """
+        INSERT INTO audit_log (seq, at, principal_id, actor, action, target, op_id, detail_json, prev_hash, hash)
+        SELECT 2, at, principal_id, actor, 'forged.action', target, '', '{}', prev_hash, '0000'
+        FROM audit_log WHERE seq=1
+        """
+    )
+else:
+    raise ValueError(f"unknown mode: {mode}")
+
+conn.commit()
+conn.close()

@@ -1,0 +1,17 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-16-01 owner decision (2026-12-28); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media_publish",
+  "_redacted": true,
+  "_endpoint": "ig_media_publish",
+  "_status": 400,
+  "_note": "Synthesized non-idempotent Meta error when media_publish is called twice with the same creation_id (NEEDS-LIVE-FIXTURE Q7).",
+  "body": {
+    "error": {
+      "message": "Media has already been published",
+      "type": "OAuthException",
+      "code": 100,
+      "error_subcode": 2207027,
+      "fbtrace_id": "A0000000000"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "version": "v0.0.0-test",
+  "commit": "0000000",
+  "era": "2025-11-25",
+  "mode": "local",
+  "toolsets": ["accounts", "media", "ops", "threads.read", "threads.write"],
+  "readonly": false,
+  "media": {"host": "none", "last_probe": null},
+  "quotas": [],
+  "problems": [
+    {"code": "media_host_unconfigured", "message": "<non-empty>", "hint": "<non-empty>"}
+  ],
+  "warnings": []
+}

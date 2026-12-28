@@ -1,0 +1,36 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/documentation/threads/retrieve-and-manage-replies/replies-and-conversations",
+  "_redacted": true,
+  "_endpoint": "replies",
+  "_status": 200,
+  "_note": "Reply object fields are documented for /conversation; the /replies list wrapper is assumed to be identical. Unverified.",
+  "body": {
+    "data": [
+      {
+        "id": "1234567890",
+        "text": "First Reply",
+        "topic_tag": "First Topic",
+        "timestamp": "2024-01-01T18:20:00+0000",
+        "media_product_type": "THREADS",
+        "media_type": "TEXT_POST",
+        "shortcode": "abcdefg",
+        "has_replies": true,
+        "root_post": {
+          "id": "1234567"
+        },
+        "replied_to": {
+          "id": "1234567"
+        },
+        "is_reply": true,
+        "hide_status": "NOT_HUSHED"
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "BEFORE_CURSOR",
+        "after": "AFTER_CURSOR"
+      }
+    }
+  }
+}

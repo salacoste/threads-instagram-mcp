@@ -1,0 +1,644 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
+	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
+	"github.com/salacoste/threads-instagram-mcp/internal/domain"
+	"github.com/salacoste/threads-instagram-mcp/internal/errs"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram/dmwindow"
+	"github.com/salacoste/threads-instagram-mcp/internal/ops"
+	"github.com/salacoste/threads-instagram-mcp/internal/tools"
+)
+
+type igDMWindowView struct {
+	StandardOpen       bool   `json:"standard_open"`
+	StandardClosesAt   string `json:"standard_closes_at,omitempty"`
+	HumanAgentClosesAt string `json:"human_agent_closes_at,omitempty"`
+}
+
+func makeIGDMWindowView(w dmwindow.Window) igDMWindowView {
+	v := igDMWindowView{
+		StandardOpen: w.StandardOpen,
+	}
+	if w.HasUserMessage {
+		v.StandardClosesAt = w.StandardClosesAt.UTC().Format(time.RFC3339)
+		v.HumanAgentClosesAt = w.HumanAgentClosesAt.UTC().Format(time.RFC3339)
+	}
+	return v
+}
+
+func latestUserMessageAt(msgs []instagram.DMMessage, acctMetaUserID string) time.Time {
+	var latest time.Time
+	for _, m := range msgs {
+		if m.FromID != "" && m.FromID != acctMetaUserID {
+			if m.At.After(latest) {
+				latest = m.At
+			}
+		}
+	}
+	return latest
+}
+
+// ---- ig_dm_list_threads (STORY-20-03) ------------------------------------------------
+
+type igDMParticipantView struct {
+	IGSID    string                  `json:"igsid"`
+	Username *igCommentTextUntrusted `json:"username,omitempty"`
+}
+
+type igDMThreadSummary struct {
+	ThreadID          string              `json:"thread_id"`
+	Participant       igDMParticipantView `json:"participant"`
+	UpdatedAt         string              `json:"updated_at"`
+	LastUserMessageAt string              `json:"last_user_message_at,omitempty"`
+	Window            igDMWindowView      `json:"window"`
+}
+
+type igDMListThreadsOutput struct {
+	Threads    []igDMThreadSummary `json:"threads"`
+	NextCursor string              `json:"next_cursor,omitempty"`
+}
+
+func pickDMParticipant(participants []instagram.DMParticipant, acctMetaUserID string) instagram.DMParticipant {
+	for _, p := range participants {
+		if p.IGSID != "" && p.IGSID != acctMetaUserID {
+			return p
+		}
+	}
+	if len(participants) > 0 {
+		return participants[0]
+	}
+	return instagram.DMParticipant{}
+}
+
+func (s *Server) handleIGDMListThreads(ctx context.Context, call Call) (Reply, error) {
+	// Validate limit & cursor syntax BEFORE any Meta call (FR-123 AC2 / AC5).
+	prelim, err := tools.ParseIGDMListThreadsArgs(call.Args, "")
+	if err != nil {
+		return nil, err
+	}
+
+	acct, client, _, err := s.resolveIGClient(ctx, "ig_dm_list_threads", prelim.Account)
+	if err != nil {
+		return nil, err
+	}
+
+	parsed, err := tools.ParseIGDMListThreadsArgs(call.Args, domain.AccountID(acct.ID))
+	if err != nil {
+		return nil, err
+	}
+
+	page, err := client.ListConversations(ctx, acct.MetaUserID, parsed.Limit, parsed.Cursor)
+	if err != nil {
+		return nil, s.handleIGCallError(ctx, acct, err)
+	}
+
+	now := s.now()
+	threads := make([]igDMThreadSummary, 0, len(page.Items))
+	for _, conv := range page.Items {
+		part := pickDMParticipant(conv.Participants, acct.MetaUserID)
+		pv := igDMParticipantView{
+			IGSID: part.IGSID,
+		}
+		if part.Username != "" {
+			u := makeIGUntrustedText(part.Username)
+			pv.Username = &u
+		}
+
+		// Fetch messages internally only to compute last_user_message_at and window;
+		// message text is NEVER returned by ig_dm_list_threads.
+		detail, dErr := client.GetConversation(ctx, conv.ID, 50)
+		if dErr != nil {
+			return nil, s.handleIGCallError(ctx, acct, dErr)
+		}
+		lastUserAt := latestUserMessageAt(detail.Messages, acct.MetaUserID)
+		w := dmwindow.Evaluate(lastUserAt, now)
+
+		summary := igDMThreadSummary{
+			ThreadID:    conv.ID,
+			Participant: pv,
+			UpdatedAt:   conv.UpdatedAt.UTC().Format(time.RFC3339),
+			Window:      makeIGDMWindowView(w),
+		}
+		if w.HasUserMessage {
+			summary.LastUserMessageAt = lastUserAt.UTC().Format(time.RFC3339)
+		}
+		threads = append(threads, summary)
+	}
+
+	nextCursor := ""
+	if page.After != "" {
+		nextCursor = tools.EncodeIGCursor(domain.AccountID(acct.ID), page.After)
+	}
+
+	out := igDMListThreadsOutput{
+		Threads:    threads,
+		NextCursor: nextCursor,
+	}
+
+	var b strings.Builder
+	_, _ = fmt.Fprintf(&b, "Instagram DM threads (%d):", len(threads))
+	for _, th := range threads {
+		_, _ = fmt.Fprintf(&b, "\n- thread_id=%s igsid=%s updated_at=%s standard_open=%t",
+			th.ThreadID, th.Participant.IGSID, th.UpdatedAt, th.Window.StandardOpen)
+		if th.Participant.Username != nil && th.Participant.Username.Text != "" {
+			_, _ = fmt.Fprintf(&b, " username=%s", wrapUntrustedText(th.Participant.Username.Text))
+		}
+	}
+	if nextCursor != "" {
+		_, _ = fmt.Fprintf(&b, "\nnext_cursor=%s", nextCursor)
+	}
+
+	return Result{
+		Text:       b.String(),
+		Structured: out,
+	}, nil
+}
+
+// ---- ig_dm_get_thread (STORY-20-03) --------------------------------------------------
+
+type igDMMessageView struct {
+	ID   string                 `json:"id"`
+	From string                 `json:"from"` // "user" | "business"
+	Text igCommentTextUntrusted `json:"text"`
+	At   string                 `json:"at"`
+}
+
+type igDMGetThreadOutput struct {
+	ThreadID string            `json:"thread_id"`
+	Messages []igDMMessageView `json:"messages"`
+	Window   igDMWindowView    `json:"window"`
+}
+
+func (s *Server) handleIGDMGetThread(ctx context.Context, call Call) (Reply, error) {
+	// Validate thread_id and limit BEFORE any Meta call (FR-123 AC2 / AC5).
+	parsed, err := tools.ParseIGDMGetThreadArgs(call.Args)
+	if err != nil {
+		return nil, err
+	}
+
+	acct, client, _, err := s.resolveIGClient(ctx, "ig_dm_get_thread", parsed.Account)
+	if err != nil {
+		return nil, err
+	}
+
+	conv, err := client.GetConversation(ctx, parsed.ThreadID, parsed.Limit)
+	if err != nil {
+		return nil, s.handleIGCallError(ctx, acct, err)
+	}
+
+	rawMsgs := append([]instagram.DMMessage(nil), conv.Messages...)
+	sort.SliceStable(rawMsgs, func(i, j int) bool {
+		return rawMsgs[i].At.After(rawMsgs[j].At)
+	})
+
+	msgs := make([]igDMMessageView, 0, len(rawMsgs))
+	for _, m := range rawMsgs {
+		from := "user"
+		if m.FromID == acct.MetaUserID {
+			from = "business"
+		}
+		msgs = append(msgs, igDMMessageView{
+			ID:   m.ID,
+			From: from,
+			Text: makeIGUntrustedText(m.Text),
+			At:   m.At.UTC().Format(time.RFC3339),
+		})
+	}
+
+	lastUserAt := latestUserMessageAt(rawMsgs, acct.MetaUserID)
+	w := dmwindow.Evaluate(lastUserAt, s.now())
+
+	out := igDMGetThreadOutput{
+		ThreadID: conv.ID,
+		Messages: msgs,
+		Window:   makeIGDMWindowView(w),
+	}
+
+	var b strings.Builder
+	_, _ = fmt.Fprintf(&b, "Instagram DM thread %s (%d messages, standard_open=%t):", conv.ID, len(msgs), w.StandardOpen)
+	for _, m := range msgs {
+		_, _ = fmt.Fprintf(&b, "\n- id=%s from=%s at=%s text=%s", m.ID, m.From, m.At, wrapUntrustedText(m.Text.Text))
+	}
+
+	return Result{
+		Text:       b.String(),
+		Structured: out,
+	}, nil
+}
+
+// ---- ig_dm_send (STORY-20-05) --------------------------------------------------------
+
+type igDMSendPreview struct {
+	Platform        string                  `json:"platform"`
+	Action          string                  `json:"action"`
+	Account         string                  `json:"account"`
+	ThreadID        string                  `json:"thread_id,omitempty"`
+	RecipientIGSID  string                  `json:"recipient_igsid"`
+	LastUserMessage *igCommentTextUntrusted `json:"last_user_message,omitempty"`
+	ReplyText       string                  `json:"reply_text"`
+	Window          igDMWindowView          `json:"window"`
+	Tag             string                  `json:"tag,omitempty"`
+}
+
+type igDMSendOutput struct {
+	OpID           string `json:"op_id"`
+	Kind           string `json:"kind,omitempty"`
+	Account        string `json:"account,omitempty"`
+	Phase          string `json:"phase"`
+	ConfirmChannel string `json:"confirm_channel,omitempty"`
+	MessageID      string `json:"message_id,omitempty"`
+	ThreadID       string `json:"thread_id,omitempty"`
+	RecipientIGSID string `json:"recipient_igsid,omitempty"`
+	Tag            string `json:"tag,omitempty"`
+	ApprovalURL    string `json:"approval_url,omitempty"`
+	ExpiresAt      string `json:"expires_at,omitempty"`
+}
+
+func latestUserMessage(msgs []instagram.DMMessage, acctMetaUserID string) (instagram.DMMessage, bool) {
+	var (
+		latest instagram.DMMessage
+		found  bool
+	)
+	for _, m := range msgs {
+		if m.FromID != "" && m.FromID != acctMetaUserID {
+			if !found || m.At.After(latest.At) {
+				latest = m
+				found = true
+			}
+		}
+	}
+	return latest, found
+}
+
+func resolveDMThreadForSend(
+	ctx context.Context,
+	client instagram.Client,
+	acctMetaUserID, threadID, recipientIGSID string,
+) (conv instagram.Conversation, found bool, err error) {
+	if tid := strings.TrimSpace(threadID); tid != "" {
+		c, gErr := client.GetConversation(ctx, tid, 50)
+		if gErr != nil {
+			return instagram.Conversation{}, false, gErr
+		}
+		return c, true, nil
+	}
+	recip := strings.TrimSpace(recipientIGSID)
+	if recip == "" {
+		return instagram.Conversation{}, false, nil
+	}
+	after := ""
+	for pageNum := 0; pageNum < 20; pageNum++ {
+		page, lErr := client.ListConversations(ctx, acctMetaUserID, 25, after)
+		if lErr != nil {
+			return instagram.Conversation{}, false, lErr
+		}
+		for _, item := range page.Items {
+			for _, p := range item.Participants {
+				if strings.TrimSpace(p.IGSID) == recip {
+					detail, gErr := client.GetConversation(ctx, item.ID, 50)
+					if gErr != nil {
+						return instagram.Conversation{}, false, gErr
+					}
+					if len(detail.Participants) == 0 {
+						detail.Participants = item.Participants
+					}
+					return detail, true, nil
+				}
+			}
+		}
+		if page.After == "" {
+			break
+		}
+		after = page.After
+	}
+	return instagram.Conversation{}, false, nil
+}
+
+func deriveRecipientIGSID(parsed tools.IGDMSendArgs, conv instagram.Conversation, acctMetaUserID string) string {
+	if parsed.RecipientIGSID != "" {
+		return parsed.RecipientIGSID
+	}
+	part := pickDMParticipant(conv.Participants, acctMetaUserID)
+	if part.IGSID != "" && part.IGSID != acctMetaUserID {
+		return part.IGSID
+	}
+	if lastMsg, ok := latestUserMessage(conv.Messages, acctMetaUserID); ok {
+		return lastMsg.FromID
+	}
+	return ""
+}
+
+func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
+	parsed, err := tools.ParseIGDMSendArgs(call.Args)
+	if err != nil {
+		return nil, err
+	}
+
+	acct, client, _, err := s.resolveIGClient(ctx, "ig_dm_send", parsed.Account)
+	if err != nil {
+		return nil, err
+	}
+
+	if s.opts.Ops == nil || s.opts.Gate == nil {
+		return nil, errs.New(errs.CodeUnavailable, "confirmation services are not configured")
+	}
+
+	meta := callMetaFrom(ctx)
+	principal := meta.principal
+	isRoundTwo := call.Responses != nil || call.State != ""
+	now := s.now()
+	gateIn := confirm.GateInput{
+		Class:           confirm.ClassWrite,
+		Caps:            meta.caps,
+		Era:             confirm.ParseEra(meta.era),
+		Transport:       meta.transport,
+		Mode:            confirm.Mode(s.opts.Config.Mode),
+		ToolCodeEnabled: s.opts.ToolCodeEnabled,
+		Source:          confirm.SourceInteractive,
+		Now:             now,
+	}
+
+	buildResult := func(op domain.Operation, threadID, recipientIGSID, tag, approvalURL, expiresAt string) igDMSendOutput {
+		return igDMSendOutput{
+			OpID:           op.ID,
+			Kind:           string(domain.KindIGDMSend),
+			Account:        acct.Handle,
+			Phase:          string(op.Phase),
+			ConfirmChannel: op.ConfirmChannel,
+			MessageID:      op.MediaID,
+			ThreadID:       threadID,
+			RecipientIGSID: recipientIGSID,
+			Tag:            tag,
+			ApprovalURL:    approvalURL,
+			ExpiresAt:      expiresAt,
+		}
+	}
+
+	if !isRoundTwo {
+		if s.opts.Breaker != nil {
+			if err := s.opts.Breaker.Check(ctx, acct.ID, domain.BucketIGPosts); err != nil {
+				return nil, err
+			}
+		}
+
+		// Fetch thread BEFORE creating an operation to evaluate the messaging window (STORY-20-05).
+		conv, found, fetchErr := resolveDMThreadForSend(ctx, client, acct.MetaUserID, parsed.ThreadID, parsed.RecipientIGSID)
+		if fetchErr != nil {
+			return nil, s.handleIGCallError(ctx, acct, fetchErr)
+		}
+
+		var (
+			lastMsg    instagram.DMMessage
+			hasLastMsg bool
+			lastUserAt time.Time
+		)
+		if found {
+			lastMsg, hasLastMsg = latestUserMessage(conv.Messages, acct.MetaUserID)
+			if hasLastMsg {
+				lastUserAt = lastMsg.At
+			}
+		}
+
+		w := dmwindow.Evaluate(lastUserAt, now)
+		dec, decErr := tools.DecideIGDMSend(w, parsed.HumanAgent, s.opts.Config.IGDM.HumanAgentEnabled, parsed.Text)
+		if decErr != nil {
+			// Policy violation -> return immediately with ZERO Operation created (T-20-05-9).
+			return nil, decErr
+		}
+
+		resolvedThreadID := parsed.ThreadID
+		if resolvedThreadID == "" && found {
+			resolvedThreadID = conv.ID
+		}
+		resolvedRecipient := deriveRecipientIGSID(parsed, conv, acct.MetaUserID)
+		if resolvedRecipient == "" {
+			return nil, errs.InvalidArgument("recipient_igsid", "unable to resolve recipient_igsid for thread")
+		}
+
+		intent := domain.IGDMSend{
+			AccountID:      domain.AccountID(acct.ID),
+			ThreadID:       resolvedThreadID,
+			RecipientIGSID: resolvedRecipient,
+			Text:           parsed.Text,
+			HumanAgent:     parsed.HumanAgent,
+		}
+
+		prevObj := igDMSendPreview{
+			Platform:       "instagram",
+			Action:         "dm_send",
+			Account:        acct.Handle,
+			ThreadID:       resolvedThreadID,
+			RecipientIGSID: resolvedRecipient,
+			ReplyText:      parsed.Text,
+			Window:         makeIGDMWindowView(w),
+			Tag:            dec.Tag,
+		}
+		if hasLastMsg {
+			u := makeIGUntrustedText(lastMsg.Text)
+			prevObj.LastUserMessage = &u
+		}
+		previewBytes, mErr := json.Marshal(prevObj)
+		preview := string(previewBytes)
+		if mErr != nil {
+			preview = fmt.Sprintf("Send Instagram DM to %s as @%s", resolvedRecipient, acct.Handle)
+		}
+
+		op, prepErr := s.opts.Ops.Prepare(ctx, ops.PrepareInput{
+			Principal: principal,
+			AccountID: acct.ID,
+			Intent:    intent,
+			Preview:   preview,
+			Actor:     ops.ActorAgent,
+		})
+		if prepErr != nil {
+			return nil, prepErr
+		}
+		s.notifyResourceUpdated(ctx, ops.OperationResourceURI(op.ID))
+
+		gateIn.Op = confirm.OpMeta{
+			ID:        op.ID,
+			Digest:    op.PayloadDigest,
+			Principal: op.PrincipalID,
+			Preview:   op.PreviewText,
+			ExpiresAt: op.ExpiresAt,
+		}
+		gateDec := s.opts.Gate.Decide(gateIn)
+		s.recordIGGateAudit(ctx, principal, ops.ActorAgent, op.ID, confirm.ClassWrite, gateDec)
+
+		switch d := gateDec.(type) {
+		case confirm.NeedInput:
+			return NeedInput{
+				Form: Form{
+					Message: d.Form.Message,
+					Schema:  d.Form.Schema,
+				},
+				State: d.RequestState,
+			}, nil
+		case confirm.Pending:
+			if d.Channel == confirm.ChannelApprovalLink && s.opts.LinkIssuer != nil {
+				_, approvalURL, expiresAt, linkErr := s.opts.LinkIssuer.Issue(ctx, op)
+				if linkErr != nil {
+					_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "approval_link_failed")
+					return nil, linkErr
+				}
+				expStr := expiresAt.UTC().Format(time.RFC3339)
+				op.ConfirmChannel = string(confirm.ChannelApprovalLink)
+				return Result{
+					Text:       fmt.Sprintf("Human approval required. Open this link to review and approve operation %s (expires %s): %s", op.ID, expStr, approvalURL),
+					Structured: buildResult(op, resolvedThreadID, resolvedRecipient, dec.Tag, approvalURL, expStr),
+				}, nil
+			}
+			if d.Channel == confirm.ChannelToolCode {
+				s.rememberOpMeta(op)
+				reqRes, codeErr := s.opts.Ops.RequestCode(ctx, principal, op.ID, confirm.Mode(s.opts.Config.Mode), s.opts.ToolCodeEnabled)
+				if codeErr != nil {
+					s.forgetOpMeta(op.ID)
+					_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "tool_code_failed")
+					return nil, codeErr
+				}
+				op.ConfirmChannel = reqRes.Channel
+				return Result{
+					Text:       reqRes.Instruction,
+					Structured: buildResult(op, resolvedThreadID, resolvedRecipient, dec.Tag, "", ""),
+				}, nil
+			}
+			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "confirmation_channel_unavailable")
+			return nil, errs.New(
+				errs.CodeConfirmationDenied,
+				"no_confirmation_channel",
+				errs.WithDetails{"reason": "no_confirmation_channel"},
+				errs.WithHint("approval_link is not configured; use an MCP client with MRTR or elicitation form support"),
+			)
+		case confirm.Deny:
+			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, d.Reason)
+			return nil, d.Err()
+		case confirm.Proceed:
+			return s.finishIGDMSend(ctx, acct, d.Approval, resolvedThreadID, resolvedRecipient, dec.Tag)
+		default:
+			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "unexpected_gate_decision")
+			return nil, errs.New(errs.CodeInternal, "unexpected confirmation gate decision")
+		}
+	}
+
+	// Round two: verify single-use PREPARED state and confirm.Gate cryptographic state.
+	opID, ok := peekStateOpID(call.State)
+	if !ok {
+		return nil, errs.New(errs.CodeConfirmationMismatch, "confirmation state is invalid")
+	}
+
+	opView, err := s.opts.Ops.Get(ctx, principal, opID)
+	if err != nil {
+		return nil, errs.New(errs.CodeConfirmationMismatch, "confirmation state does not match an active operation")
+	}
+	if opView.Phase != domain.PREPARED {
+		return nil, errs.New(
+			errs.CodeConfirmationMismatch,
+			fmt.Sprintf("operation %s is no longer PREPARED (phase %s)", opID, opView.Phase),
+		)
+	}
+
+	// Re-resolve thread/recipient from call.Args to recompute canonical digest (Invariant I2).
+	conv, found, fetchErr := resolveDMThreadForSend(ctx, client, acct.MetaUserID, parsed.ThreadID, parsed.RecipientIGSID)
+	if fetchErr != nil {
+		return nil, s.handleIGCallError(ctx, acct, fetchErr)
+	}
+	resolvedThreadID := parsed.ThreadID
+	if resolvedThreadID == "" && found {
+		resolvedThreadID = conv.ID
+	}
+	resolvedRecipient := deriveRecipientIGSID(parsed, conv, acct.MetaUserID)
+
+	intent := domain.IGDMSend{
+		AccountID:      domain.AccountID(acct.ID),
+		ThreadID:       resolvedThreadID,
+		RecipientIGSID: resolvedRecipient,
+		Text:           parsed.Text,
+		HumanAgent:     parsed.HumanAgent,
+	}
+	digest, err := domain.PayloadDigest(intent)
+	if err != nil {
+		return nil, errs.InvalidArgument("arguments", err.Error())
+	}
+
+	tag := ""
+	if parsed.HumanAgent {
+		tag = "HUMAN_AGENT"
+	}
+
+	gateIn.Op = confirm.OpMeta{
+		ID:        opID,
+		Digest:    digest,
+		Principal: principal,
+		Preview:   opView.PreviewText,
+	}
+	if opView.ExpiresAt != nil {
+		gateIn.Op.ExpiresAt = opView.ExpiresAt.UTC()
+	}
+	gateIn.RequestState = call.State
+	gateIn.Responses = mapElicitResponse(call.Responses)
+
+	gateDec := s.opts.Gate.Decide(gateIn)
+	s.recordIGGateAudit(ctx, principal, ops.HumanActor(principal), opID, confirm.ClassWrite, gateDec)
+
+	switch d := gateDec.(type) {
+	case confirm.Proceed:
+		return s.finishIGDMSend(ctx, acct, d.Approval, resolvedThreadID, resolvedRecipient, tag)
+	case confirm.Deny:
+		if d.Reason == "rejected_by_human" {
+			rejOp, rejErr := s.opts.Ops.Reject(ctx, opID, principal)
+			if rejErr != nil {
+				return nil, rejErr
+			}
+			s.notifyResourceUpdated(ctx, ops.OperationResourceURI(rejOp.ID))
+			return Result{
+				Structured: buildResult(rejOp, resolvedThreadID, resolvedRecipient, tag, "", ""),
+			}, nil
+		}
+		return nil, d.Err()
+	case confirm.NeedInput, confirm.Pending:
+		return nil, errs.New(errs.CodeConfirmationMismatch, "confirmation round two did not produce a final decision")
+	default:
+		return nil, errs.New(errs.CodeInternal, "unexpected confirmation gate decision")
+	}
+}
+
+func (s *Server) finishIGDMSend(ctx context.Context, acct accounts.Account, approval confirm.Approval, threadID, recipientIGSID, tag string) (Reply, error) {
+	approvedOp, err := s.opts.Ops.Approve(ctx, approval)
+	if err != nil {
+		return nil, err
+	}
+	s.notifyResourceUpdated(ctx, ops.OperationResourceURI(approvedOp.ID))
+
+	if s.opts.Executor == nil {
+		return nil, errs.New(errs.CodeUnavailable, "publish executor is not configured")
+	}
+
+	finalOp, execErr := s.opts.Executor.Execute(ctx, approval)
+	s.notifyResourceUpdated(ctx, ops.OperationResourceURI(approvedOp.ID))
+	if execErr != nil {
+		return nil, execErr
+	}
+
+	return Result{
+		Structured: igDMSendOutput{
+			OpID:           finalOp.ID,
+			Kind:           string(domain.KindIGDMSend),
+			Account:        acct.Handle,
+			Phase:          string(finalOp.Phase),
+			ConfirmChannel: finalOp.ConfirmChannel,
+			MessageID:      finalOp.MediaID,
+			ThreadID:       threadID,
+			RecipientIGSID: recipientIGSID,
+			Tag:            tag,
+		},
+	}, nil
+}

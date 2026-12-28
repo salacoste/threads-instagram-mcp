@@ -1,0 +1,16 @@
+{
+  "_origin": "synthesized",
+  "_source": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "_redacted": true,
+  "_endpoint": "thread_get",
+  "_status": 404,
+  "body": {
+    "error": {
+      "message": "Unsupported get request. Object with ID does not exist.",
+      "type": "GraphMethodException",
+      "code": 100,
+      "error_subcode": 33,
+      "fbtrace_id": "A0000010033"
+    }
+  }
+}

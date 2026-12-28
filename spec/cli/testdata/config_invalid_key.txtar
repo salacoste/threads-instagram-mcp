@@ -1,0 +1,27 @@
+# T-01-09-4
+# NFR-PORT-3
+# A bad config fails the start with exit 2 and names the key: config error: <key>: <hint>.
+
+# 1. bad log_level in the file
+exitcode 2 $BIN serve --mode=local --config=bad_level.yaml
+stderr 'config error: log_level: '
+! stdout .
+
+# 2. bad log_level in the environment
+env THREADS_INSTAGRAM_MCP_LOG_LEVEL=loud
+exitcode 2 $BIN serve --mode=local
+stderr 'config error: log_level: '
+env THREADS_INSTAGRAM_MCP_LOG_LEVEL=
+
+# 3. unknown key in the file
+exitcode 2 $BIN serve --mode=local --config=unknown_key.yaml
+stderr 'config error: colour: '
+
+# 4. remote mode without public_url
+exitcode 2 $BIN serve --mode=remote
+stderr 'config error: public_url: '
+
+-- bad_level.yaml --
+log_level: loud
+-- unknown_key.yaml --
+colour: red

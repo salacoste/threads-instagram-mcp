@@ -1,0 +1,11 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/posts/delete-posts",
+  "_redacted": true,
+  "_endpoint": "delete",
+  "_status": 200,
+  "body": {
+    "success": true,
+    "deleted_id": "1234567"
+  }
+}

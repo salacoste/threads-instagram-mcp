@@ -1,11 +1,11 @@
 version: 1
 wave: 6
 files:
-  sha256:41b91e75c019b7f568a3596db6fb2e86d9766f5f3c86d7725c868712e3e44f65  .github/workflows/ci.yml
+  sha256:3d96a550928710a9db8bed72a5cd0101e678bd405238462b672fbc329f267226  .github/workflows/ci.yml
   sha256:ce11cfc7d3dcc3f896759db9d29253b946a4dddf2cb50e1a21f3eee63a0c4a98  .github/workflows/install-matrix.yml
   sha256:0c26c6e9fc737a54dd45d3a0049e84570aa9b804173c4b2bd3fc004080802123  .github/workflows/nightly.yml
   sha256:4e9f5bcbab799777122927e8d8e0e78e886a01b89f2ad5208053a6e20e288a9d  .github/workflows/pages.yml
-  sha256:6412ad37fd41509bda45814060a7877622ad8ae17f5ac4ccb0815a57522e9ea5  .github/workflows/release.yml
+  sha256:e94f287c2fbb2bd9a9a75e58bd956d6679dc394e297c4189dec75f9bf6046505  .github/workflows/release.yml
   sha256:fcb00a90b6d27df03f0d64804f94059d71ec85e31e8aa8e1b4bc17f677c7fb80  .golangci.yml
   sha256:5eb29d1920e3f7bc9ffae2315618ff27fd8e3c3dbe555fd66e1018d9d34623db  CODEOWNERS
   sha256:c0bf0c11e2ec806edd4c67d24de63889eed7a811cde8b6b4db45e91d049a7c29  contracts/api/internal_clock.txt

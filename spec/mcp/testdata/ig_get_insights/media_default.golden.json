@@ -1,0 +1,40 @@
+{
+  "scope": "media",
+  "values": [
+    {
+      "metric": "reach",
+      "period": "lifetime",
+      "value": 1200
+    },
+    {
+      "metric": "likes",
+      "period": "lifetime",
+      "value": 150
+    },
+    {
+      "metric": "comments",
+      "period": "lifetime",
+      "value": 25
+    },
+    {
+      "metric": "shares",
+      "period": "lifetime",
+      "value": 18
+    },
+    {
+      "metric": "saved",
+      "period": "lifetime",
+      "value": 42
+    },
+    {
+      "metric": "views",
+      "period": "lifetime",
+      "value": 1850
+    },
+    {
+      "metric": "total_interactions",
+      "period": "lifetime",
+      "value": 235
+    }
+  ]
+}

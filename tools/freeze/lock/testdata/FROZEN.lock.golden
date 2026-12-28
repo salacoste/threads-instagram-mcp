@@ -1,0 +1,12 @@
+version: 1
+wave: 0
+files:
+  sha256:72b591a18b174cc897bd47962e4709381f1d60f859a57182e604cb8bbc89b165  contracts/api/internal_seam.txt
+  sha256:8f0d52dd6b4375416add3624e78a89cd4512b7c3935206539241af021a00e05f  internal/pkg/a_test.go
+  sha256:7b0229f9ddd75ea2210d3108788f0268b594fe66d618b2992d42355f648a2b17  internal/pkg/b_test.go
+  sha256:90939d21ce7d882bbf959a6a024c1fe3a7f26f88f2dcda210f9433b085e54d9d  internal/pkg/testdata/data_test.go
+  sha256:63cec030beaff9a2c56a8d7b175b1dfae777230bef89285f201a6205e091564f  spec/frozen.globs
+tests:
+  internal/pkg: FuzzC, TestA, TestB, TestB/x
+apisnap:
+  sha256:72b591a18b174cc897bd47962e4709381f1d60f859a57182e604cb8bbc89b165  contracts/api/internal_seam.txt

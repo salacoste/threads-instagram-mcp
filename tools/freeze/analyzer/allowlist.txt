@@ -1,0 +1,1 @@
+# frozenanalyzer allowlist: "<glob>: <tag>" per line (build tags / linkname allowed). Owner-reviewed.

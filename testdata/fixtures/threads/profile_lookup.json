@@ -1,0 +1,20 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/threads-profiles",
+  "_redacted": true,
+  "_endpoint": "me",
+  "_status": 200,
+  "body": {
+    "username": "threadsapitestuser",
+    "name": "Threads API Test User",
+    "profile_picture_url": "https://scontent.cdninstagram.com/link/to/profile/picture/on/threads/",
+    "biography": "This is my Threads bio.",
+    "is_verified": true,
+    "follower_count": 12500,
+    "likes_count": 4200,
+    "quotes_count": 180,
+    "replies_count": 640,
+    "reposts_count": 310,
+    "views_count": 98000
+  }
+}

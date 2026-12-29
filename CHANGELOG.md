@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
+### Added
+
+#### Publishing Parity & Scheduling (`EPIC-21`)
+- **Instagram Publishing Extensions (`ig_publish`)**: Added Trial Reels (`trial_params`), `collaborators` (up to 3 handles, `@` stripped, carousel parent-only), `user_tags`, per-slide `media[].alt_text`, `location_id`, `thumb_offset`, `is_ai_generated`, `is_paid_partnership` / `branded_content_sponsor_ids` (`fb_login_page` / `unified` only), and durable scheduled publishing (`schedule_at` via `ScheduledGrant` with `--missed-grace-minutes` late-job `MISSED` guard).
+- **Threads Publishing Extensions (`threads_post`)**: Added `crossreshare_to_ig`, `crossreshare_to_ig_dark_mode`, and `allowlisted_country_codes` geo-gating; restricted carousel `is_made_with_ai` strictly to parent `CAROUSEL` containers.
+- **`dry_run` Parity**: Added `dry_run: true` pre-flight validation across `ig_publish`, `ig_reply_comment`, `ig_hide_comment`, `ig_delete_comment`, `ig_dm_send`, `ig_private_reply`, `ig_toggle_comments`, `ig_delete_media`, and `ig_respond_collab_invite`.
+
+#### Discovery, Mentions & Lookup Suite (`EPIC-22`, +7 tools)
+- **Threads Discovery (`threads.read`)**: Added `threads_lookup_profile` (`GET /profile_lookup`, `GET /profile_posts`) and `threads_search_locations` (`q` -> `query` fallback wired to `BucketLocationSearch`), plus `scope_limited: "self_only_suspected"` silent-narrowing detection on `threads_search`.
+- **Instagram Discovery (`ig.read`)**: Added `ig_business_discovery` (with error-code `100` minimal-field fallback), `ig_get_media` (with automatic Story-field fallback), `ig_search_hashtag` & `ig_get_hashtag_media` (Unicode NFC normalization + durable 30 unique hashtags per 7-day rolling budget in SQLite/PostgreSQL), and `ig_list_mentions` (`tags`, `mentioned_media`, `mentioned_comment`).
+
+#### Instagram Engagement & Moderation (`EPIC-23`, +5 tools)
+- **Comment-to-DM Private Reply (`ig.dm`)**: Added `ig_private_reply` (exposed only under `--enable-ig-dm`) enforcing Meta's 7-day comment window (`private_reply_window_closed`), 1,000-byte UTF-8 text validation, and 2 req/s per-account rate limiting.
+- **Comments, Media Delete & Collaborations**: Added `ig_toggle_comments` (`ig.moderation`), human-only destructive `ig_delete_media` (`ig.delete`, with U35 post-error `GET` existence probe), `ig_list_collab_invites` (`ig.read`), and `ig_respond_collab_invite` (`ig.write`).
+
+#### Meta Graph, Reconciler & Insights Hardening (`EPIC-24`)
+- **Graph Signing & Reconciler**: Added automatic `HMAC-SHA256` `appsecret_proof` signing (redacted from logs/errors/audit), `2207032`/`2207051` silent-publish container probe (`OUTCOME_UNKNOWN` -> `PUBLISHED`), safe `CreateContainer` retry, cosmetic permalink fallback, expanded Meta error subcode map, and MCP `notifications/progress` keepalives during video container polling.
+- **Fault-Isolated Parallel `ig_get_insights`**: Added `metric_type`, `breakdown`, and `timeframe` parameters, Reels watch/skip metrics, account engagement and `*_demographics` metrics, 100-follower privacy floor handling, and bounded concurrent fan-out with per-group `warnings[]` isolation.
+- **DM & Page Discovery**: Added U41 DM `from`-field fallback enriched from webhook rows (`sender_source`) and Business Manager page discovery (`/me/businesses` owned/client pages).
+
+#### MCP Prompts, Resources & Playbooks (`EPIC-25`)
+- **MCP Prompts & Resources**: Registered 6 cross-platform MCP Prompts (`draft-thread`, `triage-inbox`, `what-worked`, `repurpose-threads-to-ig`, `analytics-report`, `trial-reel-ideation`) with optional confined `<brand-voice>` profiles and added the `threads-instagram-mcp://platform-limits` static resource.
+- **Onboarding & AI Discoverability**: Added EN & RU Meta App Review playbooks (`docs/meta-app-review.md`, `docs/meta-app-review.ru.md`), legal templates (`docs/legal/`), `llms.txt`, `AGENTS.md`, and `dm_status` / `default_account_summary` in `server_diagnostics`.
+
 ## [1.0.3] - 2026-12-29
 
 ### Fixed
@@ -59,7 +85,8 @@ Initial open-source release of **Threads & Instagram MCP Server** (`io.github.sa
 ### Notes
 - **MCP Tasks (`EPIC-19`)**: Deferred pending upstream `modelcontextprotocol/go-sdk#626` (`docs/spikes/S-tasks-go-sdk.md`). Operations remain accessible via `op_id`, `operation_get`, and `threads-instagram-mcp://operations/{id}`.
 
-[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.0...v1.0.1

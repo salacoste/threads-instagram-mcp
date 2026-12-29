@@ -137,6 +137,10 @@ type Options struct {
 	StateCodec *confirm.StateCodec
 	Jobs       jobs.Enqueuer
 	Metrics    obs.Metrics
+
+	// Optional Wave 7C brand-voice directory (<config_dir>/voices).
+	// Ignored when Config.Mode == "remote".
+	VoicesDir string
 }
 
 // Stats is a snapshot of server-wide counters.
@@ -311,6 +315,7 @@ func New(opts Options) (*Server, error) {
 		"ig_dm_list_threads": s.handleIGDMListThreads,
 		"ig_dm_get_thread":   s.handleIGDMGetThread,
 		"ig_dm_send":         s.handleIGDMSend,
+		"ig_private_reply":   s.handleIGPrivateReply,
 	}
 	for _, entry := range tools.IGDMCatalog() {
 		if !opts.Config.IGDM.Enabled {
@@ -331,6 +336,7 @@ func New(opts Options) (*Server, error) {
 	}
 
 	s.registerResources()
+	s.registerPrompts()
 
 	return s, nil
 }
@@ -368,15 +374,24 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	m["accounts_disconnect"] = s.handleAccountsDisconnect
 	m["accounts_list"] = s.handleAccountsList
 	m["accounts_set_default"] = s.handleAccountsSetDefault
+	m["ig_business_discovery"] = s.handleIGBusinessDiscovery
 	m["ig_delete_comment"] = s.handleIGDeleteComment
+	m["ig_delete_media"] = s.handleIGDeleteMedia
+	m["ig_get_hashtag_media"] = s.handleIGGetHashtagMedia
 	m["ig_get_insights"] = s.handleIGGetInsights
+	m["ig_get_media"] = s.handleIGGetMedia
 	m["ig_get_quota"] = s.handleIGGetQuota
 	m["ig_hide_comment"] = s.handleIGHideComment
+	m["ig_list_collab_invites"] = s.handleIGListCollabInvites
 	m["ig_list_comments"] = s.handleIGListComments
 	m["ig_list_media"] = s.handleIGListMedia
+	m["ig_list_mentions"] = s.handleIGListMentions
 	m["ig_me"] = s.handleIGMe
 	m["ig_publish"] = s.handleIGPublish
 	m["ig_reply_comment"] = s.handleIGReplyComment
+	m["ig_respond_collab_invite"] = s.handleIGRespondCollabInvite
+	m["ig_search_hashtag"] = s.handleIGSearchHashtag
+	m["ig_toggle_comments"] = s.handleIGToggleComments
 	m["operation_cancel"] = s.handleOperationCancel
 	m["operation_confirm"] = s.handleOperationConfirm
 	m["operation_get"] = s.handleOperationGet
@@ -400,11 +415,13 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	m["threads_get_quota"] = s.handleThreadsGetQuota
 	m["threads_hide_reply"] = s.handleThreadsHideReply
 	m["threads_list_pending_replies"] = s.handleThreadsListPendingReplies
+	m["threads_lookup_profile"] = s.handleThreadsLookupProfile
 	m["threads_post"] = s.handleThreadsPost
 	m["threads_post_chain"] = s.handleThreadsPostChain
 	m["threads_reply"] = s.handleThreadsReply
 	m["threads_repost"] = s.handleThreadsRepost
 	m["threads_review_pending_reply"] = s.handleThreadsReviewPendingReply
+	m["threads_search_locations"] = s.handleThreadsSearchLocations
 	m["threads_unhide_reply"] = s.handleThreadsUnhideReply
 	return m
 }
@@ -503,6 +520,19 @@ func (s *Server) AddTool(e tools.Entry, h Handler) error {
 			transport:         tp,
 			principal:         principal,
 		})
+		if req != nil && req.Params != nil && req.Session != nil {
+			if pt := req.Params.GetProgressToken(); pt != nil {
+				sess := req.Session
+				callCtx = publish.WithProgress(callCtx, func(pCtx context.Context, progress, total float64, message string) {
+					_ = sess.NotifyProgress(pCtx, &mcp.ProgressNotificationParams{
+						ProgressToken: pt,
+						Progress:      progress,
+						Total:         total,
+						Message:       message,
+					})
+				})
+			}
+		}
 
 		var args json.RawMessage
 		var state string
@@ -632,7 +662,7 @@ func (a opsAuditAdapter) RecordOpEvent(ctx context.Context, ev ops.AuditEvent) e
 	}
 	if a.srv.opts.Metrics != nil {
 		switch ev.ToPhase {
-		case domain.PUBLISHING, domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED, domain.SCHEDULED, domain.OUTCOME_UNKNOWN:
+		case domain.PUBLISHING, domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED, domain.MISSED, domain.SCHEDULED, domain.OUTCOME_UNKNOWN:
 			kind := ""
 			if a.srv.opts.DB != nil && ev.OpID != "" {
 				if op, err := a.srv.opts.DB.Operations().Get(ctx, ev.OpID); err == nil {
@@ -879,20 +909,36 @@ type diagIGAccount struct {
 	UnavailableTools []diagIGUnavailableTool `json:"unavailable_tools"`
 }
 
-type serverDiagnosticsOutput struct {
-	Version           string          `json:"version"`
-	Commit            string          `json:"commit"`
-	Era               string          `json:"era"`
-	Mode              string          `json:"mode"`
-	Toolsets          []string        `json:"toolsets"`
-	ReadOnly          bool            `json:"readonly"`
-	Media             diagMedia       `json:"media"`
-	Quotas            []any           `json:"quotas"`
-	Problems          []diagItem      `json:"problems"`
-	Warnings          []diagWarning   `json:"warnings"`
-	InstagramAccounts []diagIGAccount `json:"instagram_accounts,omitempty"`
-	Confirm           *diagConfirm    `json:"confirm,omitempty"`
+type diagDMStatus struct {
+	Enabled           bool   `json:"enabled"`
+	HumanAgentEnabled bool   `json:"human_agent_enabled"`
+	SetupDocURL       string `json:"setup_doc_url"`
 }
+
+type diagDefaultAccountSummary struct {
+	Platform    string `json:"platform"`
+	Handle      string `json:"handle"`
+	AuthProfile string `json:"auth_profile"`
+}
+
+type serverDiagnosticsOutput struct {
+	Version               string                     `json:"version"`
+	Commit                string                     `json:"commit"`
+	Era                   string                     `json:"era"`
+	Mode                  string                     `json:"mode"`
+	Toolsets              []string                   `json:"toolsets"`
+	ReadOnly              bool                       `json:"readonly"`
+	Media                 diagMedia                  `json:"media"`
+	Quotas                []any                      `json:"quotas"`
+	Problems              []diagItem                 `json:"problems"`
+	Warnings              []diagWarning              `json:"warnings"`
+	InstagramAccounts     []diagIGAccount            `json:"instagram_accounts,omitempty"`
+	Confirm               *diagConfirm               `json:"confirm,omitempty"`
+	DMStatus              *diagDMStatus              `json:"dm_status,omitempty"`
+	DefaultAccountSummary *diagDefaultAccountSummary `json:"default_account_summary,omitempty"`
+}
+
+const igDMSetupDocURL = "docs/guides/instagram-dms.md"
 
 func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply, error) {
 	problems := make([]diagItem, 0, 1)
@@ -906,6 +952,7 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 
 	warnings := make([]diagWarning, 0)
 	var igAccounts []diagIGAccount
+	var defaultAcctSummary *diagDefaultAccountSummary
 	principal := s.resolvePrincipal(ctx)
 	if s.opts.Accounts != nil {
 		if accts, err := s.opts.Accounts.List(ctx, principal); err == nil {
@@ -919,6 +966,13 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 				})
 			}
 			for _, a := range accts {
+				if defaultAcctSummary == nil && a.IsDefault && a.Status != accounts.StatusDisconnected {
+					defaultAcctSummary = &diagDefaultAccountSummary{
+						Platform:    a.Platform,
+						Handle:      a.Handle,
+						AuthProfile: a.AuthProfile,
+					}
+				}
 				if a.Platform != accounts.PlatformInstagram {
 					continue
 				}
@@ -1039,6 +1093,12 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 		Warnings:          warnings,
 		InstagramAccounts: igAccounts,
 		Confirm:           confirmSection,
+		DMStatus: &diagDMStatus{
+			Enabled:           s.opts.Config.IGDM.Enabled,
+			HumanAgentEnabled: s.opts.Config.IGDM.HumanAgentEnabled,
+			SetupDocURL:       igDMSetupDocURL,
+		},
+		DefaultAccountSummary: defaultAcctSummary,
 	}
 
 	b, err := json.Marshal(out)

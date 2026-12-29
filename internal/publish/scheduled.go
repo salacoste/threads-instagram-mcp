@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
+	"github.com/salacoste/threads-instagram-mcp/internal/audit"
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
@@ -24,22 +25,31 @@ const (
 	// quota-blocked scheduled post may be rescheduled (STORY-14-03 AC4/AC5).
 	MaxRescheduleWindow = 24 * time.Hour
 
+	// DefaultMissedGrace is the default grace window after schedule_at before a late
+	// scheduled publish job transitions to MISSED without calling Meta (STORY-21-02 / FR-203).
+	DefaultMissedGrace = 60 * time.Minute
+
 	// NotificationKindOperationFailed is emitted when an unattended scheduled operation fails.
 	NotificationKindOperationFailed = "operation_failed"
+
+	// NotificationKindOperationMissed is emitted when a scheduled operation misses its grace window.
+	NotificationKindOperationMissed = "operation_missed"
 )
 
 // ScheduledDeps configures the publish_scheduled job handler created by NewScheduledHandler.
 type ScheduledDeps struct {
-	DB        *store.DB
-	Exec      *Executor
-	Guard     *quota.Guard
-	Accounts  *accounts.Registry
-	Codec     *confirm.StateCodec
-	CodecFn   func(ctx context.Context) (*confirm.StateCodec, error)
-	Enqueuer  jobs.Enqueuer
-	Notifier  domain.Notifier
-	AuditHook ops.AuditHook
-	Clock     clock.Clock
+	DB          *store.DB
+	Exec        *Executor
+	Guard       *quota.Guard
+	Accounts    *accounts.Registry
+	Codec       *confirm.StateCodec
+	CodecFn     func(ctx context.Context) (*confirm.StateCodec, error)
+	Enqueuer    jobs.Enqueuer
+	Notifier    domain.Notifier
+	AuditHook   ops.AuditHook
+	AuditLog    *audit.Log
+	MissedGrace time.Duration
+	Clock       clock.Clock
 }
 
 // Resume executes or resumes a human-approved operation without ever creating a duplicate
@@ -103,7 +113,7 @@ func (e *Executor) Resume(ctx context.Context, approval confirm.Approval) (domai
 		}
 		return e.db.Operations().Get(ctx, op.ID)
 
-	case domain.OUTCOME_UNKNOWN, domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED:
+	case domain.OUTCOME_UNKNOWN, domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED, domain.MISSED:
 		return op, nil
 
 	case domain.PREPARED, domain.SCHEDULED:
@@ -153,8 +163,9 @@ func (e *Executor) resumeFromContainer(
 		stagedIDs = collectStagedIDs(in.Media)
 	case domain.ChainIntent, domain.DeletePostIntent, domain.DisconnectIntent,
 		domain.HideReplyIntent, domain.IGPostIntent, domain.IGCommentReply,
-		domain.IGCommentHide, domain.IGCommentDelete, domain.IGDMSend, domain.RepostIntent,
-		domain.ReviewReplyIntent, domain.UnhideReplyIntent:
+		domain.IGCommentHide, domain.IGCommentDelete, domain.IGDMSend,
+		domain.IGPrivateReply, domain.IGToggleComments, domain.IGDeleteMedia, domain.IGCollabRespond,
+		domain.RepostIntent, domain.ReviewReplyIntent, domain.UnhideReplyIntent:
 	}
 
 	var resultOp domain.Operation
@@ -249,6 +260,10 @@ func NewScheduledHandler(deps ScheduledDeps) jobs.Handler {
 	if clk == nil {
 		clk = clock.Real{}
 	}
+	missedGrace := deps.MissedGrace
+	if missedGrace <= 0 {
+		missedGrace = DefaultMissedGrace
+	}
 
 	return func(ctx context.Context, rec jobs.Record) jobs.Result {
 		if deps.DB == nil || deps.Exec == nil {
@@ -301,11 +316,24 @@ func NewScheduledHandler(deps ScheduledDeps) jobs.Handler {
 		case domain.SCHEDULED:
 			// Proceed to scheduled pre-flight checks below.
 
-		case domain.PREPARED, domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED:
+		case domain.PREPARED, domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED, domain.MISSED:
 			return jobs.Done()
 
 		default:
 			return jobs.Fail(errs.New(errs.CodeConflict, fmt.Sprintf("unexpected phase %s for scheduled job", op.Phase)))
+		}
+
+		// Step 2b: late-job MISSED guard (STORY-21-02 / FR-203).
+		// Use the later of rec.RunAt and op.ScheduledAt so quota-rescheduled jobs are judged
+		// against their rescheduled slot while overdue jobs past dueAt + missedGrace transition
+		// to terminal MISSED with zero Meta HTTP calls.
+		dueAt := rec.RunAt.UTC()
+		if schedAt := op.ScheduledAt.UTC(); !schedAt.IsZero() && (dueAt.IsZero() || schedAt.After(dueAt)) {
+			dueAt = schedAt
+		}
+		if !dueAt.IsZero() && now.After(dueAt.Add(missedGrace)) {
+			missScheduledOp(ctx, deps, clk, op, dueAt, now, missedGrace)
+			return jobs.Done()
 		}
 
 		// Step 3: re-open and verify ScheduledGrant (HMAC, op_id, digest, principal, expiry).
@@ -448,6 +476,69 @@ func failScheduledOp(ctx context.Context, deps ScheduledDeps, clk clock.Clock, o
 		applyQuotaPhase(ctx, deps.Exec.quota, op.ID, domain.FAILED)
 	}
 	notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
+}
+
+func missScheduledOp(
+	ctx context.Context,
+	deps ScheduledDeps,
+	clk clock.Clock,
+	op domain.Operation,
+	dueAt, now time.Time,
+	missedGrace time.Duration,
+) {
+	graceMinutes := int(missedGrace / time.Minute)
+	lateBySeconds := int64(now.Sub(dueAt) / time.Second)
+	oe := OpError{
+		Code:      "missed",
+		Kind:      "missed",
+		Message:   fmt.Sprintf("scheduled publish missed its %dm grace window (due %s, claimed %s)", graceMinutes, dueAt.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339)),
+		Hint:      "Reschedule the post manually if you still want it published.",
+		Retryable: false,
+		Details: map[string]any{
+			"reason":               "missed_grace_exceeded",
+			"scheduled_at":         dueAt.UTC().Format(time.RFC3339),
+			"missed_grace_minutes": graceMinutes,
+			"late_by_seconds":      lateBySeconds,
+		},
+	}
+	if err := transitionAndRecord(ctx, deps.DB, clk, deps.Notifier, deps.AuditHook, op,
+		domain.SCHEDULED, domain.MISSED,
+		store.OpPatch{ErrorJSON: encodeOpError(oe)},
+		ops.EventDetail{Reason: "missed_grace_exceeded", ErrorCode: oe.Code},
+	); err != nil {
+		return
+	}
+	if deps.Exec != nil {
+		applyQuotaPhase(ctx, deps.Exec.quota, op.ID, domain.MISSED)
+	}
+	auditLog := deps.AuditLog
+	if auditLog == nil && deps.DB != nil {
+		auditLog = audit.NewLog(deps.DB, audit.WithClock(clk))
+	}
+	if auditLog != nil {
+		_, _ = auditLog.Append(ctx, audit.Entry{
+			At:          now,
+			PrincipalID: op.PrincipalID,
+			Actor:       ops.ActorSystem,
+			Action:      audit.ActionPublishMissed,
+			Target:      op.ID,
+			Detail: map[string]any{
+				"op_id":                op.ID,
+				"kind":                 op.Kind,
+				"account_id":           op.AccountID,
+				"scheduled_at":         dueAt.UTC().Format(time.RFC3339),
+				"missed_grace_minutes": graceMinutes,
+				"late_by_seconds":      lateBySeconds,
+			},
+		})
+	}
+	if deps.Notifier != nil {
+		_ = deps.Notifier.Notify(ctx, domain.Notification{
+			Kind:    NotificationKindOperationMissed,
+			OpID:    op.ID,
+			Message: oe.Message,
+		})
+	}
 }
 
 func notifyOpFailed(ctx context.Context, notifier domain.Notifier, opID string, oe OpError) {

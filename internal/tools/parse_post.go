@@ -28,6 +28,8 @@ const (
 	MaxPollOptions = 4
 	// MaxTextAttachmentLen is the maximum allowed length of text_attachment.plaintext under TextLen.
 	MaxTextAttachmentLen = 10000
+	// MaxAllowlistedCountryCodes is the maximum number of ISO 3166-1 alpha-2 country codes for geo-gating.
+	MaxAllowlistedCountryCodes = 50
 )
 
 const (
@@ -119,15 +121,21 @@ type PostDTO struct {
 	SpoilerMedia         bool               `json:"spoiler_media,omitempty"`
 	TextSpoilers         []TextSpoilerDTO   `json:"text_spoilers,omitempty"`
 	TextAttachment       *TextAttachmentDTO `json:"text_attachment,omitempty"`
-	IsMadeWithAI         bool               `json:"is_made_with_ai,omitempty"`
-	LocationID           string             `json:"location_id,omitempty"`
-	EnableReplyApprovals bool               `json:"enable_reply_approvals,omitempty"`
-	GeoGating            json.RawMessage    `json:"geo_gating,omitempty"`
-	Account              string             `json:"account,omitempty"`
-	DryRun               bool               `json:"dry_run,omitempty"`
+	IsMadeWithAI             bool               `json:"is_made_with_ai,omitempty"`
+	LocationID               string             `json:"location_id,omitempty"`
+	EnableReplyApprovals     bool               `json:"enable_reply_approvals,omitempty"`
+	CrossreshareToIG         bool               `json:"crossreshare_to_ig,omitempty"`
+	CrossreshareToIGDarkMode bool               `json:"crossreshare_to_ig_dark_mode,omitempty"`
+	AllowlistedCountryCodes  []string           `json:"allowlisted_country_codes,omitempty"`
+	GeoGating                json.RawMessage    `json:"geo_gating,omitempty"`
+	Account                  string             `json:"account,omitempty"`
+	DryRun                   bool               `json:"dry_run,omitempty"`
 }
 
-var urlPattern = regexp.MustCompile(`https?://[^\s<>"{}|\\^\[\]` + "`" + `]+`)
+var (
+	urlPattern            = regexp.MustCompile(`https?://[^\s<>"{}|\\^\[\]` + "`" + `]+`)
+	isoCountryCodePattern = regexp.MustCompile(`^[A-Z]{2}$`)
+)
 
 // ParsePost validates dto and converts it into a domain.PostIntent.
 // Every error returned is an *errs.Error with CodeInvalidArgument and details.field set.
@@ -139,6 +147,18 @@ func ParsePost(dto PostDTO) (domain.PostIntent, error) {
 			errs.WithDetails{"field": "geo_gating"},
 			errs.WithHint("not supported in 1.0"),
 		)
+	}
+
+	if dto.CrossreshareToIGDarkMode && !dto.CrossreshareToIG {
+		return domain.PostIntent{}, errs.InvalidArgument(
+			"crossreshare_to_ig_dark_mode",
+			"crossreshare_to_ig_dark_mode requires crossreshare_to_ig=true",
+		)
+	}
+
+	allowlistedCountries, err := parseAllowlistedCountryCodes(dto.AllowlistedCountryCodes)
+	if err != nil {
+		return domain.PostIntent{}, err
 	}
 
 	if dto.QuotePostID != "" && dto.ReplyTo != "" {
@@ -250,12 +270,48 @@ func ParsePost(dto PostDTO) (domain.PostIntent, error) {
 		SpoilerMedia:         dto.SpoilerMedia,
 		TextSpoilers:         textSpoilers,
 		TextAttachment:       textAttachment,
-		IsMadeWithAI:         dto.IsMadeWithAI,
-		LocationID:           dto.LocationID,
-		EnableReplyApprovals: dto.EnableReplyApprovals,
-		Account:              dto.Account,
-		DryRun:               dto.DryRun,
+		IsMadeWithAI:             dto.IsMadeWithAI,
+		LocationID:               dto.LocationID,
+		EnableReplyApprovals:     dto.EnableReplyApprovals,
+		CrossreshareToIG:         dto.CrossreshareToIG,
+		CrossreshareToIGDarkMode: dto.CrossreshareToIGDarkMode,
+		AllowlistedCountryCodes:  allowlistedCountries,
+		Account:                  dto.Account,
+		DryRun:                   dto.DryRun,
 	}, nil
+}
+
+func parseAllowlistedCountryCodes(codes []string) ([]string, error) {
+	if len(codes) == 0 {
+		return nil, nil
+	}
+	if len(codes) > MaxAllowlistedCountryCodes {
+		return nil, errs.New(
+			errs.CodeInvalidArgument,
+			fmt.Sprintf("allowlisted_country_codes exceeds maximum of %d countries", MaxAllowlistedCountryCodes),
+			errs.WithDetails{
+				"field":  "allowlisted_country_codes",
+				"limit":  MaxAllowlistedCountryCodes,
+				"actual": len(codes),
+			},
+		)
+	}
+	out := make([]string, 0, len(codes))
+	seen := make(map[string]struct{}, len(codes))
+	for i, code := range codes {
+		if !isoCountryCodePattern.MatchString(code) {
+			return nil, errs.InvalidArgument(
+				fmt.Sprintf("allowlisted_country_codes[%d]", i),
+				fmt.Sprintf("country code %q must be an uppercase ISO 3166-1 alpha-2 code (e.g. US, CA)", code),
+			)
+		}
+		if _, dup := seen[code]; dup {
+			continue
+		}
+		seen[code] = struct{}{}
+		out = append(out, code)
+	}
+	return out, nil
 }
 
 func hasRawJSONValue(raw json.RawMessage) bool {

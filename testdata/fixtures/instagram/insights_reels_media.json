@@ -1,0 +1,48 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-24-04 / FR-219 (2026-12-29); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media/insights",
+  "_redacted": true,
+  "_endpoint": "ig_insights",
+  "_status": 200,
+  "_note": "Synthesized IG GET /{ig-media-id}/insights response for Reels watch-time and skip-rate metrics.",
+  "body": {
+    "data": [
+      {
+        "name": "ig_reels_avg_watch_time",
+        "period": "lifetime",
+        "values": [
+          {
+            "value": 14250
+          }
+        ],
+        "title": "Average Watch Time",
+        "description": "The average amount of time spent playing this reel in milliseconds.",
+        "id": "igm_reel_1/insights/ig_reels_avg_watch_time/lifetime"
+      },
+      {
+        "name": "ig_reels_video_view_total_time",
+        "period": "lifetime",
+        "values": [
+          {
+            "value": 2850000
+          }
+        ],
+        "title": "Total Watch Time",
+        "description": "The total amount of time spent playing this reel in milliseconds.",
+        "id": "igm_reel_1/insights/ig_reels_video_view_total_time/lifetime"
+      },
+      {
+        "name": "reels_skip_rate",
+        "period": "lifetime",
+        "values": [
+          {
+            "value": 28
+          }
+        ],
+        "title": "Reels Skip Rate",
+        "description": "Percentage of viewers who skipped this reel within the first 3 seconds.",
+        "id": "igm_reel_1/insights/reels_skip_rate/lifetime"
+      }
+    ]
+  }
+}

@@ -159,4 +159,68 @@ func TestDecideIGDMSend_PolicyMatrix(t *testing.T) {
 			t.Errorf("details.field = %v, want schedule_at", e.Details["field"])
 		}
 	})
+
+	t.Run("dry_run-parsed", func(t *testing.T) {
+		args, err := tools.ParseIGDMSendArgs(json.RawMessage(`{"recipient_igsid":"igsid_100","text":"hello","dry_run":true}`))
+		if err != nil {
+			t.Fatalf("ParseIGDMSendArgs(dry_run): %v", err)
+		}
+		if !args.DryRun {
+			t.Errorf("DryRun = false, want true")
+		}
+	})
+}
+
+func TestParseIGPrivateReplyArgs(t *testing.T) {
+	t.Run("valid-with-dry-run", func(t *testing.T) {
+		args, err := tools.ParseIGPrivateReplyArgs(json.RawMessage(`{"comment_id":"igc_1","text":"Thanks!","dry_run":true}`))
+		if err != nil {
+			t.Fatalf("ParseIGPrivateReplyArgs: %v", err)
+		}
+		if args.CommentID != "igc_1" || args.Text != "Thanks!" || !args.DryRun {
+			t.Errorf("got %+v", args)
+		}
+	})
+
+	t.Run("1000-bytes-ok", func(t *testing.T) {
+		raw, _ := json.Marshal(map[string]any{
+			"comment_id": "igc_1",
+			"text":       strings.Repeat("a", 1000),
+		})
+		if _, err := tools.ParseIGPrivateReplyArgs(raw); err != nil {
+			t.Fatalf("expected 1000 bytes to pass, got %v", err)
+		}
+	})
+
+	t.Run("1001-utf8-bytes-rejected", func(t *testing.T) {
+		// 501 two-byte characters = 1002 UTF-8 bytes (> 1000 byte limit)
+		raw, _ := json.Marshal(map[string]any{
+			"comment_id": "igc_1",
+			"text":       strings.Repeat("é", 501),
+		})
+		_, err := tools.ParseIGPrivateReplyArgs(raw)
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument {
+			t.Fatalf("err = %v, want invalid_argument", err)
+		}
+		if e.Details["field"] != "text" {
+			t.Errorf("details.field = %v, want text", e.Details["field"])
+		}
+	})
+
+	t.Run("missing-comment-id", func(t *testing.T) {
+		_, err := tools.ParseIGPrivateReplyArgs(json.RawMessage(`{"text":"hello"}`))
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument || e.Details["field"] != "comment_id" {
+			t.Fatalf("err = %v, want invalid_argument(comment_id)", err)
+		}
+	})
+
+	t.Run("empty-text", func(t *testing.T) {
+		_, err := tools.ParseIGPrivateReplyArgs(json.RawMessage(`{"comment_id":"igc_1","text":"   "}`))
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument || e.Details["field"] != "text" {
+			t.Fatalf("err = %v, want invalid_argument(text)", err)
+		}
+	})
 }

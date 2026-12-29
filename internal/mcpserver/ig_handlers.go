@@ -249,15 +249,16 @@ type igGetQuotaArgs struct {
 }
 
 type igGetQuotaOutput struct {
-	Bucket        string  `json:"bucket"`
-	Limit         int     `json:"limit"`
-	WindowSeconds int     `json:"window_seconds"`
-	Used          int     `json:"used"`
-	Reserved      int     `json:"reserved"`
-	Remaining     int     `json:"remaining"`
-	ResetsAt      *string `json:"resets_at"`
-	Source        string  `json:"source"`
-	FetchedAt     string  `json:"fetched_at"`
+	Bucket        string               `json:"bucket"`
+	Limit         int                  `json:"limit"`
+	WindowSeconds int                  `json:"window_seconds"`
+	Used          int                  `json:"used"`
+	Reserved      int                  `json:"reserved"`
+	Remaining     int                  `json:"remaining"`
+	ResetsAt      *string              `json:"resets_at"`
+	Source        string               `json:"source"`
+	FetchedAt     string               `json:"fetched_at"`
+	HashtagBudget *igHashtagBudgetView `json:"hashtag_budget,omitempty"`
 }
 
 func (s *Server) buildIGQuotaOutput(ctx context.Context, principal, accountArg string) (igGetQuotaOutput, error) {
@@ -265,6 +266,8 @@ func (s *Server) buildIGQuotaOutput(ctx context.Context, principal, accountArg s
 	if err != nil {
 		return igGetQuotaOutput{}, err
 	}
+
+	hb, _ := s.igHashtagBudget(ctx, principal, acct.ID)
 
 	if s.opts.Guard != nil {
 		st, gErr := s.opts.Guard.IGQuota(ctx, acct.ID)
@@ -281,6 +284,7 @@ func (s *Server) buildIGQuotaOutput(ctx context.Context, principal, accountArg s
 			ResetsAt:      formatOptionalTime(st.ResetsAt),
 			Source:        st.Source,
 			FetchedAt:     st.FetchedAt.UTC().Format(time.RFC3339),
+			HashtagBudget: hb,
 		}, nil
 	}
 
@@ -306,6 +310,7 @@ func (s *Server) buildIGQuotaOutput(ctx context.Context, principal, accountArg s
 		ResetsAt:      nil,
 		Source:        "api",
 		FetchedAt:     fetchedAt.UTC().Format(time.RFC3339),
+		HashtagBudget: hb,
 	}, nil
 }
 
@@ -322,42 +327,58 @@ func (s *Server) handleIGGetQuota(ctx context.Context, call Call) (Reply, error)
 	return Result{Structured: out}, nil
 }
 
-// ---- ig_publish (STORY-16-06) --------------------------------------------------------
+// ---- ig_publish (STORY-16-06, STORY-21-01, STORY-21-02, STORY-21-04) -----------------
 
 type igPublishPeekArgs struct {
 	Account string `json:"account"`
 }
 
 type igPublishOutput struct {
-	OpID           string `json:"op_id"`
-	Kind           string `json:"kind,omitempty"`
-	Account        string `json:"account,omitempty"`
-	Phase          string `json:"phase"`
-	ConfirmChannel string `json:"confirm_channel,omitempty"`
-	MediaID        string `json:"media_id,omitempty"`
-	Permalink      string `json:"permalink,omitempty"`
-	ApprovalURL    string `json:"approval_url,omitempty"`
-	ExpiresAt      string `json:"expires_at,omitempty"`
+	OpID           string   `json:"op_id"`
+	Kind           string   `json:"kind,omitempty"`
+	Account        string   `json:"account,omitempty"`
+	Phase          string   `json:"phase"`
+	ConfirmChannel string   `json:"confirm_channel,omitempty"`
+	MediaID        string   `json:"media_id,omitempty"`
+	Permalink      string   `json:"permalink,omitempty"`
+	ApprovalURL    string   `json:"approval_url,omitempty"`
+	ExpiresAt      string   `json:"expires_at,omitempty"`
+	ScheduledAt    string   `json:"scheduled_at,omitempty"`
+	JobID          string   `json:"job_id,omitempty"`
+	PreviewText    string   `json:"preview_text,omitempty"`
+	PayloadDigest  string   `json:"payload_digest,omitempty"`
+	PlannedCalls   []string `json:"planned_calls,omitempty"`
 }
 
 type igPreviewItem struct {
-	MediaID string `json:"media_id,omitempty"`
-	URL     string `json:"url,omitempty"`
-	Kind    string `json:"kind,omitempty"`
-	SHA256  string `json:"sha256,omitempty"`
-	Width   int    `json:"width,omitempty"`
-	Height  int    `json:"height,omitempty"`
+	MediaID  string             `json:"media_id,omitempty"`
+	URL      string             `json:"url,omitempty"`
+	Kind     string             `json:"kind,omitempty"`
+	AltText  string             `json:"alt_text,omitempty"`
+	UserTags []domain.IGUserTag `json:"user_tags,omitempty"`
+	SHA256   string             `json:"sha256,omitempty"`
+	Width    int                `json:"width,omitempty"`
+	Height   int                `json:"height,omitempty"`
 }
 
 type igPreview struct {
-	Platform    string          `json:"platform"`
-	Account     string          `json:"account,omitempty"`
-	Kind        string          `json:"kind"`
-	Caption     string          `json:"caption,omitempty"`
-	AltText     string          `json:"alt_text,omitempty"`
-	ShareToFeed *bool           `json:"share_to_feed,omitempty"`
-	Cover       *igPreviewItem  `json:"cover,omitempty"`
-	Items       []igPreviewItem `json:"items"`
+	Platform                 string                `json:"platform"`
+	Account                  string                `json:"account,omitempty"`
+	Kind                     string                `json:"kind"`
+	Caption                  string                `json:"caption,omitempty"`
+	AltText                  string                `json:"alt_text,omitempty"`
+	ShareToFeed              *bool                 `json:"share_to_feed,omitempty"`
+	Cover                    *igPreviewItem        `json:"cover,omitempty"`
+	Items                    []igPreviewItem       `json:"items"`
+	TrialParams              *domain.IGTrialParams `json:"trial_params,omitempty"`
+	Collaborators            []string              `json:"collaborators,omitempty"`
+	UserTags                 []domain.IGUserTag    `json:"user_tags,omitempty"`
+	LocationID               string                `json:"location_id,omitempty"`
+	ThumbOffset              *int                  `json:"thumb_offset,omitempty"`
+	IsAIGenerated            bool                  `json:"is_ai_generated,omitempty"`
+	IsPaidPartnership        bool                  `json:"is_paid_partnership,omitempty"`
+	BrandedContentSponsorIDs []string              `json:"branded_content_sponsor_ids,omitempty"`
+	ScheduleAt               string                `json:"schedule_at,omitempty"`
 }
 
 func (s *Server) buildIGPreviewItem(ctx context.Context, principal string, ref domain.MediaRef) igPreviewItem {
@@ -365,6 +386,7 @@ func (s *Server) buildIGPreviewItem(ctx context.Context, principal string, ref d
 		MediaID: ref.StagedID,
 		URL:     ref.URL,
 		Kind:    string(ref.Kind),
+		AltText: ref.AltText,
 		SHA256:  ref.SHA256,
 	}
 	if ref.StagedID != "" && s.opts.Stager != nil {
@@ -381,28 +403,78 @@ func (s *Server) buildIGPreviewItem(ctx context.Context, principal string, ref d
 
 func (s *Server) buildIGPreview(ctx context.Context, principal string, acct accounts.Account, intent domain.IGPostIntent) string {
 	items := make([]igPreviewItem, 0, len(intent.Items))
-	for _, ref := range intent.Items {
-		items = append(items, s.buildIGPreviewItem(ctx, principal, ref))
+	for i, ref := range intent.Items {
+		pi := s.buildIGPreviewItem(ctx, principal, ref)
+		if pi.AltText == "" && intent.ItemAltTexts != nil {
+			pi.AltText = intent.ItemAltTexts[i]
+		}
+		if intent.ItemUserTags != nil && len(intent.ItemUserTags[i]) > 0 {
+			pi.UserTags = intent.ItemUserTags[i]
+		}
+		items = append(items, pi)
 	}
 	var cover *igPreviewItem
 	if intent.Cover != nil {
 		c := s.buildIGPreviewItem(ctx, principal, *intent.Cover)
 		cover = &c
 	}
+	schedStr := ""
+	if intent.ScheduleAt != nil {
+		schedStr = intent.ScheduleAt.UTC().Format(time.RFC3339)
+	}
 	b, err := json.Marshal(igPreview{
-		Platform:    "instagram",
-		Account:     acct.Handle,
-		Kind:        string(intent.IGKind),
-		Caption:     intent.Caption,
-		AltText:     intent.AltText,
-		ShareToFeed: intent.ShareToFeed,
-		Cover:       cover,
-		Items:       items,
+		Platform:                 "instagram",
+		Account:                  acct.Handle,
+		Kind:                     string(intent.IGKind),
+		Caption:                  intent.Caption,
+		AltText:                  intent.AltText,
+		ShareToFeed:              intent.ShareToFeed,
+		Cover:                    cover,
+		Items:                    items,
+		TrialParams:              intent.TrialParams,
+		Collaborators:            intent.Collaborators,
+		UserTags:                 intent.UserTags,
+		LocationID:               intent.LocationID,
+		ThumbOffset:              intent.ThumbOffset,
+		IsAIGenerated:            intent.IsAIGenerated,
+		IsPaidPartnership:        intent.IsPaidPartnership,
+		BrandedContentSponsorIDs: intent.BrandedContentSponsorIDs,
+		ScheduleAt:               schedStr,
 	})
 	if err != nil {
 		return fmt.Sprintf("Publish Instagram %s as @%s", intent.IGKind, acct.Handle)
 	}
 	return string(b)
+}
+
+func buildIGPlannedCalls(acct accounts.Account, intent domain.IGPostIntent) []string {
+	seg := strings.TrimSpace(acct.MetaUserID)
+	if seg == "" {
+		seg = "me"
+	}
+	var calls []string
+	if intent.ScheduleAt != nil {
+		calls = append(calls, fmt.Sprintf("ENQUEUE publish_scheduled at %s", intent.ScheduleAt.UTC().Format(time.RFC3339)))
+	}
+	switch intent.IGKind {
+	case domain.IGKindCarousel:
+		for i, item := range intent.Items {
+			mt := "IMAGE"
+			if item.Kind == domain.MediaKindVideo {
+				mt = "VIDEO"
+			}
+			calls = append(calls, fmt.Sprintf("POST /%s/media (child %d/%d, media_type=%s, is_carousel_item=true)", seg, i+1, len(intent.Items), mt))
+		}
+		calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=CAROUSEL, children=%d)", seg, len(intent.Items)))
+	case domain.IGKindImage:
+		calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=IMAGE)", seg))
+	case domain.IGKindVideo, domain.IGKindReel:
+		calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=REELS)", seg))
+	case domain.IGKindStory:
+		calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=STORIES)", seg))
+	}
+	calls = append(calls, fmt.Sprintf("POST /%s/media_publish", seg))
+	return calls
 }
 
 func collectIGIntentStagedIDs(intent domain.IGPostIntent) []string {
@@ -427,20 +499,32 @@ func (s *Server) handleIGPublish(ctx context.Context, call Call) (Reply, error) 
 
 	meta := callMetaFrom(ctx)
 	principal := meta.principal
+	now := s.now()
 
 	var lookup media.Lookup
 	if s.opts.Stager != nil {
 		lookup = s.opts.Stager.LookupFor(ctx, principal)
 	}
 
-	// Validate arguments and JPEG-only constraint BEFORE quota, operation creation, upload, or Meta calls (STORY-16-06 AC3, AC4).
-	intent, err := tools.ParseIGPublish(call.Args, lookup)
+	// Validate arguments, media constraints, and schedule_at bounds BEFORE quota, operation creation, upload, or Meta calls.
+	intent, err := tools.ParseIGPublishAt(call.Args, lookup, now)
 	if err != nil {
 		return nil, err
 	}
 
-	if s.opts.Ops == nil || s.opts.Gate == nil {
-		return nil, errs.New(errs.CodeUnavailable, "publishing confirmation services are not configured")
+	// FR-202: Paid partnership / branded content tags are not supported on ig_login.
+	if (intent.IsPaidPartnership || len(intent.BrandedContentSponsorIDs) > 0) && domain.AuthProfile(acct.AuthProfile) == domain.AuthIGLogin {
+		return nil, errs.New(
+			errs.CodeUnsupportedProfile,
+			"is_paid_partnership and branded_content_sponsor_ids are not supported on Instagram Login (ig_login) accounts",
+			errs.WithDetails{
+				"tool":         "ig_publish",
+				"account":      acct.Handle,
+				"auth_profile": acct.AuthProfile,
+				"field":        "is_paid_partnership",
+			},
+			errs.WithHint("Connect via Facebook Login (fb_login_page) or Unified Meta Login (unified) to publish paid partnership or branded content."),
+		)
 	}
 
 	digest, err := domain.PayloadDigest(intent)
@@ -448,8 +532,36 @@ func (s *Server) handleIGPublish(ctx context.Context, call Call) (Reply, error) 
 		return nil, errs.InvalidArgument("arguments", err.Error())
 	}
 
+	// FR-205 / STORY-21-04: dry_run runs full pre-flight checks and returns DRY_RUN with zero Meta writes or confirmation prompts.
+	if intent.DryRun {
+		if s.opts.Breaker != nil {
+			if err := s.opts.Breaker.Check(ctx, acct.ID, domain.BucketIGPosts); err != nil {
+				return nil, err
+			}
+		}
+		preview := s.buildIGPreview(ctx, principal, acct, intent)
+		out := igPublishOutput{
+			Kind:          string(intent.IGKind),
+			Account:       acct.Handle,
+			Phase:         "DRY_RUN",
+			PreviewText:   preview,
+			PayloadDigest: digest,
+			PlannedCalls:  buildIGPlannedCalls(acct, intent),
+		}
+		if intent.ScheduleAt != nil {
+			out.ScheduledAt = intent.ScheduleAt.UTC().Format(time.RFC3339)
+		}
+		return Result{
+			Text:       fmt.Sprintf("Dry run for Instagram %s as @%s (no Meta API calls made).\n%s", intent.IGKind, acct.Handle, preview),
+			Structured: out,
+		}, nil
+	}
+
+	if s.opts.Ops == nil || s.opts.Gate == nil {
+		return nil, errs.New(errs.CodeUnavailable, "publishing confirmation services are not configured")
+	}
+
 	isRoundTwo := call.Responses != nil || call.State != ""
-	now := s.now()
 	gateIn := confirm.GateInput{
 		Class:           confirm.ClassWrite,
 		Caps:            meta.caps,
@@ -478,6 +590,17 @@ func (s *Server) handleIGPublish(ctx context.Context, call Call) (Reply, error) 
 		})
 		if prepErr != nil {
 			return nil, prepErr
+		}
+		if intent.ScheduleAt != nil && s.opts.DB != nil {
+			schedStr := intent.ScheduleAt.UTC().Format("2006-01-02T15:04:05.000000000Z")
+			if _, updErr := s.opts.DB.SQL().ExecContext(ctx,
+				`UPDATE operations SET scheduled_at = ? WHERE id = ?`,
+				schedStr, op.ID,
+			); updErr != nil {
+				_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "schedule_persist_failed")
+				return nil, errs.New(errs.CodeInternal, fmt.Sprintf("persist scheduled_at: %v", updErr))
+			}
+			op.ScheduledAt = intent.ScheduleAt.UTC()
 		}
 		s.notifyResourceUpdated(ctx, ops.OperationResourceURI(op.ID))
 
@@ -532,6 +655,9 @@ func (s *Server) handleIGPublish(ctx context.Context, call Call) (Reply, error) 
 					ApprovalURL:    approvalURL,
 					ExpiresAt:      expStr,
 				}
+				if intent.ScheduleAt != nil {
+					out.ScheduledAt = intent.ScheduleAt.UTC().Format(time.RFC3339)
+				}
 				return Result{
 					Text: fmt.Sprintf("Human approval required. Open this link to review and approve operation %s (expires %s): %s\nPoll operation_get or subscribe to %s for updates.", op.ID, expStr, approvalURL, ops.OperationResourceURI(op.ID)),
 					Structured: out,
@@ -546,15 +672,19 @@ func (s *Server) handleIGPublish(ctx context.Context, call Call) (Reply, error) 
 					s.releaseOpQuota(ctx, op.ID, intent)
 					return nil, codeErr
 				}
+				out := igPublishOutput{
+					OpID:           reqRes.OpID,
+					Kind:           string(intent.IGKind),
+					Account:        acct.Handle,
+					Phase:          string(reqRes.Phase),
+					ConfirmChannel: reqRes.Channel,
+				}
+				if intent.ScheduleAt != nil {
+					out.ScheduledAt = intent.ScheduleAt.UTC().Format(time.RFC3339)
+				}
 				return Result{
-					Text: reqRes.Instruction,
-					Structured: igPublishOutput{
-						OpID:           reqRes.OpID,
-						Kind:           string(intent.IGKind),
-						Account:        acct.Handle,
-						Phase:          string(reqRes.Phase),
-						ConfirmChannel: reqRes.Channel,
-					},
+					Text:       reqRes.Instruction,
+					Structured: out,
 				}, nil
 			}
 			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "confirmation_channel_unavailable")
@@ -639,6 +769,28 @@ func (s *Server) handleIGPublish(ctx context.Context, call Call) (Reply, error) 
 }
 
 func (s *Server) finishIGPublish(ctx context.Context, acct accounts.Account, intent domain.IGPostIntent, approval confirm.Approval) (Reply, error) {
+	if intent.ScheduleAt != nil {
+		if s.opts.StateCodec == nil || s.opts.Jobs == nil {
+			return nil, errs.New(errs.CodeUnavailable, "scheduler is not configured")
+		}
+		schedOp, jobID, err := s.opts.Ops.Schedule(ctx, approval, *intent.ScheduleAt, s.opts.StateCodec, s.opts.Jobs)
+		if err != nil {
+			return nil, err
+		}
+		s.notifyResourceUpdated(ctx, ops.OperationResourceURI(schedOp.ID))
+		return Result{
+			Structured: igPublishOutput{
+				OpID:           schedOp.ID,
+				Kind:           string(intent.IGKind),
+				Account:        acct.Handle,
+				Phase:          string(schedOp.Phase),
+				ConfirmChannel: approval.Channel(),
+				ScheduledAt:    schedOp.ScheduledAt.UTC().Format(time.RFC3339),
+				JobID:          string(jobID),
+			},
+		}, nil
+	}
+
 	approvedOp, err := s.opts.Ops.Approve(ctx, approval)
 	if err != nil {
 		return nil, err

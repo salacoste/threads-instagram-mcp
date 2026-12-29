@@ -8,10 +8,11 @@
 
 *Read in English: [README.md](README.md) · Сайт: [salacoste.github.io/threads-instagram-mcp](https://salacoste.github.io/threads-instagram-mcp/) ([EN](https://salacoste.github.io/threads-instagram-mcp/en/) · [RU](https://salacoste.github.io/threads-instagram-mcp/ru/) · [ES](https://salacoste.github.io/threads-instagram-mcp/es/) · [PT](https://salacoste.github.io/threads-instagram-mcp/pt/))*
 
-`threads-instagram-mcp` — локальный сервер **Model Context Protocol (MCP)** на Go для работы с **Threads** и **Instagram** через **Meta Graph API**. Созданный для **Claude**, **Cursor**, **VS Code**, **Codex** и **ChatGPT**, он обеспечивает безопасную публикацию с обязательным подтверждением человеком, модерацию ответов и комментариев, аналитику, контроль квот, опциональные Instagram DM и проверяемый журнал аудита с шифрованием AES-256-GCM, поддержкой SQLite WAL / PostgreSQL 17 и строгими настройками безопасности по умолчанию.
+`threads-instagram-mcp` — локальный сервер **Model Context Protocol (MCP)** на Go для работы с **Threads** и **Instagram** через **Meta Graph API**. Созданный для **Claude**, **Cursor**, **VS Code**, **Codex** и **ChatGPT**, он включает **55 инструментов MCP** в 15 наборах, **6 промптов MCP** и **6 ресурсов MCP** (включая `threads-instagram-mcp://platform-limits`), обеспечивая безопасную публикацию с обязательным подтверждением человеком (Trial Reels, коллаборации, отложенные посты, кросс-репост), поиск и discovery, модерацию ответов и комментариев, параллельную аналитику, контроль квот, опциональные Instagram DM (`ig_dm_*` и `ig_private_reply`), подпись `appsecret_proof` и проверяемый журнал аудита с шифрованием AES-256-GCM, поддержкой SQLite WAL / PostgreSQL 17 и строгими настройками безопасности по умолчанию.
 
 ## Возможности
 
+- **55 инструментов, 6 промптов и 6 ресурсов MCP** для Threads, Instagram, поиска, аналитики, медиа, аккаунтов, операций и опциональных Instagram DM ([Индекс для LLM](llms.txt) · [Руководство для агентов](AGENTS.md))
 - **Режимы local stdio, локального HTTP-демона и удалённого HTTPS-сервера** ([Режимы работы](docs/modes.ru.md))
 - **Обязательное подтверждение человеком** для каждой операции записи и удаления ([Каналы подтверждения](docs/confirm-channels.ru.md))
 - **Конвертное шифрование (AES-256-GCM)** токенов и секретов с 256-битным ключом KEK в системном хранилище ключей, переменной окружения или файле с правами `0600`
@@ -29,7 +30,7 @@ npx -y threads-instagram-mcp serve --mode=local
 ### Docker
 
 ```sh
-docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.0.3 serve --mode=local
+docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.1.0 serve --mode=local
 ```
 
 ### Homebrew (macOS / Linux)
@@ -69,11 +70,15 @@ threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mc
 ## Руководства
 
 - [Настройка Meta App](docs/meta-app-setup.ru.md) — создание Meta App, приглашение Threads Tester, требуемые scopes, HTTPS redirect URI, локальный туннель и `accounts import`
+- [Meta App Review и запуск в Live Mode](docs/meta-app-review.ru.md) — матрица Standard и Advanced Access для `unified`, `fb_login_page` и `ig_login`, агентская модель, Business Verification, сценарий скринкаста из 7 шагов и шаблон для ревьюера
+- [Руководство по Instagram Direct Messages](docs/guides/instagram-dms.ru.md) — опциональный `--enable-ig-dm`, 24-часовое окно DM, 7-дневный `ig_private_reply` (comment-to-DM) и тег `HUMAN_AGENT`
+- [Юридические шаблоны для Live Mode](docs/legal/privacy-policy-template.md) — политика конфиденциальности и [инструкции по удалению данных](docs/legal/data-deletion-template.md) за 5 минут
 - [Чек-лист первого поста](docs/first-post-checklist.ru.md) — пошаговая проверка от установки до первой публикации
 - [Конфигурации клиентов](docs/clients.ru.md) — готовые конфиги для Claude Desktop, Claude Code, Cursor, VS Code, Codex CLI и ChatGPT remote
 - [Каналы подтверждения](docs/confirm-channels.ru.md) — `mrtr`, `elicitation`, `approval_link`, `tool_code`, `scheduled` и `deny`
 - [Справочник doctor](docs/doctor.ru.md) — все диагностические коды `doctor` и способы исправления
 - [Режимы работы](docs/modes.ru.md) — `local`, `local-daemon` и `remote`
+- [Руководство для агентов](AGENTS.md) и [llms.txt](llms.txt) — классы безопасности инструментов, `dry_run`, правила недоверенного контента и полный каталог из 55 инструментов, 6 промптов и 6 ресурсов
 
 ## Кратко о безопасности
 

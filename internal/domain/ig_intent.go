@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // IGKind identifies the Instagram media publication kind (STORY-16-06, STORY-16-07).
 type IGKind string
 
@@ -11,17 +13,41 @@ const (
 	IGKindStory    IGKind = "story"
 )
 
-// IGPostIntent is the parsed intent for ig_publish (STORY-16-06, STORY-16-07).
+// IGTrialParams configures Instagram Trial Reels graduation strategy (STORY-21-01 / FR-201).
+type IGTrialParams struct {
+	GraduationStrategy string `json:"graduation_strategy"`
+}
+
+// IGUserTag tags a public Instagram user at normalized [0.0, 1.0] coordinates (STORY-21-01 / FR-201).
+type IGUserTag struct {
+	Username string  `json:"username"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+}
+
+// IGPostIntent is the parsed intent for ig_publish (STORY-16-06, STORY-16-07, STORY-21-01, STORY-21-02).
 // IGKind uses the JSON tag "ig_kind" so canonical PayloadDigest can attach
 // top-level "kind": "ig_publish" without colliding with the IG media kind.
 type IGPostIntent struct {
-	IGKind      IGKind     `json:"ig_kind"`
-	Caption     string     `json:"caption,omitempty"`
-	AltText     string     `json:"alt_text,omitempty"`
-	Items       []MediaRef `json:"items,omitempty"`
-	ShareToFeed *bool      `json:"share_to_feed,omitempty"`
-	Cover       *MediaRef  `json:"cover,omitempty"`
-	Account     string     `json:"account,omitempty"`
+	IGKind                   IGKind              `json:"ig_kind"`
+	Caption                  string              `json:"caption,omitempty"`
+	AltText                  string              `json:"alt_text,omitempty"`
+	Items                    []MediaRef          `json:"items,omitempty"`
+	ShareToFeed              *bool               `json:"share_to_feed,omitempty"`
+	Cover                    *MediaRef           `json:"cover,omitempty"`
+	Account                  string              `json:"account,omitempty"`
+	TrialParams              *IGTrialParams      `json:"trial_params,omitempty"`
+	Collaborators            []string            `json:"collaborators,omitempty"`
+	UserTags                 []IGUserTag         `json:"user_tags,omitempty"`
+	ItemAltTexts             map[int]string      `json:"item_alt_texts,omitempty"`
+	ItemUserTags             map[int][]IGUserTag `json:"item_user_tags,omitempty"`
+	LocationID               string              `json:"location_id,omitempty"`
+	ThumbOffset              *int                `json:"thumb_offset,omitempty"`
+	IsAIGenerated            bool                `json:"is_ai_generated,omitempty"`
+	IsPaidPartnership        bool                `json:"is_paid_partnership,omitempty"`
+	BrandedContentSponsorIDs []string            `json:"branded_content_sponsor_ids,omitempty"`
+	ScheduleAt               *time.Time          `json:"schedule_at,omitempty"`
+	DryRun                   bool                `json:"-"`
 }
 
 func (IGPostIntent) isIntent() {}

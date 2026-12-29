@@ -36,6 +36,14 @@ var (
 		"media_type", "permalink", "shortcode", "root_post",
 		"replied_to", "is_reply", "reply_approval_status",
 	}
+	PublicProfileFields = []string{
+		"username", "name", "profile_picture_url", "biography",
+		"is_verified", "follower_count", "likes_count", "quotes_count",
+		"replies_count", "reposts_count", "views_count",
+	}
+	DefaultLocationFields = []string{
+		"id", "name", "address", "city", "country", "latitude", "longitude", "postal_code",
+	}
 )
 
 // IDRef is a nested object reference such as owner, root_post, or replied_to.
@@ -51,6 +59,33 @@ type Profile struct {
 	ProfilePictureURL string `json:"threads_profile_picture_url,omitempty"`
 	Biography         string `json:"threads_biography,omitempty"`
 	IsVerified        bool   `json:"is_verified"`
+}
+
+// PublicProfile is the response of GET /profile_lookup (FR-210).
+type PublicProfile struct {
+	Username          string `json:"username"`
+	Name              string `json:"name,omitempty"`
+	ProfilePictureURL string `json:"profile_picture_url,omitempty"`
+	Biography         string `json:"biography,omitempty"`
+	IsVerified        bool   `json:"is_verified"`
+	FollowerCount     int    `json:"follower_count,omitempty"`
+	LikesCount        int    `json:"likes_count,omitempty"`
+	QuotesCount       int    `json:"quotes_count,omitempty"`
+	RepliesCount      int    `json:"replies_count,omitempty"`
+	RepostsCount      int    `json:"reposts_count,omitempty"`
+	ViewsCount        int    `json:"views_count,omitempty"`
+}
+
+// Location is one Threads location returned by GET /location_search or GET /{location_id} (FR-211).
+type Location struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name,omitempty"`
+	Address    string   `json:"address,omitempty"`
+	City       string   `json:"city,omitempty"`
+	Country    string   `json:"country,omitempty"`
+	Latitude   *float64 `json:"latitude,omitempty"`
+	Longitude  *float64 `json:"longitude,omitempty"`
+	PostalCode string   `json:"postal_code,omitempty"`
 }
 
 // Post is one Threads media item returned by list, get, mentions, or search endpoints.
@@ -244,9 +279,12 @@ type CreateContainerRequest struct {
 	SpoilerMedia         bool
 	TextSpoilers         []domain.TextSpoiler
 	TextAttachment       *domain.TextAttachment
-	IsMadeWithAI         bool
-	LocationID           string
-	EnableReplyApprovals bool
+	IsMadeWithAI             bool
+	LocationID               string
+	EnableReplyApprovals     bool
+	CrossreshareToIG         bool
+	CrossreshareToIGDarkMode bool
+	AllowlistedCountryCodes  []string
 }
 
 // ContainerStatusResult is the response of GET /{container-id}.

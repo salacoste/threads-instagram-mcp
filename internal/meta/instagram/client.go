@@ -59,6 +59,7 @@ type ClientConfig struct {
 	Clock         clock.Clock
 	Policy        *graph.RetryPolicy
 	DMRateLimiter *DMRateLimiter
+	AppSecret     string
 }
 
 // HTTPClient implements Client on top of *graph.Client.
@@ -96,11 +97,12 @@ func NewClient(cfg ClientConfig) *HTTPClient {
 	}
 	return &HTTPClient{
 		graph: &graph.Client{
-			Doer:    cfg.Doer,
-			BaseURL: baseURL,
-			Version: ver,
-			Clock:   clk,
-			Policy:  cfg.Policy,
+			Doer:      cfg.Doer,
+			BaseURL:   baseURL,
+			Version:   ver,
+			Clock:     clk,
+			Policy:    cfg.Policy,
+			AppSecret: cfg.AppSecret,
 		},
 		profile:   cfg.Profile,
 		token:     cfg.Token,
@@ -332,6 +334,46 @@ func (c *HTTPClient) CreateContainer(ctx context.Context, s ContainerSpec) (stri
 	}
 	if s.ShareToFeed != nil {
 		form.Set("share_to_feed", strconv.FormatBool(*s.ShareToFeed))
+	}
+	if s.TrialParams != nil {
+		b, err := json.Marshal(s.TrialParams)
+		if err != nil {
+			return "", fmt.Errorf("instagram: marshal trial_params: %w", err)
+		}
+		form.Set("trial_params", string(b))
+	}
+	if len(s.Collaborators) > 0 {
+		b, err := json.Marshal(s.Collaborators)
+		if err != nil {
+			return "", fmt.Errorf("instagram: marshal collaborators: %w", err)
+		}
+		form.Set("collaborators", string(b))
+	}
+	if len(s.UserTags) > 0 {
+		b, err := json.Marshal(s.UserTags)
+		if err != nil {
+			return "", fmt.Errorf("instagram: marshal user_tags: %w", err)
+		}
+		form.Set("user_tags", string(b))
+	}
+	if loc := strings.TrimSpace(s.LocationID); loc != "" {
+		form.Set("location_id", loc)
+	}
+	if s.ThumbOffset != nil {
+		form.Set("thumb_offset", strconv.Itoa(*s.ThumbOffset))
+	}
+	if s.IsAIGenerated {
+		form.Set("is_ai_generated", "true")
+	}
+	if s.IsPaidPartnership {
+		form.Set("is_paid_partnership", "true")
+	}
+	if len(s.BrandedContentSponsorIDs) > 0 {
+		b, err := json.Marshal(s.BrandedContentSponsorIDs)
+		if err != nil {
+			return "", fmt.Errorf("instagram: marshal branded_content_sponsor_ids: %w", err)
+		}
+		form.Set("branded_content_sponsor_ids", string(b))
 	}
 
 	var resp struct {
@@ -584,38 +626,7 @@ func (c *HTTPClient) DeleteComment(ctx context.Context, commentID string) error 
 }
 
 // GetInsights validates req against the metric allowlist and date bounds, then fetches
-// media or account daily insights from Instagram Graph API.
+// media or account insights using the fault-isolated bounded-parallel engine.
 func (c *HTTPClient) GetInsights(ctx context.Context, igUserID string, req InsightsRequest) (Insights, error) {
-	validated, err := req.Validate(c.clk.Now())
-	if err != nil {
-		return Insights{}, err
-	}
-
-	q := url.Values{}
-	q.Set("metric", strings.Join(validated.Metrics, ","))
-
-	var (
-		endpoint string
-		scope    string
-	)
-	if validated.MediaID != "" {
-		endpoint = validated.MediaID + "/insights"
-		scope = "media"
-	} else {
-		seg := strings.TrimSpace(igUserID)
-		if seg == "" {
-			seg = c.userSegment()
-		}
-		endpoint = seg + "/insights"
-		scope = "account"
-		q.Set("period", "day")
-		q.Set("since", validated.Since.UTC().Format("2006-01-02"))
-		q.Set("until", validated.Until.UTC().Format("2006-01-02"))
-	}
-
-	var raw json.RawMessage
-	if err := c.graph.Get(ctx, endpoint, c.token, q, &raw); err != nil {
-		return Insights{}, mapIGScopeError(err, c.insightsScopeName())
-	}
-	return DecodeInsights(raw, scope)
+	return c.FetchInsights(ctx, igUserID, req)
 }

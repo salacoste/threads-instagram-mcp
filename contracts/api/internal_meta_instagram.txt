@@ -5,11 +5,20 @@ const ContainerStatusExpired ContainerStatus = "EXPIRED"
 const ContainerStatusFinished ContainerStatus = "FINISHED"
 const ContainerStatusInProgress ContainerStatus = "IN_PROGRESS"
 const ContainerStatusPublished ContainerStatus = "PUBLISHED"
+const DMSenderSourceAPI untyped string = "api"
+const DMSenderSourceUnavailable untyped string = "unavailable"
+const DMSenderSourceWebhooks untyped string = "webhooks"
 const DefaultAPIVersion untyped string = "v22.0"
 const DefaultAccountInsightsDays untyped int = 7
 const HostFacebook untyped string = "graph.facebook.com"
 const HostInstagram untyped string = "graph.instagram.com"
+const InsightWarningGroupFailed untyped string = "group_failed"
+const InsightWarningMetricUnsupported untyped string = "metric_unsupported"
+const InsightWarningPrivacyFloor untyped string = "demographics_privacy_floor"
+const InsightWarningProfileUnsupported untyped string = "profile_metric_unsupported"
 const MaxAccountInsightsDays untyped int = 30
+const MaxInsightsConcurrency untyped int = 4
+const MaxPrivateReplyBytes untyped int = 1000
 const RefreshEndpoint RefreshStrategy = "refresh_endpoint"
 const RefreshNone RefreshStrategy = "none"
 const RefreshReauth RefreshStrategy = "reauth"
@@ -22,7 +31,28 @@ field AccountRef.Name string "json:\"name,omitempty\""
 field AccountRef.PageID string "json:\"page_id,omitempty\""
 field AccountRef.PageName string "json:\"page_name,omitempty\""
 field AccountRef.Username string "json:\"username,omitempty\""
+field BusinessDiscoveryMedia.Caption string
+field BusinessDiscoveryMedia.CommentsCount *int
+field BusinessDiscoveryMedia.ID string
+field BusinessDiscoveryMedia.LikeCount *int
+field BusinessDiscoveryMedia.MediaProductType string
+field BusinessDiscoveryMedia.MediaType string
+field BusinessDiscoveryMedia.Permalink string
+field BusinessDiscoveryMedia.Timestamp time.Time
+field BusinessDiscoveryResult.After string
+field BusinessDiscoveryResult.Biography string
+field BusinessDiscoveryResult.FallbackUsed bool
+field BusinessDiscoveryResult.FollowersCount int
+field BusinessDiscoveryResult.FollowsCount int
+field BusinessDiscoveryResult.ID string
+field BusinessDiscoveryResult.Media []BusinessDiscoveryMedia
+field BusinessDiscoveryResult.MediaCount int
+field BusinessDiscoveryResult.Name string
+field BusinessDiscoveryResult.ProfilePictureURL string
+field BusinessDiscoveryResult.Username string
+field BusinessDiscoveryResult.Website string
 field ClientConfig.APIVersion string
+field ClientConfig.AppSecret string
 field ClientConfig.BaseURL string
 field ClientConfig.Clock github.com/salacoste/threads-instagram-mcp/internal/clock.Clock
 field ClientConfig.DMRateLimiter *DMRateLimiter
@@ -31,6 +61,10 @@ field ClientConfig.IGUserID string
 field ClientConfig.Policy *github.com/salacoste/threads-instagram-mcp/internal/meta/graph.RetryPolicy
 field ClientConfig.Profile Profile
 field ClientConfig.Token string
+field CollabInvite.Caption string "json:\"caption,omitempty\""
+field CollabInvite.MediaID string "json:\"media_id\""
+field CollabInvite.MediaOwnerUsername string "json:\"media_owner_username,omitempty\""
+field CollabInvite.MediaURL string "json:\"media_url,omitempty\""
 field Comment.Hidden bool
 field Comment.ID string
 field Comment.LikeCount int
@@ -39,17 +73,26 @@ field Comment.Text string
 field Comment.Timestamp time.Time
 field Comment.Username string
 field ContainerSpec.AltText string
+field ContainerSpec.BrandedContentSponsorIDs []string
 field ContainerSpec.Caption string
 field ContainerSpec.Children []string
+field ContainerSpec.Collaborators []string
 field ContainerSpec.CoverURL string
 field ContainerSpec.ImageURL string
+field ContainerSpec.IsAIGenerated bool
 field ContainerSpec.IsCarouselItem bool
+field ContainerSpec.IsPaidPartnership bool
+field ContainerSpec.LocationID string
 field ContainerSpec.MediaType string
 field ContainerSpec.ShareToFeed *bool
+field ContainerSpec.ThumbOffset *int
+field ContainerSpec.TrialParams *TrialParams
+field ContainerSpec.UserTags []UserTag
 field ContainerSpec.VideoURL string
 field Conversation.ID string
 field Conversation.Messages []DMMessage
 field Conversation.Participants []DMParticipant
+field Conversation.SenderSource string
 field Conversation.UpdatedAt time.Time
 field DMMessage.At time.Time
 field DMMessage.FromID string
@@ -64,17 +107,51 @@ field ExchangeCodeRequest.ClientSecret string
 field ExchangeCodeRequest.Code string
 field ExchangeCodeRequest.GrantType string
 field ExchangeCodeRequest.RedirectURI string
+field HashtagMedia.Caption string
+field HashtagMedia.ChildrenCount int
+field HashtagMedia.CommentsCount *int
+field HashtagMedia.ID string
+field HashtagMedia.LikeCount *int
+field HashtagMedia.MediaProductType string
+field HashtagMedia.MediaType string
+field HashtagMedia.MediaURL string
+field HashtagMedia.Permalink string
+field HashtagMedia.Timestamp time.Time
+field HashtagSearchResult.ID string
+field HashtagSearchResult.Name string
+field InsightBreakdownValue.Dimension string "json:\"dimension,omitempty\""
+field InsightBreakdownValue.Key string "json:\"key,omitempty\""
+field InsightBreakdownValue.Keys map[string]string "json:\"keys,omitempty\""
+field InsightBreakdownValue.Value int "json:\"value\""
+field InsightMetric.BreakdownValues []InsightBreakdownValue "json:\"breakdown_values,omitempty\""
 field InsightMetric.Metric string "json:\"metric\""
 field InsightMetric.Period string "json:\"period,omitempty\""
 field InsightMetric.Series []InsightPoint "json:\"series,omitempty\""
 field InsightMetric.Value *int "json:\"value,omitempty\""
 field InsightPoint.Date string "json:\"date\""
 field InsightPoint.Value int "json:\"value\""
+field InsightWarning.Code string "json:\"code\""
+field InsightWarning.Group string "json:\"group,omitempty\""
+field InsightWarning.Message string "json:\"message\""
+field InsightWarning.Metrics []string "json:\"metrics,omitempty\""
 field Insights.Scope string "json:\"scope\""
 field Insights.Values []InsightMetric "json:\"values\""
+field Insights.Warnings []InsightWarning "json:\"warnings,omitempty\""
+field InsightsQueryGroup.Breakdown string
+field InsightsQueryGroup.MetricType string
+field InsightsQueryGroup.Metrics []string
+field InsightsQueryGroup.Name string
+field InsightsQueryGroup.Period string
+field InsightsQueryGroup.Since time.Time
+field InsightsQueryGroup.Timeframe string
+field InsightsQueryGroup.Until time.Time
+field InsightsRequest.Breakdown string
 field InsightsRequest.MediaID string
+field InsightsRequest.MetricType string
 field InsightsRequest.Metrics []string
+field InsightsRequest.Period string
 field InsightsRequest.Since time.Time
+field InsightsRequest.Timeframe string
 field InsightsRequest.Until time.Time
 field LongLivedToken.AccessToken string "json:\"access_token\""
 field LongLivedToken.ExpiresIn int64 "json:\"expires_in\""
@@ -95,17 +172,72 @@ field Media.MediaURL string
 field Media.Permalink string
 field Media.ThumbnailURL string
 field Media.Timestamp time.Time
+field MediaChild.ID string
+field MediaChild.MediaType string
+field MediaChild.MediaURL string
+field MediaChild.ThumbnailURL string
+field MediaDetail.Caption string
+field MediaDetail.Children []MediaChild
+field MediaDetail.CommentsCount *int
+field MediaDetail.FallbackUsed bool
+field MediaDetail.ID string
+field MediaDetail.LikeCount *int
+field MediaDetail.MediaProductType string
+field MediaDetail.MediaType string
+field MediaDetail.MediaURL string
+field MediaDetail.Permalink string
+field MediaDetail.ThumbnailURL string
+field MediaDetail.Timestamp time.Time
+field MentionedComment.ID string
+field MentionedComment.LikeCount *int
+field MentionedComment.Media *MentionedCommentMedia
+field MentionedComment.Text string
+field MentionedComment.Timestamp time.Time
+field MentionedComment.Username string
+field MentionedCommentMedia.Caption string
+field MentionedCommentMedia.ID string
+field MentionedCommentMedia.MediaType string
+field MentionedCommentMedia.Permalink string
+field MentionedCommentMedia.Timestamp time.Time
+field MentionedMedia.Caption string
+field MentionedMedia.CommentsCount *int
+field MentionedMedia.ID string
+field MentionedMedia.LikeCount *int
+field MentionedMedia.MediaProductType string
+field MentionedMedia.MediaType string
+field MentionedMedia.MediaURL string
+field MentionedMedia.Permalink string
+field MentionedMedia.Timestamp time.Time
+field MentionedMedia.Username string
 field Page.After string
 field Page.Items []T
+field PageDiscoveryResult.Accounts []AccountRef
+field PageDiscoveryResult.Warnings []PageDiscoveryWarning
+field PageDiscoveryWarning.Code string "json:\"code\""
+field PageDiscoveryWarning.Message string "json:\"message\""
+field PageDiscoveryWarning.PageID string "json:\"page_id,omitempty\""
+field PageDiscoveryWarning.PageName string "json:\"page_name,omitempty\""
+field PageDiscoveryWarning.Source string "json:\"source,omitempty\""
 field Profile.Host string
 field Profile.Name github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile
 field Profile.Refresh RefreshStrategy
 field Profile.TokenType TokenType
 field Profile.ToolScopes map[string][]string
+field Profile.UnsupportedTools map[string]string
 field PublishingLimit.FetchedAt time.Time
 field PublishingLimit.Total int
 field PublishingLimit.Used int
 field PublishingLimit.Window time.Duration
+field TaggedMedia.Caption string
+field TaggedMedia.CommentsCount *int
+field TaggedMedia.ID string
+field TaggedMedia.LikeCount *int
+field TaggedMedia.MediaProductType string
+field TaggedMedia.MediaType string
+field TaggedMedia.MediaURL string
+field TaggedMedia.Permalink string
+field TaggedMedia.Timestamp time.Time
+field TaggedMedia.Username string
 field TokenDebug.AppID string "json:\"app_id,omitempty\""
 field TokenDebug.DataAccessExpiresAt int64 "json:\"data_access_expires_at,omitempty\""
 field TokenDebug.ExpiresAt int64 "json:\"expires_at\""
@@ -113,8 +245,13 @@ field TokenDebug.IsValid bool "json:\"is_valid\""
 field TokenDebug.Scopes []string "json:\"scopes,omitempty\""
 field TokenDebug.Type string "json:\"type,omitempty\""
 field TokenDebug.UserID string "json:\"user_id\""
+field TrialParams.GraduationStrategy string "json:\"graduation_strategy\""
+field UserTag.Username string "json:\"username\""
+field UserTag.X float64 "json:\"x\""
+field UserTag.Y float64 "json:\"y\""
 func AuthorizeBaseURL(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile) string
 func BaseURLForHost(host string) string
+func DecodeCollabInvites(raw []byte) (CollabInvitesPage, error)
 func DecodeComment(raw []byte) (Comment, error)
 func DecodeComments(raw []byte) (CommentsPage, error)
 func DecodeConversation(raw []byte) (Conversation, error)
@@ -124,24 +261,36 @@ func DecodeMedia(raw []byte) (Page[Media], error)
 func DecodePublishingLimit(body []byte) (PublishingLimit, error)
 func NewClient(cfg ClientConfig) *HTTPClient
 func NewDMRateLimiter(clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock) *DMRateLimiter
+func PartitionInsightsRequest(req InsightsRequest, profile github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile) ([]InsightsQueryGroup, []InsightWarning)
 func ProfileFor(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile) (Profile, bool)
 func Profiles() map[github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile]Profile
 method (*DMRateLimiter) Wait(ctx context.Context, accountKey string) error
 method (*HTTPClient) AssignedAccounts(ctx context.Context) ([]AccountRef, error)
+method (*HTTPClient) BusinessDiscovery(ctx context.Context, igUserID string, username string, mediaLimit int, after string) (BusinessDiscoveryResult, error)
 method (*HTTPClient) ContainerStatus(ctx context.Context, id string) (ContainerStatus, string, error)
 method (*HTTPClient) CreateContainer(ctx context.Context, s ContainerSpec) (string, error)
 method (*HTTPClient) DebugToken(ctx context.Context, inputToken string) (TokenDebug, error)
 method (*HTTPClient) DeleteComment(ctx context.Context, commentID string) error
+method (*HTTPClient) DeleteMedia(ctx context.Context, mediaID string) error
+method (*HTTPClient) DiscoverPageAccounts(ctx context.Context, grantedScopes []string) (PageDiscoveryResult, error)
 method (*HTTPClient) ExchangeCode(ctx context.Context, req ExchangeCodeRequest) (LongLivedToken, error)
 method (*HTTPClient) ExchangeLongLived(ctx context.Context, shortToken string, clientSecret string) (LongLivedToken, error)
+method (*HTTPClient) FetchInsights(ctx context.Context, igUserID string, req InsightsRequest) (Insights, error)
 method (*HTTPClient) GetComment(ctx context.Context, commentID string) (Comment, error)
 method (*HTTPClient) GetConversation(ctx context.Context, threadID string, limit int) (Conversation, error)
+method (*HTTPClient) GetHashtagMedia(ctx context.Context, igUserID string, hashtagID string, kind string, limit int, after string) (Page[HashtagMedia], error)
 method (*HTTPClient) GetInsights(ctx context.Context, igUserID string, req InsightsRequest) (Insights, error)
+method (*HTTPClient) GetMedia(ctx context.Context, mediaID string) (MediaDetail, error)
+method (*HTTPClient) GetMediaSummary(ctx context.Context, mediaID string) (Media, error)
+method (*HTTPClient) GetMentionedComment(ctx context.Context, igUserID string, commentID string) (MentionedComment, error)
+method (*HTTPClient) GetMentionedMedia(ctx context.Context, igUserID string, mediaID string) (MentionedMedia, error)
 method (*HTTPClient) HideComment(ctx context.Context, commentID string, hide bool) error
+method (*HTTPClient) ListCollabInvites(ctx context.Context, igUserID string, limit int, after string) (CollabInvitesPage, error)
 method (*HTTPClient) ListComments(ctx context.Context, mediaID string, limit int, after string) (CommentsPage, error)
 method (*HTTPClient) ListConversations(ctx context.Context, igUserID string, limit int, after string) (ConversationsPage, error)
 method (*HTTPClient) ListMedia(ctx context.Context, limit int, after string) (Page[Media], error)
 method (*HTTPClient) ListReplies(ctx context.Context, commentID string) ([]Comment, error)
+method (*HTTPClient) ListTags(ctx context.Context, igUserID string, limit int, after string) (Page[TaggedMedia], error)
 method (*HTTPClient) Me(ctx context.Context) (Me, error)
 method (*HTTPClient) MeByID(ctx context.Context, igUserID string) (Me, error)
 method (*HTTPClient) PageAccounts(ctx context.Context) ([]AccountRef, error)
@@ -151,7 +300,12 @@ method (*HTTPClient) Publish(ctx context.Context, creationID string) (string, er
 method (*HTTPClient) PublishingLimit(ctx context.Context) (PublishingLimit, error)
 method (*HTTPClient) RefreshToken(ctx context.Context) (LongLivedToken, error)
 method (*HTTPClient) ReplyComment(ctx context.Context, commentID string, text string) (string, error)
+method (*HTTPClient) RespondCollabInvite(ctx context.Context, igUserID string, mediaID string, accept bool) error
+method (*HTTPClient) SearchHashtag(ctx context.Context, igUserID string, normalizedTag string) (HashtagSearchResult, error)
 method (*HTTPClient) SendMessage(ctx context.Context, igUserID string, recipient string, text string, tag string) (string, error)
+method (*HTTPClient) SendPrivateReply(ctx context.Context, dmBase string, commentID string, text string) (string, error)
+method (*HTTPClient) SetCommentsEnabled(ctx context.Context, mediaID string, enabled bool) error
+method (BusinessPageDiscoverer) DiscoverPageAccounts(ctx context.Context, grantedScopes []string) (PageDiscoveryResult, error)
 method (Client) AssignedAccounts(ctx context.Context) ([]AccountRef, error)
 method (Client) DebugToken(ctx context.Context, inputToken string) (TokenDebug, error)
 method (Client) DeleteComment(ctx context.Context, commentID string) error
@@ -172,14 +326,32 @@ method (Client) PublishingLimit(ctx context.Context) (PublishingLimit, error)
 method (Client) RefreshToken(ctx context.Context) (LongLivedToken, error)
 method (Client) ReplyComment(ctx context.Context, commentID string, text string) (string, error)
 method (Client) SendMessage(ctx context.Context, igUserID string, recipient string, text string, tag string) (string, error)
+method (DiscoveryClient) BusinessDiscovery(ctx context.Context, igUserID string, username string, mediaLimit int, after string) (BusinessDiscoveryResult, error)
+method (DiscoveryClient) GetHashtagMedia(ctx context.Context, igUserID string, hashtagID string, kind string, limit int, after string) (Page[HashtagMedia], error)
+method (DiscoveryClient) GetMedia(ctx context.Context, mediaID string) (MediaDetail, error)
+method (DiscoveryClient) GetMentionedComment(ctx context.Context, igUserID string, commentID string) (MentionedComment, error)
+method (DiscoveryClient) GetMentionedMedia(ctx context.Context, igUserID string, mediaID string) (MentionedMedia, error)
+method (DiscoveryClient) ListTags(ctx context.Context, igUserID string, limit int, after string) (Page[TaggedMedia], error)
+method (DiscoveryClient) SearchHashtag(ctx context.Context, igUserID string, normalizedTag string) (HashtagSearchResult, error)
+method (EngagementClient) DeleteMedia(ctx context.Context, mediaID string) error
+method (EngagementClient) GetMediaSummary(ctx context.Context, mediaID string) (Media, error)
+method (EngagementClient) ListCollabInvites(ctx context.Context, igUserID string, limit int, after string) (CollabInvitesPage, error)
+method (EngagementClient) RespondCollabInvite(ctx context.Context, igUserID string, mediaID string, accept bool) error
+method (EngagementClient) SendPrivateReply(ctx context.Context, dmBase string, commentID string, text string) (string, error)
+method (EngagementClient) SetCommentsEnabled(ctx context.Context, mediaID string, enabled bool) error
 method (InsightsRequest) Validate(now time.Time) (InsightsRequest, error)
 method (Publisher) ContainerStatus(ctx context.Context, id string) (ContainerStatus, string, error)
 method (Publisher) CreateContainer(ctx context.Context, s ContainerSpec) (string, error)
 method (Publisher) Permalink(ctx context.Context, mediaID string) (string, error)
 method (Publisher) Publish(ctx context.Context, creationID string) (mediaID string, err error)
 type AccountRef struct
+type BusinessDiscoveryMedia struct
+type BusinessDiscoveryResult struct
+type BusinessPageDiscoverer interface
 type Client interface
 type ClientConfig struct
+type CollabInvite struct
+type CollabInvitesPage = Page[CollabInvite]
 type Comment struct
 type CommentsPage = Page[Comment]
 type ContainerSpec struct
@@ -189,31 +361,57 @@ type ConversationsPage = Page[Conversation]
 type DMMessage struct
 type DMParticipant struct
 type DMRateLimiter struct
+type DiscoveryClient interface
+type EngagementClient interface
 type ExchangeCodeRequest struct
 type HTTPClient struct
+type HashtagMedia struct
+type HashtagSearchResult struct
+type InsightBreakdownValue struct
 type InsightMetric struct
 type InsightPoint struct
+type InsightWarning struct
 type Insights struct
+type InsightsQueryGroup struct
 type InsightsRequest struct
 type LongLivedToken struct
 type Me struct
 type Media struct
+type MediaChild struct
+type MediaDetail struct
+type MentionedComment struct
+type MentionedCommentMedia struct
+type MentionedMedia struct
+type PageDiscoveryResult struct
+type PageDiscoveryWarning struct
 type Page[T any] struct
 type Profile struct
 type Publisher interface
 type PublishingLimit struct
 type RefreshStrategy string
+type TaggedMedia struct
 type TokenDebug struct
 type TokenType string
+type TrialParams struct
+type UserTag struct
 var AllTools []string
 var AllowedAccountMetrics map[string]bool
+var AllowedInsightsBreakdowns map[string]bool
+var AllowedInsightsMetricTypes map[string]bool
+var AllowedInsightsPeriods map[string]bool
+var AllowedInsightsTimeframes map[string]bool
 var AllowedMediaMetrics map[string]bool
+var CollabInviteFields []string
 var CommentFields []string
 var CommentGetFields []string
 var DMTools []string
 var DefaultAccountMetrics []string
 var DefaultMediaMetrics []string
+var DemographicMetrics map[string]bool
+var LifetimeOnlyMetrics map[string]bool
 var MeFields []string
 var MediaFields []string
+var ReelsOnlyMediaMetrics map[string]bool
 var RetiredMetrics map[string]string
+var TotalValueOnlyAccountMetrics map[string]bool
 var W4Tools []string

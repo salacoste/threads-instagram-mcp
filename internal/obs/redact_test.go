@@ -37,6 +37,7 @@ func TestRedactHandler_DenyListKeys(t *testing.T) {
 		"refresh_token",
 		"client_secret",
 		"app_secret",
+		"appsecret_proof",
 		"secret",
 		"password",
 		"authorization",
@@ -216,6 +217,18 @@ func TestRedactHandler_URLQuerySecrets(t *testing.T) {
 			input:     "GET https://example.com/cb?error_code=500&code=abc123#done",
 			forbidden: []string{"abc123"},
 			wantKeep:  []string{"error_code=500", "code=[REDACTED]#done"},
+		},
+		{
+			name:      "appsecret_proof_query_param",
+			input:     "https://graph.facebook.com/v22.0/me?fields=id&appsecret_proof=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			forbidden: []string{"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+			wantKeep:  []string{"fields=id", "appsecret_proof=[REDACTED]"},
+		},
+		{
+			name:      "appsecret_proof_first_param_uppercase",
+			input:     "https://graph.instagram.com/v22.0/me?APPSECRET_PROOF=deadbeefcafebabe&limit=10",
+			forbidden: []string{"deadbeefcafebabe"},
+			wantKeep:  []string{"APPSECRET_PROOF=[REDACTED]", "limit=10"},
 		},
 	}
 

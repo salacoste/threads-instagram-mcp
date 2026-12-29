@@ -135,6 +135,12 @@ var codeTable = []CodeInfo{
 		Hint:      "A dependency is temporarily unavailable; wait a few seconds and call again.",
 	},
 	{
+		Code:      CodeUnsupportedProfile,
+		Category:  CategoryPermission,
+		Retryable: false,
+		Hint:      "This tool or parameter is not supported by the account's Instagram auth profile; reconnect with a supported profile (fb_login_page or unified).",
+	},
+	{
 		Code:      CodeUpstreamError,
 		Category:  CategoryUpstream,
 		Retryable: false,

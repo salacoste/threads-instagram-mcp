@@ -1,0 +1,21 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/documentation/threads/location-tagging",
+  "_redacted": true,
+  "_endpoint": "keyword_search",
+  "_status": 200,
+  "body": {
+    "data": [
+      {
+        "id": "104022926303756",
+        "name": "Tokyo",
+        "address": "Tokyo, Japan",
+        "city": "Tokyo",
+        "country": "Japan",
+        "latitude": 35.6762,
+        "longitude": 139.6503,
+        "postal_code": "100-0001"
+      }
+    ]
+  }
+}

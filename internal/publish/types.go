@@ -222,7 +222,8 @@ func BucketForKind(kind domain.Kind) (domain.Bucket, bool) {
 	case domain.KindIGPublish:
 		return domain.BucketIGPosts, true
 	case domain.KindHideReply, domain.KindUnhideReply, domain.KindReviewReply, domain.KindDisconnect,
-		domain.KindIGCommentReply, domain.KindIGCommentHide, domain.KindIGCommentDelete, domain.KindIGDMSend:
+		domain.KindIGCommentReply, domain.KindIGCommentHide, domain.KindIGCommentDelete, domain.KindIGDMSend,
+		domain.KindIGPrivateReply, domain.KindIGToggleComments, domain.KindIGDeleteMedia, domain.KindIGCollabRespond:
 		return "", false
 	default:
 		return "", false
@@ -361,6 +362,30 @@ func decodeIntent(kind domain.Kind, raw string) (domain.Intent, error) {
 		var intent domain.IGDMSend
 		if err := json.Unmarshal([]byte(raw), &intent); err != nil {
 			return nil, fmt.Errorf("decode ig_dm_send intent: %w", err)
+		}
+		return intent, nil
+	case domain.KindIGPrivateReply:
+		var intent domain.IGPrivateReply
+		if err := json.Unmarshal([]byte(raw), &intent); err != nil {
+			return nil, fmt.Errorf("decode ig_private_reply intent: %w", err)
+		}
+		return intent, nil
+	case domain.KindIGToggleComments:
+		var intent domain.IGToggleComments
+		if err := json.Unmarshal([]byte(raw), &intent); err != nil {
+			return nil, fmt.Errorf("decode ig_toggle_comments intent: %w", err)
+		}
+		return intent, nil
+	case domain.KindIGDeleteMedia:
+		var intent domain.IGDeleteMedia
+		if err := json.Unmarshal([]byte(raw), &intent); err != nil {
+			return nil, fmt.Errorf("decode ig_delete_media intent: %w", err)
+		}
+		return intent, nil
+	case domain.KindIGCollabRespond:
+		var intent domain.IGCollabRespond
+		if err := json.Unmarshal([]byte(raw), &intent); err != nil {
+			return nil, fmt.Errorf("decode ig_collab_respond intent: %w", err)
 		}
 		return intent, nil
 	default:

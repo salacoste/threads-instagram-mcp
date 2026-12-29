@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
+	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/graph"
 )
 
@@ -38,6 +39,10 @@ type ThreadsAPI interface {
 	ExchangeCode(ctx context.Context, req ExchangeCodeRequest) (ShortLivedToken, error)
 	ExchangeLongLived(ctx context.Context, shortToken, clientSecret string) (LongLivedToken, error)
 	RefreshToken(ctx context.Context, token string) (LongLivedToken, error)
+	ProfileLookup(ctx context.Context, token, username string) (PublicProfile, error)
+	ProfilePosts(ctx context.Context, token, username string, limit int, after string) (PostPage, error)
+	SearchLocations(ctx context.Context, token, query string, lat, lng *float64) ([]Location, error)
+	GetLocation(ctx context.Context, token, locationID string) (Location, error)
 }
 
 // Client implements ThreadsAPI on top of *graph.Client.
@@ -373,7 +378,7 @@ func (c *Client) CreateContainer(ctx context.Context, token, userID string, req 
 		}
 		form.Set("text_attachment", string(b))
 	}
-	if req.IsMadeWithAI {
+	if req.IsMadeWithAI && !req.IsCarouselItem {
 		form.Set("is_ai_generated", "true")
 	}
 	if req.LocationID != "" {
@@ -381,6 +386,19 @@ func (c *Client) CreateContainer(ctx context.Context, token, userID string, req 
 	}
 	if req.EnableReplyApprovals {
 		form.Set("enable_reply_approvals", "true")
+	}
+	if req.CrossreshareToIG && !req.IsCarouselItem {
+		form.Set("crossreshare_to_ig", "true")
+		if req.CrossreshareToIGDarkMode {
+			form.Set("crossreshare_to_ig_dark_mode", "true")
+		}
+	}
+	if len(req.AllowlistedCountryCodes) > 0 && !req.IsCarouselItem {
+		b, err := json.Marshal(req.AllowlistedCountryCodes)
+		if err != nil {
+			return "", fmt.Errorf("encode allowlisted_country_codes: %w", err)
+		}
+		form.Set("allowlisted_country_codes", string(b))
 	}
 	var resp struct {
 		ID string `json:"id"`
@@ -594,6 +612,141 @@ func (c *Client) RefreshToken(ctx context.Context, token string) (LongLivedToken
 	var out LongLivedToken
 	if err := c.Graph.Get(ctx, "refresh_access_token", token, q, &out); err != nil {
 		return LongLivedToken{}, err
+	}
+	return out, nil
+}
+
+const profileDiscoveryHint = "Looking up public Threads profiles requires the threads_profile_discovery permission (Standard Access is limited to Meta test accounts; request Advanced Access in Meta App Review for public profiles with >=100 followers)."
+
+// ProfileLookup fetches a public Threads profile by username via GET /profile_lookup (FR-210).
+func (c *Client) ProfileLookup(ctx context.Context, token, username string) (PublicProfile, error) {
+	u := strings.TrimPrefix(strings.TrimSpace(username), "@")
+	q := url.Values{}
+	q.Set("username", u)
+	q.Set("fields", strings.Join(PublicProfileFields, ","))
+	var out PublicProfile
+	if err := c.Graph.Get(ctx, "profile_lookup", token, q, &out); err != nil {
+		return PublicProfile{}, enrichProfileDiscoveryError(err)
+	}
+	return out, nil
+}
+
+// ProfilePosts lists public posts for a Threads username via GET /profile_posts (FR-210).
+func (c *Client) ProfilePosts(ctx context.Context, token, username string, limit int, after string) (PostPage, error) {
+	u := strings.TrimPrefix(strings.TrimSpace(username), "@")
+	q := url.Values{}
+	q.Set("username", u)
+	q.Set("fields", strings.Join(DefaultPostFields, ","))
+	if limit > 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	if after != "" {
+		q.Set("after", after)
+	}
+	var resp struct {
+		Data   []Post  `json:"data"`
+		Paging *paging `json:"paging,omitempty"`
+	}
+	if err := c.Graph.Get(ctx, "profile_posts", token, q, &resp); err != nil {
+		return PostPage{}, enrichProfileDiscoveryError(err)
+	}
+	if resp.Data == nil {
+		resp.Data = []Post{}
+	}
+	return PostPage{Posts: resp.Data, NextCursor: resp.Paging.nextCursor()}, nil
+}
+
+func enrichProfileDiscoveryError(err error) error {
+	e, ok := errs.As(err)
+	if !ok {
+		return err
+	}
+	switch e.Code {
+	case errs.CodeMissingScope, errs.CodeAccountIneligible, errs.CodeNotFound, errs.CodeInvalidArgument, errs.CodeUpstreamError:
+		if strings.Contains(e.Hint, "threads_profile_discovery") {
+			return err
+		}
+		cp := *e
+		if cp.Hint != "" {
+			cp.Hint = cp.Hint + " " + profileDiscoveryHint
+		} else {
+			cp.Hint = profileDiscoveryHint
+		}
+		return &cp
+	case errs.CodeConflict, errs.CodeInternal, errs.CodeUnavailable, errs.CodeToolDisabled,
+		errs.CodeAccountRequired, errs.CodeConfirmationCodeInvalid, errs.CodeConfirmationDenied,
+		errs.CodeConfirmationMismatch, errs.CodeKEKUnavailable, errs.CodeRateLimited,
+		errs.CodeReauthRequired, errs.CodeCircuitOpen, errs.CodeMediaInvalid,
+		errs.CodeMediaUnreachable, errs.CodeQuotaExceeded, errs.CodeURLBlocked,
+		errs.CodeApprovalExpired, errs.CodeApprovalUsed, errs.CodePolicyViolation,
+		errs.CodeUnsupportedProfile:
+		return err
+	default:
+		return err
+	}
+}
+
+// SearchLocations searches Threads locations via GET /location_search (FR-211).
+// It sends q= first and automatically falls back to query= if Meta rejects q= with a parameter error.
+func (c *Client) SearchLocations(ctx context.Context, token, query string, lat, lng *float64) ([]Location, error) {
+	trimmed := strings.TrimSpace(query)
+	base := url.Values{}
+	base.Set("fields", strings.Join(DefaultLocationFields, ","))
+	if lat != nil {
+		base.Set("latitude", strconv.FormatFloat(*lat, 'f', -1, 64))
+	}
+	if lng != nil {
+		base.Set("longitude", strconv.FormatFloat(*lng, 'f', -1, 64))
+	}
+
+	q := make(url.Values, len(base)+1)
+	for k, v := range base {
+		q[k] = v
+	}
+	if trimmed != "" {
+		q.Set("q", trimmed)
+	}
+
+	var resp struct {
+		Data []Location `json:"data"`
+	}
+	err := c.Graph.Get(ctx, "location_search", token, q, &resp)
+	if err != nil && trimmed != "" && isLocationParamError(err) {
+		fallback := make(url.Values, len(base)+1)
+		for k, v := range base {
+			fallback[k] = v
+		}
+		fallback.Set("query", trimmed)
+		resp.Data = nil
+		err = c.Graph.Get(ctx, "location_search", token, fallback, &resp)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if resp.Data == nil {
+		resp.Data = []Location{}
+	}
+	return resp.Data, nil
+}
+
+func isLocationParamError(err error) bool {
+	e, ok := errs.As(err)
+	if !ok {
+		return false
+	}
+	if e.Code == errs.CodeInvalidArgument {
+		return true
+	}
+	return e.Upstream != nil && e.Upstream.Code == 100
+}
+
+// GetLocation fetches a single Threads location by ID via GET /{location_id} (FR-211).
+func (c *Client) GetLocation(ctx context.Context, token, locationID string) (Location, error) {
+	q := url.Values{}
+	q.Set("fields", strings.Join(DefaultLocationFields, ","))
+	var out Location
+	if err := c.Graph.Get(ctx, strings.TrimSpace(locationID), token, q, &out); err != nil {
+		return Location{}, err
 	}
 	return out, nil
 }

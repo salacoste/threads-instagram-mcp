@@ -7,5 +7,10 @@
   "remaining": 47,
   "resets_at": null,
   "source": "api",
-  "fetched_at": "2026-12-01T00:00:00Z"
+  "fetched_at": "2026-12-01T00:00:00Z",
+  "hashtag_budget": {
+    "limit": 30,
+    "remaining": 30,
+    "used": 0
+  }
 }

@@ -1,3 +1,12 @@
+const IGHashtagBudgetLimit untyped int = 30
+const IGHashtagBudgetWindow time.Duration = 604800000000000
+field HashtagBudgetResult.Cached bool
+field HashtagBudgetResult.HashtagID string
+field HashtagBudgetResult.Status HashtagBudgetStatus
+field HashtagBudgetStatus.Limit int "json:\"limit\""
+field HashtagBudgetStatus.Remaining int "json:\"remaining\""
+field HashtagBudgetStatus.ResetsAt time.Time "json:\"resets_at,omitempty\""
+field HashtagBudgetStatus.Used int "json:\"used\""
 field OpPatch.ApprovedAt time.Time
 field OpPatch.ApprovedBy string
 field OpPatch.Attempts int
@@ -10,6 +19,7 @@ field OpPatch.ScheduledAt time.Time
 field Repos.Operations Operations
 func IsRetryable(err error) bool
 func Migrate(ctx context.Context, db *DB) error
+func NewHashtagBudgetStore(db *DB) *HashtagBudgetStore
 func Open(ctx context.Context, dsn string, opts ...Option) (*DB, error)
 func WithBeforeCommit(fn func() error) Option
 func WithClock(c github.com/salacoste/threads-instagram-mcp/internal/clock.Clock) Option
@@ -19,12 +29,17 @@ method (*DB) InTx(ctx context.Context, fn func(Repos) error) error
 method (*DB) Operations() Operations
 method (*DB) SQL() *database/sql.DB
 method (*DB) SerializeWrite(ctx context.Context, tx *database/sql.Tx, key string) error
+method (*HashtagBudgetStore) BudgetStatus(ctx context.Context, principalID string, accountID string, now time.Time) (HashtagBudgetStatus, error)
+method (*HashtagBudgetStore) LookupOrReserve(ctx context.Context, principalID string, accountID string, normalizedTag string, now time.Time, fetchIDFn func(ctx context.Context) (string, error)) (HashtagBudgetResult, error)
 method (Operations) Get(ctx context.Context, id string) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
 method (Operations) Insert(ctx context.Context, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) error
 method (Operations) ListStuck(ctx context.Context, phases []github.com/salacoste/threads-instagram-mcp/internal/domain.Phase, olderThan time.Time) ([]github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
 method (Operations) Transition(ctx context.Context, id string, from github.com/salacoste/threads-instagram-mcp/internal/domain.Phase, to github.com/salacoste/threads-instagram-mcp/internal/domain.Phase, patch OpPatch) error
 method (Tx) InTx(ctx context.Context, fn func(Repos) error) error
 type DB struct
+type HashtagBudgetResult struct
+type HashtagBudgetStatus struct
+type HashtagBudgetStore struct
 type OpPatch struct
 type Operations interface
 type Option func(*options)

@@ -3,7 +3,11 @@ package accounts_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -314,5 +318,116 @@ func TestFlow_IGClient_HostBinding(t *testing.T) {
 	unifiedCall := mf.Inspect().Calls()[beforeUnified]
 	if unifiedCall.Host != "graph.facebook.com" || !strings.HasPrefix(unifiedCall.Path, "/v22.0/") {
 		t.Errorf("unified call = (%s, %s), want (graph.facebook.com, /v22.0/...)", unifiedCall.Host, unifiedCall.Path)
+	}
+}
+
+type igRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f igRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func igJSONResp(status int, body string) *http.Response {
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+// T-24-05-3
+// FR-220 AC2
+func TestFlow_IGConnectFBLoginPage_BusinessManagerDiscoveryAndWarning(t *testing.T) {
+	ctx := context.Background()
+	clk := testkit.FixedClock(testkit.T0)
+	db := testkit.NewDB(t)
+	idg := testkit.SeqIDGen()
+	secReg := obs.NewSecretRegistry()
+	env := secrets.NewEnvelope(secrets.StaticKEK("kek_test", bytes.Repeat([]byte{0x44}, secrets.KEKSize)))
+	toks := accounts.NewTokenStore(db.DB, env, clk, secReg)
+	al := audit.NewLog(db.DB, audit.WithClock(clk), audit.WithRegistry(secReg))
+
+	fixBytes, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "instagram", "businesses_pages.json"))
+	if err != nil {
+		t.Fatalf("read businesses_pages.json: %v", err)
+	}
+	var fix struct {
+		Body struct {
+			Businesses  json.RawMessage `json:"businesses"`
+			OwnedPages  json.RawMessage `json:"owned_pages"`
+			ClientPages json.RawMessage `json:"client_pages"`
+		} `json:"body"`
+	}
+	if err := json.Unmarshal(fixBytes, &fix); err != nil {
+		t.Fatalf("unmarshal businesses_pages.json: %v", err)
+	}
+
+	reg := accounts.NewRegistry(
+		db.DB,
+		toks,
+		clk,
+		idg,
+		accounts.WithIGDoer(&http.Client{Transport: igRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			p := strings.TrimPrefix(r.URL.Path, "/v22.0/")
+			switch p {
+			case "debug_token":
+				return igJSONResp(http.StatusOK, `{
+					"data": {
+						"is_valid": true,
+						"user_id": "fb_user_1",
+						"expires_at": 1800000000,
+						"scopes": ["instagram_basic", "pages_show_list", "business_management"]
+					}
+				}`), nil
+			case "me/accounts":
+				return igJSONResp(http.StatusOK, `{
+					"data": [
+						{"id": "109876543210101", "name": "BM Owned Page 1", "access_token": "FAKE_PAGE_TOK_BM_0101", "instagram_business_account": {"id": "17841400000020001"}}
+					]
+				}`), nil
+			case "me/businesses":
+				return igJSONResp(http.StatusOK, string(fix.Body.Businesses)), nil
+			case "biz_100001/owned_pages":
+				return igJSONResp(http.StatusOK, string(fix.Body.OwnedPages)), nil
+			case "biz_100001/client_pages":
+				return igJSONResp(http.StatusOK, string(fix.Body.ClientPages)), nil
+			case "17841400000020001":
+				return igJSONResp(http.StatusOK, `{"id":"17841400000020001","username":"bm_owned_ig","account_type":"BUSINESS"}`), nil
+			case "17841400000020002":
+				return igJSONResp(http.StatusOK, `{"id":"17841400000020002","username":"bm_client_ig","account_type":"MEDIA_CREATOR"}`), nil
+			default:
+				return igJSONResp(http.StatusNotFound, `{"error":{"message":"unexpected","code":100}}`), nil
+			}
+		})}),
+		accounts.WithAuditLog(al),
+	)
+
+	refs, err := reg.ConnectInstagram(ctx, domain.AuthFBLoginPage, accounts.Credential{
+		PrincipalID: "local",
+		AccessToken: "FAKE_FB_BM_USER_TOK",
+	})
+	if err != nil {
+		t.Fatalf("ConnectInstagram(fb_login_page with BM): %v", err)
+	}
+	if len(refs) != 2 {
+		t.Fatalf("len(refs) = %d, want 2 (deduped across /me/accounts + owned_pages + client_pages)", len(refs))
+	}
+	if refs[0].MetaUserID != "17841400000020001" || refs[1].MetaUserID != "17841400000020002" {
+		t.Errorf("refs MetaUserIDs = (%s, %s)", refs[0].MetaUserID, refs[1].MetaUserID)
+	}
+
+	// Verify structured warning was recorded in audit_log for client_pages missing page access_token.
+	var warnCount int
+	var warnDetail string
+	if err := db.SQL().QueryRowContext(ctx,
+		`SELECT COUNT(*), COALESCE(MAX(detail_json), '') FROM audit_log WHERE action = 'account.page_discovery_warning'`,
+	).Scan(&warnCount, &warnDetail); err != nil {
+		t.Fatalf("query audit_log: %v", err)
+	}
+	if warnCount != 1 {
+		t.Fatalf("page discovery warning audit count = %d, want 1", warnCount)
+	}
+	if !strings.Contains(warnDetail, "missing_page_access_token") || !strings.Contains(warnDetail, "109876543210102") {
+		t.Errorf("unexpected warning detail_json: %s", warnDetail)
 	}
 }

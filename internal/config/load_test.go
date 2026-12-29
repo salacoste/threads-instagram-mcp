@@ -196,3 +196,129 @@ func wantToolsets(t *testing.T, c config.Config, want []string) {
 		t.Errorf("Toolsets = %v, want %v", c.Toolsets, want)
 	}
 }
+
+func TestLoad_SchedulerMissedGraceMinutes(t *testing.T) {
+	const envMissedGrace = "THREADS_INSTAGRAM_MCP_MISSED_GRACE_MINUTES"
+
+	cases := []struct {
+		name      string
+		src       config.Sources
+		wantGrace int
+		wantKey   string
+	}{
+		{
+			name:      "default-60",
+			src:       config.Sources{},
+			wantGrace: 60,
+		},
+		{
+			name:      "yaml-override",
+			src:       config.Sources{File: []byte("scheduler:\n  missed_grace_minutes: 30\n")},
+			wantGrace: 30,
+		},
+		{
+			name: "env-beats-yaml",
+			src: config.Sources{
+				File: []byte("scheduler:\n  missed_grace_minutes: 30\n"),
+				Env:  map[string]string{envMissedGrace: "45"},
+			},
+			wantGrace: 45,
+		},
+		{
+			name: "flag-equals-beats-env",
+			src: config.Sources{
+				File: []byte("scheduler:\n  missed_grace_minutes: 30\n"),
+				Env:  map[string]string{envMissedGrace: "45"},
+				Args: []string{"--missed-grace-minutes=15"},
+			},
+			wantGrace: 15,
+		},
+		{
+			name: "flag-space-value",
+			src: config.Sources{
+				Args: []string{"--missed-grace-minutes", "20"},
+			},
+			wantGrace: 20,
+		},
+		{
+			name:      "min-boundary-1",
+			src:       config.Sources{Args: []string{"--missed-grace-minutes=1"}},
+			wantGrace: 1,
+		},
+		{
+			name:      "max-boundary-1440",
+			src:       config.Sources{Args: []string{"--missed-grace-minutes=1440"}},
+			wantGrace: 1440,
+		},
+		{
+			name:    "reject-zero-yaml",
+			src:     config.Sources{File: []byte("scheduler:\n  missed_grace_minutes: 0\n")},
+			wantKey: "scheduler.missed_grace_minutes",
+		},
+		{
+			name:    "reject-negative-env",
+			src:     config.Sources{Env: map[string]string{envMissedGrace: "-5"}},
+			wantKey: "scheduler.missed_grace_minutes",
+		},
+		{
+			name:    "reject-above-max-flag",
+			src:     config.Sources{Args: []string{"--missed-grace-minutes=1441"}},
+			wantKey: "scheduler.missed_grace_minutes",
+		},
+		{
+			name:    "reject-non-int-yaml",
+			src:     config.Sources{File: []byte("scheduler:\n  missed_grace_minutes: fast\n")},
+			wantKey: "scheduler.missed_grace_minutes",
+		},
+		{
+			name:    "reject-non-int-env",
+			src:     config.Sources{Env: map[string]string{envMissedGrace: "abc"}},
+			wantKey: "scheduler.missed_grace_minutes",
+		},
+		{
+			name:    "reject-non-int-flag",
+			src:     config.Sources{Args: []string{"--missed-grace-minutes=abc"}},
+			wantKey: "scheduler.missed_grace_minutes",
+		},
+		{
+			name:    "reject-missing-flag-value",
+			src:     config.Sources{Args: []string{"--missed-grace-minutes"}},
+			wantKey: "scheduler.missed_grace_minutes",
+		},
+		{
+			name:    "reject-unknown-scheduler-subkey",
+			src:     config.Sources{File: []byte("scheduler:\n  unknown_key: 1\n")},
+			wantKey: "scheduler.unknown_key",
+		},
+		{
+			name:    "reject-non-mapping-scheduler",
+			src:     config.Sources{File: []byte("scheduler: 10\n")},
+			wantKey: "scheduler",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := config.Load(tc.src)
+			if tc.wantKey == "" {
+				if err != nil {
+					t.Fatalf("Load() = %v, want nil", err)
+				}
+				if got.Scheduler.MissedGraceMinutes != tc.wantGrace {
+					t.Errorf("Scheduler.MissedGraceMinutes = %d, want %d", got.Scheduler.MissedGraceMinutes, tc.wantGrace)
+				}
+				return
+			}
+			var ke *config.KeyError
+			if !errors.As(err, &ke) {
+				t.Fatalf("Load() error = %v (%T), want *config.KeyError", err, err)
+			}
+			if ke.Key != tc.wantKey {
+				t.Errorf("KeyError.Key = %q, want %q", ke.Key, tc.wantKey)
+			}
+			if ke.Hint == "" {
+				t.Error("KeyError.Hint is empty")
+			}
+		})
+	}
+}

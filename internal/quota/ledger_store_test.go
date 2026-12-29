@@ -295,6 +295,7 @@ func TestLedger_I4_ApplyPhaseTable(t *testing.T) {
 		domain.FAILED:            "released",
 		domain.CANCELLED:         "released",
 		domain.EXPIRED:           "released",
+		domain.MISSED:            "released",
 		domain.PREPARED:          "reserved",
 		domain.APPROVED:          "reserved",
 		domain.SCHEDULED:         "reserved",

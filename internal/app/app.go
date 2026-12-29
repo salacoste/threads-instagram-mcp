@@ -729,9 +729,10 @@ func serveHTTPMode(
 		accounts.WithIGBaseURL(metaBaseURL),
 	)
 	thClient := threads.New(&graph.Client{
-		BaseURL: metaBaseURL,
-		Doer:    &http.Client{Timeout: 30 * time.Second},
-		Clock:   clk,
+		BaseURL:   metaBaseURL,
+		Doer:      &http.Client{Timeout: 30 * time.Second},
+		Clock:     clk,
+		AppSecret: sf.metaAppSecret,
 	})
 	connector := accounts.NewConnector(db, acctReg, tokStore, thClient, clk, accounts.OAuthConfig{
 		ClientID:        sf.metaAppID,
@@ -864,15 +865,17 @@ func serveHTTPMode(
 	proxyAudit = srv.OpsAuditHook().RecordOpEvent
 
 	sched.Register(jobs.KindPublishScheduled, publish.NewScheduledHandler(publish.ScheduledDeps{
-		DB:        db,
-		Exec:      executor,
-		Guard:     guard,
-		Accounts:  acctReg,
-		Codec:     &stateCodec,
-		Enqueuer:  sched,
-		Notifier:  notifAdapter,
-		AuditHook: auditAdapter,
-		Clock:     clk,
+		DB:          db,
+		Exec:        executor,
+		Guard:       guard,
+		Accounts:    acctReg,
+		Codec:       &stateCodec,
+		Enqueuer:    sched,
+		Notifier:    notifAdapter,
+		AuditHook:   auditAdapter,
+		AuditLog:    auditLog,
+		MissedGrace: time.Duration(cfg.Scheduler.MissedGraceMinutes) * time.Minute,
+		Clock:       clk,
 	}))
 	sched.Register(jobs.KindExecuteApproved, publish.NewApprovedHandler(publish.ApprovedDeps{
 		DB:        db,

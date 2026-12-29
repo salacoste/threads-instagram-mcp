@@ -255,6 +255,22 @@ func (r *Reconciler) ReconcileOne(ctx context.Context, opID string) (domain.Oper
 		return r.reconcileIGCommentDeleteOp(ctx, op, in)
 	case domain.IGDMSend:
 		return r.reconcileIGDMSendOp(ctx, op, in)
+	case domain.IGDeleteMedia:
+		return r.ReconcileIGDeleteMedia(ctx, op, in)
+	case domain.IGPrivateReply, domain.IGToggleComments, domain.IGCollabRespond:
+		// Non-idempotent / write-only engagement ops never blindly retry on OUTCOME_UNKNOWN;
+		// self-loop until maxAttempts so human can verify on Instagram.
+		if op.Attempts+1 >= r.maxAttempts {
+			oe := OpError{
+				Code:      string(errs.CodeUpstreamError),
+				Kind:      string(errs.CodeUpstreamError),
+				Message:   fmt.Sprintf("Instagram %s outcome remained unknown after %d reconcile attempts", op.Kind, r.maxAttempts),
+				Hint:      "Check Instagram manually to verify whether the action completed before retrying.",
+				Retryable: false,
+			}
+			return r.failReconcile(context.WithoutCancel(ctx), op, oe, "")
+		}
+		return r.selfLoopReconcile(context.WithoutCancel(ctx), op, "outcome unknown; awaiting manual verification", "", "")
 	case domain.PostIntent:
 		if r.api == nil || r.tokens == nil {
 			return domain.Operation{}, errs.New(errs.CodeInternal, "reconciler is not initialized")
@@ -355,9 +371,9 @@ func (r *Reconciler) reconcileContainerOp(
 				return failErr
 			}
 
-			permalink := fetchPermalinkBestEffort(persistCtx, r.api, token, mediaID)
+			permalink, warnReason := fetchPermalinkWithWarning(persistCtx, r.api, token, mediaID)
 			var okErr error
-			resultOp, okErr = r.publishReconcile(persistCtx, op, mediaID, permalink, "", rec.ContainerID, stagedIDs)
+			resultOp, okErr = r.publishReconcileWithReason(persistCtx, op, mediaID, permalink, "", rec.ContainerID, warnReason, stagedIDs)
 			return okErr
 
 		case "EXPIRED", "ERROR":
@@ -514,7 +530,8 @@ func (r *Reconciler) reconcileChainOp(ctx context.Context, op domain.Operation, 
 				domain.CONTAINER_READY,
 				domain.PUBLISHING,
 				domain.CANCELLED,
-				domain.EXPIRED:
+				domain.EXPIRED,
+				domain.MISSED:
 				return errs.New(errs.CodeInternal, fmt.Sprintf("unexpected chain reconcile end phase %s", endPhase))
 			default:
 				return errs.New(errs.CodeInternal, fmt.Sprintf("unexpected chain reconcile end phase %s", endPhase))
@@ -595,9 +612,9 @@ func (r *Reconciler) reconcileRepostOp(ctx context.Context, op domain.Operation,
 			return failErr
 		}
 
-		permalink := fetchPermalinkBestEffort(persistCtx, r.api, token, repostID)
+		permalink, warnReason := fetchPermalinkWithWarning(persistCtx, r.api, token, repostID)
 		var okErr error
-		resultOp, okErr = r.publishReconcile(persistCtx, op, repostID, permalink, "", "", nil)
+		resultOp, okErr = r.publishReconcileWithReason(persistCtx, op, repostID, permalink, "", "", warnReason, nil)
 		return okErr
 	})
 	if useErr != nil {
@@ -901,6 +918,19 @@ func (r *Reconciler) publishReconcile(
 	mediaID, permalink, containerIDsJSON, containerID string,
 	stagedIDs []string,
 ) (domain.Operation, error) {
+	reason := ""
+	if domain.Kind(op.Kind) == domain.KindIGPublish && strings.TrimSpace(mediaID) != "" && strings.TrimSpace(permalink) == "" {
+		reason = "permalink_fetch_failed"
+	}
+	return r.publishReconcileWithReason(ctx, op, mediaID, permalink, containerIDsJSON, containerID, reason, stagedIDs)
+}
+
+func (r *Reconciler) publishReconcileWithReason(
+	ctx context.Context,
+	op domain.Operation,
+	mediaID, permalink, containerIDsJSON, containerID, reason string,
+	stagedIDs []string,
+) (domain.Operation, error) {
 	patch := store.OpPatch{
 		ContainerIDsJSON: containerIDsJSON,
 		MediaID:          mediaID,
@@ -908,7 +938,7 @@ func (r *Reconciler) publishReconcile(
 	}
 	if err := transitionAndRecord(ctx, r.db, r.clk, r.notifier, r.auditHook, op,
 		domain.OUTCOME_UNKNOWN, domain.PUBLISHED, patch,
-		ops.EventDetail{ContainerID: containerID, MediaID: mediaID},
+		ops.EventDetail{ContainerID: containerID, MediaID: mediaID, Reason: reason},
 	); err != nil {
 		return domain.Operation{}, err
 	}

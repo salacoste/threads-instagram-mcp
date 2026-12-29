@@ -446,3 +446,60 @@ func TestFlow_IGPublishReel_ContainerStuckBudget(t *testing.T) {
 		}
 	})
 }
+
+func TestFlow_IGPublishReel_TrialParamsAndThumbOffset(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newIGTestEnv(t, igEnvOpts{seed: "ig-unified-one"})
+
+		var createForm url.Values
+		e.mf.Faults().Add(metafake.Fault{
+			Endpoint: "ig_media_create",
+			OnRequest: func(req metafake.Request) {
+				createForm = req.Form
+			},
+		})
+
+		shareTrue := true
+		offset := 1500
+		_, approval := prepareAndApproveIG(t, e, domain.IGPostIntent{
+			IGKind:        domain.IGKindReel,
+			Caption:       "trial reel with thumb offset",
+			ShareToFeed:   &shareTrue,
+			Items:         []domain.MediaRef{{URL: "https://media.example.invalid/trial.mp4", Kind: domain.MediaKindVideo}},
+			TrialParams:   &domain.IGTrialParams{GraduationStrategy: "SS_PERFORMANCE"},
+			ThumbOffset:   &offset,
+			Collaborators: []string{"alice"},
+			LocationID:    "777",
+			IsAIGenerated: true,
+		})
+
+		op, err := e.exec.Execute(context.Background(), approval)
+		if err != nil {
+			t.Fatalf("Execute(trial reel): %v", err)
+		}
+		if op.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED", op.Phase)
+		}
+		if createForm == nil {
+			t.Fatalf("no ig_media_create call recorded")
+		}
+		if got := createForm.Get("trial_params"); got != `{"graduation_strategy":"SS_PERFORMANCE"}` {
+			t.Errorf("trial_params = %q, want {\"graduation_strategy\":\"SS_PERFORMANCE\"}", got)
+		}
+		if got := createForm.Get("thumb_offset"); got != "1500" {
+			t.Errorf("thumb_offset = %q, want 1500", got)
+		}
+		if got := createForm.Get("cover_url"); got != "" {
+			t.Errorf("cover_url = %q, want empty", got)
+		}
+		if got := createForm.Get("collaborators"); got != `["alice"]` {
+			t.Errorf("collaborators = %q, want [\"alice\"]", got)
+		}
+		if got := createForm.Get("location_id"); got != "777" {
+			t.Errorf("location_id = %q, want 777", got)
+		}
+		if got := createForm.Get("is_ai_generated"); got != "true" {
+			t.Errorf("is_ai_generated = %q, want true", got)
+		}
+	})
+}

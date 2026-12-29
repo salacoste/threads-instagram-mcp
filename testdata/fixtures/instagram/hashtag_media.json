@@ -1,0 +1,54 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-22-02 synthesized fixture; https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-hashtag/top-media",
+  "_redacted": true,
+  "_endpoint": "ig_hashtag_media",
+  "_status": 200,
+  "_note": "Synthesized IG hashtag top_media / recent_media page with opaque paging.cursors.after and paging.next.",
+  "body": {
+    "data": [
+      {
+        "id": "17900000000040001",
+        "caption": "Winter morning in #москва",
+        "media_type": "IMAGE",
+        "media_product_type": "FEED",
+        "permalink": "https://www.instagram.com/p/HT00001/",
+        "timestamp": "2026-12-27T08:00:00+0000",
+        "media_url": "https://scontent.cdninstagram.com/v/ht_40001.jpg",
+        "like_count": 512,
+        "comments_count": 19
+      },
+      {
+        "id": "17900000000040002",
+        "caption": "Carousel highlights #москва",
+        "media_type": "CAROUSEL_ALBUM",
+        "media_product_type": "FEED",
+        "permalink": "https://www.instagram.com/p/HT00002/",
+        "timestamp": "2026-12-26T16:45:00+0000",
+        "media_url": "https://scontent.cdninstagram.com/v/ht_40002.jpg",
+        "like_count": 880,
+        "comments_count": 27,
+        "children": {
+          "data": [
+            {
+              "id": "17900000000040003",
+              "media_type": "IMAGE",
+              "media_url": "https://scontent.cdninstagram.com/v/ht_40003.jpg"
+            },
+            {
+              "id": "17900000000040004",
+              "media_type": "IMAGE",
+              "media_url": "https://scontent.cdninstagram.com/v/ht_40004.jpg"
+            }
+          ]
+        }
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "after": "HT_AFTER_CURSOR_1"
+      },
+      "next": "https://graph.facebook.com/v22.0/17843857450040591/top_media?user_id=17841400000010001&after=HT_AFTER_CURSOR_1"
+    }
+  }
+}

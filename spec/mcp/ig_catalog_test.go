@@ -26,7 +26,18 @@ func TestMCP_Both_Catalog_IGToolsetsOffByDefault(t *testing.T) {
 				ts := newServer(t, withWave2(), withToolsets("ig.read"))
 				c := connect(t, ts, era, tpStdio)
 				got := c.listNames()
-				want := []string{"ig_get_quota", "ig_list_comments", "ig_list_media", "ig_me"}
+				want := []string{
+					"ig_business_discovery",
+					"ig_get_hashtag_media",
+					"ig_get_media",
+					"ig_get_quota",
+					"ig_list_collab_invites",
+					"ig_list_comments",
+					"ig_list_media",
+					"ig_list_mentions",
+					"ig_me",
+					"ig_search_hashtag",
+				}
 				if !slices.Equal(got, want) {
 					t.Errorf("tools/list(ig.read) = %v, want %v", got, want)
 				}
@@ -36,7 +47,21 @@ func TestMCP_Both_Catalog_IGToolsetsOffByDefault(t *testing.T) {
 				ts := newServer(t, withWave2(), withToolsets("ig.read", "ig.write"))
 				c := connect(t, ts, era, tpStdio)
 				got := c.listNames()
-				want := []string{"ig_get_quota", "ig_list_comments", "ig_list_media", "ig_me", "ig_publish", "ig_reply_comment"}
+				want := []string{
+					"ig_business_discovery",
+					"ig_get_hashtag_media",
+					"ig_get_media",
+					"ig_get_quota",
+					"ig_list_collab_invites",
+					"ig_list_comments",
+					"ig_list_media",
+					"ig_list_mentions",
+					"ig_me",
+					"ig_publish",
+					"ig_reply_comment",
+					"ig_respond_collab_invite",
+					"ig_search_hashtag",
+				}
 				if !slices.Equal(got, want) {
 					t.Errorf("tools/list(ig.read,ig.write) = %v, want %v", got, want)
 				}

@@ -88,11 +88,14 @@ type PostIntent struct {
 	SpoilerMedia         bool            `json:"spoiler_media,omitempty"`
 	TextSpoilers         []TextSpoiler   `json:"text_spoilers,omitempty"`
 	TextAttachment       *TextAttachment `json:"text_attachment,omitempty"`
-	IsMadeWithAI         bool            `json:"is_made_with_ai,omitempty"`
-	LocationID           string          `json:"location_id,omitempty"`
-	EnableReplyApprovals bool            `json:"enable_reply_approvals,omitempty"`
-	Account              string          `json:"account,omitempty"`
-	DryRun               bool            `json:"dry_run,omitempty"`
+	IsMadeWithAI             bool            `json:"is_made_with_ai,omitempty"`
+	LocationID               string          `json:"location_id,omitempty"`
+	EnableReplyApprovals     bool            `json:"enable_reply_approvals,omitempty"`
+	CrossreshareToIG         bool            `json:"crossreshare_to_ig,omitempty"`
+	CrossreshareToIGDarkMode bool            `json:"crossreshare_to_ig_dark_mode,omitempty"`
+	AllowlistedCountryCodes  []string        `json:"allowlisted_country_codes,omitempty"`
+	Account                  string          `json:"account,omitempty"`
+	DryRun                   bool            `json:"dry_run,omitempty"`
 }
 
 func (PostIntent) isIntent() {}

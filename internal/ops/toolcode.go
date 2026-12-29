@@ -39,9 +39,12 @@ func KindClass(kind domain.Kind) confirm.Class {
 		domain.KindIGPublish,
 		domain.KindIGCommentReply,
 		domain.KindIGCommentHide,
-		domain.KindIGDMSend:
+		domain.KindIGDMSend,
+		domain.KindIGPrivateReply,
+		domain.KindIGToggleComments,
+		domain.KindIGCollabRespond:
 		return confirm.ClassWrite
-	case domain.KindDeletePost, domain.KindDisconnect, domain.KindIGCommentDelete:
+	case domain.KindDeletePost, domain.KindDisconnect, domain.KindIGCommentDelete, domain.KindIGDeleteMedia:
 		return confirm.ClassDestructive
 	default:
 		return confirm.ClassDestructive

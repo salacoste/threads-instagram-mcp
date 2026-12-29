@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -153,6 +154,14 @@ func (e *Executor) Execute(ctx context.Context, approval confirm.Approval) (doma
 		return e.executeIGCommentDelete(ctx, op, in)
 	case domain.IGDMSend:
 		return e.executeIGDMSend(ctx, op, in)
+	case domain.IGPrivateReply:
+		return e.executeIGPrivateReply(ctx, op, in)
+	case domain.IGToggleComments:
+		return e.executeIGToggleComments(ctx, op, in)
+	case domain.IGDeleteMedia:
+		return e.executeIGDeleteMedia(ctx, op, in)
+	case domain.IGCollabRespond:
+		return e.executeIGCollabRespond(ctx, op, in)
 	case domain.PostIntent:
 		if e.api == nil || e.tokens == nil {
 			return domain.Operation{}, errs.New(errs.CodeInternal, "publish executor is not initialized")
@@ -318,11 +327,11 @@ func (e *Executor) executeSingleContainer(ctx context.Context, op domain.Operati
 			return nil
 		}
 
-		permalink := fetchPermalinkBestEffort(ctx, e.api, token, mediaID)
+		permalink, warnReason := fetchPermalinkWithWarning(ctx, e.api, token, mediaID)
 		if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
 			domain.PUBLISHING, domain.PUBLISHED,
 			store.OpPatch{MediaID: mediaID, Permalink: permalink},
-			ops.EventDetail{ContainerID: parentID, MediaID: mediaID},
+			ops.EventDetail{ContainerID: parentID, MediaID: mediaID, Reason: warnReason},
 		); err != nil {
 			return err
 		}
@@ -611,7 +620,8 @@ func (e *Executor) executeChain(ctx context.Context, op domain.Operation, intent
 			domain.CONTAINER_READY,
 			domain.PUBLISHING,
 			domain.CANCELLED,
-			domain.EXPIRED:
+			domain.EXPIRED,
+			domain.MISSED:
 			return errs.New(errs.CodeInternal, fmt.Sprintf("unexpected chain end phase %s", endPhase))
 		default:
 			return errs.New(errs.CodeInternal, fmt.Sprintf("unexpected chain end phase %s", endPhase))
@@ -781,8 +791,10 @@ func pollContainerUntilReady(
 ) (OpError, error) {
 	deadline := clk.Now().Add(pollBudget)
 	backoff := pollInitial
+	var step float64
 
 	for {
+		step++
 		st, err := api.ContainerStatus(ctx, token, containerID)
 		if err != nil {
 			observeUpstreamError(ctx, guard, accountID, kind, err)
@@ -791,6 +803,7 @@ func pollContainerUntilReady(
 				if !now.Before(deadline) {
 					return containerTimeoutOpError(containerID)
 				}
+				ReportProgress(ctx, step, 0, fmt.Sprintf("threads container %s poll retry", containerID))
 				wait := backoff
 				if now.Add(wait).After(deadline) {
 					wait = deadline.Sub(now)
@@ -804,6 +817,7 @@ func pollContainerUntilReady(
 			return opErrorFromErr(err), err
 		}
 
+		ReportProgress(ctx, step, 0, fmt.Sprintf("threads container %s status: %s", containerID, st.Status))
 		switch strings.ToUpper(strings.TrimSpace(st.Status)) {
 		case "FINISHED", "PUBLISHED":
 			return OpError{}, nil
@@ -957,9 +971,12 @@ func buildParentContainerRequest(intent domain.PostIntent, resolvedMedia []domai
 		SpoilerMedia:         intent.SpoilerMedia,
 		TextSpoilers:         intent.TextSpoilers,
 		TextAttachment:       intent.TextAttachment,
-		IsMadeWithAI:         intent.IsMadeWithAI,
-		LocationID:           intent.LocationID,
-		EnableReplyApprovals: intent.EnableReplyApprovals,
+		IsMadeWithAI:             intent.IsMadeWithAI,
+		LocationID:               intent.LocationID,
+		EnableReplyApprovals:     intent.EnableReplyApprovals,
+		CrossreshareToIG:         intent.CrossreshareToIG,
+		CrossreshareToIGDarkMode: intent.CrossreshareToIGDarkMode,
+		AllowlistedCountryCodes:  intent.AllowlistedCountryCodes,
 	}
 
 	switch {
@@ -1016,12 +1033,21 @@ func replyToPostIntent(r domain.ReplyIntent) domain.PostIntent {
 }
 
 func fetchPermalinkBestEffort(ctx context.Context, api threads.ThreadsAPI, token, mediaID string) string {
+	p, _ := fetchPermalinkWithWarning(ctx, api, token, mediaID)
+	return p
+}
+
+func fetchPermalinkWithWarning(ctx context.Context, api threads.ThreadsAPI, token, mediaID string) (string, string) {
 	if mediaID == "" {
-		return ""
+		return "", ""
 	}
 	post, err := api.GetPost(ctx, token, mediaID, []string{"id", "permalink"})
 	if err != nil {
-		return ""
+		slog.WarnContext(ctx, "post-publish permalink lookup failed; continuing as PUBLISHED",
+			slog.String("media_id", mediaID),
+			slog.String("warning", "permalink_fetch_failed"),
+		)
+		return "", "permalink_fetch_failed"
 	}
-	return post.Permalink
+	return post.Permalink, ""
 }

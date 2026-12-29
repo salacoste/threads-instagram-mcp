@@ -49,37 +49,50 @@ var W4Tools = []string{
 	"ig_publish",
 }
 
-// DMTools lists the Wave 6 Instagram DM MCP tools in canonical order.
+// DMTools lists the Instagram DM MCP tools (Wave 6 + Wave 7B) in canonical order.
 var DMTools = []string{
 	"ig_dm_get_thread",
 	"ig_dm_list_threads",
 	"ig_dm_send",
+	"ig_private_reply",
 }
 
-// AllTools lists all Instagram MCP tools (Wave 4 + Wave 5 + Wave 6) in canonical order.
+// AllTools lists all Instagram MCP tools (Wave 4 + Wave 5 + Wave 6 + Wave 7B) in canonical order.
 var AllTools = []string{
+	"ig_business_discovery",
 	"ig_delete_comment",
+	"ig_delete_media",
 	"ig_dm_get_thread",
 	"ig_dm_list_threads",
 	"ig_dm_send",
+	"ig_get_hashtag_media",
 	"ig_get_insights",
+	"ig_get_media",
 	"ig_get_quota",
 	"ig_hide_comment",
+	"ig_list_collab_invites",
 	"ig_list_comments",
 	"ig_list_media",
+	"ig_list_mentions",
 	"ig_me",
+	"ig_private_reply",
 	"ig_publish",
 	"ig_reply_comment",
+	"ig_respond_collab_invite",
+	"ig_search_hashtag",
+	"ig_toggle_comments",
 }
 
 // Profile describes one Instagram Graph API authentication profile: its host,
-// token type, refresh strategy, and required scopes per IG tool.
+// token type, refresh strategy, required scopes per IG tool, and any tools
+// explicitly unsupported on this profile (mapped to an actionable hint).
 type Profile struct {
-	Name       domain.AuthProfile
-	Host       string
-	TokenType  TokenType
-	Refresh    RefreshStrategy
-	ToolScopes map[string][]string
+	Name             domain.AuthProfile
+	Host             string
+	TokenType        TokenType
+	Refresh          RefreshStrategy
+	ToolScopes       map[string][]string
+	UnsupportedTools map[string]string
 }
 
 // Profiles returns a fresh copy of the Instagram auth profile table keyed by AuthProfile.
@@ -91,18 +104,30 @@ func Profiles() map[domain.AuthProfile]Profile {
 			TokenType: TokenTypeIGAA,
 			Refresh:   RefreshEndpoint,
 			ToolScopes: map[string][]string{
-				"ig_me":             {"instagram_business_basic"},
-				"ig_list_media":     {"instagram_business_basic"},
-				"ig_get_quota":      {"instagram_business_basic"},
-				"ig_publish":        {"instagram_business_basic", "instagram_business_content_publish"},
-				"ig_list_comments":  {"instagram_business_basic", "instagram_business_manage_comments"},
-				"ig_reply_comment":  {"instagram_business_basic", "instagram_business_manage_comments"},
-				"ig_hide_comment":   {"instagram_business_basic", "instagram_business_manage_comments"},
-				"ig_delete_comment":  {"instagram_business_basic", "instagram_business_manage_comments"},
-				"ig_get_insights":    {"instagram_business_basic", "instagram_business_manage_insights"},
-				"ig_dm_list_threads": {"instagram_business_basic", "instagram_business_manage_messages"},
-				"ig_dm_get_thread":   {"instagram_business_basic", "instagram_business_manage_messages"},
-				"ig_dm_send":         {"instagram_business_basic", "instagram_business_manage_messages"},
+				"ig_me":                    {"instagram_business_basic"},
+				"ig_list_media":            {"instagram_business_basic"},
+				"ig_get_media":             {"instagram_business_basic"},
+				"ig_get_quota":             {"instagram_business_basic"},
+				"ig_list_collab_invites":   {"instagram_business_basic"},
+				"ig_publish":               {"instagram_business_basic", "instagram_business_content_publish"},
+				"ig_delete_media":          {"instagram_business_basic", "instagram_business_content_publish"},
+				"ig_respond_collab_invite": {"instagram_business_basic", "instagram_business_content_publish"},
+				"ig_list_comments":         {"instagram_business_basic", "instagram_business_manage_comments"},
+				"ig_reply_comment":         {"instagram_business_basic", "instagram_business_manage_comments"},
+				"ig_hide_comment":          {"instagram_business_basic", "instagram_business_manage_comments"},
+				"ig_delete_comment":        {"instagram_business_basic", "instagram_business_manage_comments"},
+				"ig_toggle_comments":       {"instagram_business_basic", "instagram_business_manage_comments"},
+				"ig_list_mentions":         {"instagram_business_basic", "instagram_business_manage_comments"},
+				"ig_get_insights":          {"instagram_business_basic", "instagram_business_manage_insights"},
+				"ig_dm_list_threads":       {"instagram_business_basic", "instagram_business_manage_messages"},
+				"ig_dm_get_thread":         {"instagram_business_basic", "instagram_business_manage_messages"},
+				"ig_dm_send":               {"instagram_business_basic", "instagram_business_manage_messages"},
+				"ig_private_reply":         {"instagram_business_basic", "instagram_business_manage_comments", "instagram_business_manage_messages"},
+			},
+			UnsupportedTools: map[string]string{
+				"ig_business_discovery": "ig_business_discovery is not supported on Instagram Login (ig_login); connect via Facebook Login (fb_login_page) or Unified (unified) auth profile",
+				"ig_search_hashtag":     "ig_search_hashtag is not supported on Instagram Login (ig_login); connect via Facebook Login (fb_login_page) or Unified (unified) auth profile",
+				"ig_get_hashtag_media":  "ig_get_hashtag_media is not supported on Instagram Login (ig_login); connect via Facebook Login (fb_login_page) or Unified (unified) auth profile",
 			},
 		},
 		domain.AuthFBLoginPage: {
@@ -111,18 +136,28 @@ func Profiles() map[domain.AuthProfile]Profile {
 			TokenType: TokenTypeFBUser,
 			Refresh:   RefreshReauth,
 			ToolScopes: map[string][]string{
-				"ig_me":              {"instagram_basic", "pages_show_list"},
-				"ig_list_media":      {"instagram_basic", "pages_show_list"},
-				"ig_get_quota":       {"instagram_basic", "pages_show_list"},
-				"ig_publish":         {"instagram_basic", "instagram_content_publish", "pages_show_list"},
-				"ig_list_comments":   {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
-				"ig_reply_comment":   {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
-				"ig_hide_comment":    {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
-				"ig_delete_comment":  {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
-				"ig_get_insights":    {"instagram_basic", "instagram_manage_insights", "pages_show_list"},
-				"ig_dm_list_threads": {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
-				"ig_dm_get_thread":   {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
-				"ig_dm_send":         {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
+				"ig_me":                    {"instagram_basic", "pages_show_list"},
+				"ig_list_media":            {"instagram_basic", "pages_show_list"},
+				"ig_get_media":             {"instagram_basic", "pages_show_list"},
+				"ig_get_quota":             {"instagram_basic", "pages_show_list"},
+				"ig_business_discovery":    {"instagram_basic", "pages_show_list"},
+				"ig_search_hashtag":        {"instagram_basic", "pages_show_list"},
+				"ig_get_hashtag_media":     {"instagram_basic", "pages_show_list"},
+				"ig_list_collab_invites":   {"instagram_basic", "pages_show_list"},
+				"ig_publish":               {"instagram_basic", "instagram_content_publish", "pages_show_list"},
+				"ig_delete_media":          {"instagram_basic", "instagram_content_publish", "pages_show_list"},
+				"ig_respond_collab_invite": {"instagram_basic", "instagram_content_publish", "pages_show_list"},
+				"ig_list_comments":         {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
+				"ig_reply_comment":         {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
+				"ig_hide_comment":          {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
+				"ig_delete_comment":        {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
+				"ig_toggle_comments":       {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
+				"ig_list_mentions":         {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
+				"ig_get_insights":          {"instagram_basic", "instagram_manage_insights", "pages_show_list"},
+				"ig_dm_list_threads":       {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
+				"ig_dm_get_thread":         {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
+				"ig_dm_send":               {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
+				"ig_private_reply":         {"instagram_basic", "instagram_manage_comments", "instagram_manage_messages", "pages_show_list"},
 			},
 		},
 		domain.AuthUnified: {
@@ -131,18 +166,28 @@ func Profiles() map[domain.AuthProfile]Profile {
 			TokenType: TokenTypeSUAT,
 			Refresh:   RefreshNone,
 			ToolScopes: map[string][]string{
-				"ig_me":              {"instagram_basic"},
-				"ig_list_media":      {"instagram_basic"},
-				"ig_get_quota":       {"instagram_basic"},
-				"ig_publish":         {"instagram_basic", "instagram_content_publish"},
-				"ig_list_comments":   {"instagram_basic", "instagram_manage_comments"},
-				"ig_reply_comment":   {"instagram_basic", "instagram_manage_comments"},
-				"ig_hide_comment":    {"instagram_basic", "instagram_manage_comments"},
-				"ig_delete_comment":  {"instagram_basic", "instagram_manage_comments"},
-				"ig_get_insights":    {"instagram_basic", "instagram_manage_insights"},
-				"ig_dm_list_threads": {"instagram_basic", "instagram_manage_messages"},
-				"ig_dm_get_thread":   {"instagram_basic", "instagram_manage_messages"},
-				"ig_dm_send":         {"instagram_basic", "instagram_manage_messages"},
+				"ig_me":                    {"instagram_basic"},
+				"ig_list_media":            {"instagram_basic"},
+				"ig_get_media":             {"instagram_basic"},
+				"ig_get_quota":             {"instagram_basic"},
+				"ig_business_discovery":    {"instagram_basic"},
+				"ig_search_hashtag":        {"instagram_basic"},
+				"ig_get_hashtag_media":     {"instagram_basic"},
+				"ig_list_collab_invites":   {"instagram_basic"},
+				"ig_publish":               {"instagram_basic", "instagram_content_publish"},
+				"ig_delete_media":          {"instagram_basic", "instagram_content_publish"},
+				"ig_respond_collab_invite": {"instagram_basic", "instagram_content_publish"},
+				"ig_list_comments":         {"instagram_basic", "instagram_manage_comments"},
+				"ig_reply_comment":         {"instagram_basic", "instagram_manage_comments"},
+				"ig_hide_comment":          {"instagram_basic", "instagram_manage_comments"},
+				"ig_delete_comment":        {"instagram_basic", "instagram_manage_comments"},
+				"ig_toggle_comments":       {"instagram_basic", "instagram_manage_comments"},
+				"ig_list_mentions":         {"instagram_basic", "instagram_manage_comments"},
+				"ig_get_insights":          {"instagram_basic", "instagram_manage_insights"},
+				"ig_dm_list_threads":       {"instagram_basic", "instagram_manage_messages"},
+				"ig_dm_get_thread":         {"instagram_basic", "instagram_manage_messages"},
+				"ig_dm_send":               {"instagram_basic", "instagram_manage_messages"},
+				"ig_private_reply":         {"instagram_basic", "instagram_manage_comments", "instagram_manage_messages"},
 			},
 		},
 	}

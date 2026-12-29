@@ -1,0 +1,30 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-22-03 synthesized fixture; https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/tags",
+  "_redacted": true,
+  "_endpoint": "ig_mentions_tags",
+  "_status": 200,
+  "_note": "Synthesized IG tagged media list response with paging.cursors.after and paging.next.",
+  "body": {
+    "data": [
+      {
+        "id": "17900000000050001",
+        "caption": "Loved working with @demo_creator today!",
+        "media_type": "IMAGE",
+        "media_product_type": "FEED",
+        "permalink": "https://www.instagram.com/p/TAG00001/",
+        "timestamp": "2026-12-25T11:20:00+0000",
+        "media_url": "https://scontent.cdninstagram.com/v/tag_50001.jpg",
+        "username": "partner_brand",
+        "like_count": 210,
+        "comments_count": 8
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "after": "TAGS_AFTER_CURSOR_1"
+      },
+      "next": "https://graph.facebook.com/v22.0/17841400000010001/tags?after=TAGS_AFTER_CURSOR_1"
+    }
+  }
+}

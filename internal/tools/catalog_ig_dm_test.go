@@ -23,15 +23,16 @@ func TestCatalog_IGDMRegisteredOnlyWithFlag(t *testing.T) {
 		}
 	}
 
-	// IGDMCatalog() returns the 3 DM tools with exact toolset, classes, and annotations.
+	// IGDMCatalog() returns the 4 DM tools with exact toolset, classes, and annotations.
 	dm := tools.IGDMCatalog()
-	if len(dm) != 3 {
-		t.Fatalf("len(IGDMCatalog()) = %d, want 3", len(dm))
+	if len(dm) != 4 {
+		t.Fatalf("len(IGDMCatalog()) = %d, want 4", len(dm))
 	}
 	wantClasses := map[string]tools.Class{
 		"ig_dm_get_thread":   tools.ClassRead,
 		"ig_dm_list_threads": tools.ClassRead,
 		"ig_dm_send":         tools.ClassWrite,
+		"ig_private_reply":   tools.ClassWrite,
 	}
 	for _, e := range dm {
 		if e.Toolset != "ig.dm" {
@@ -76,7 +77,7 @@ func TestCatalog_IGDMRegisteredOnlyWithFlag(t *testing.T) {
 			gotDM = append(gotDM, e.Name)
 		}
 	}
-	wantDM := []string{"ig_dm_get_thread", "ig_dm_list_threads", "ig_dm_send"}
+	wantDM := []string{"ig_dm_get_thread", "ig_dm_list_threads", "ig_dm_send", "ig_private_reply"}
 	if !slices.Equal(gotDM, wantDM) {
 		t.Errorf("Enabled(flag=true) DM tools = %v, want %v", gotDM, wantDM)
 	}

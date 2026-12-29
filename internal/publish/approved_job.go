@@ -80,7 +80,7 @@ func NewApprovedHandler(deps ApprovedDeps) jobs.Handler {
 			return jobs.Fail(errs.New(errs.CodeConflict, fmt.Sprintf("operation %s is still PREPARED and cannot be executed", op.ID)))
 		case domain.APPROVED, domain.CONTAINER_CREATED, domain.CONTAINER_READY, domain.PUBLISHING:
 			// Proceed below.
-		case domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED:
+		case domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED, domain.MISSED:
 			return jobs.Done()
 		default:
 			return jobs.Fail(errs.New(errs.CodeConflict, fmt.Sprintf("unexpected phase %s for execute_approved job", op.Phase)))

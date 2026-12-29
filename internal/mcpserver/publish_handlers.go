@@ -90,38 +90,44 @@ type wirePostDTO struct {
 	SpoilerMedia         bool                     `json:"spoiler_media,omitempty"`
 	TextSpoilers         []tools.TextSpoilerDTO   `json:"text_spoilers,omitempty"`
 	TextAttachment       *tools.TextAttachmentDTO `json:"text_attachment,omitempty"`
-	IsMadeWithAI         bool                     `json:"is_made_with_ai,omitempty"`
-	LocationID           string                   `json:"location_id,omitempty"`
-	EnableReplyApprovals bool                     `json:"enable_reply_approvals,omitempty"`
-	GeoGating            json.RawMessage          `json:"geo_gating,omitempty"`
-	Account              string                   `json:"account,omitempty"`
-	DryRun               bool                     `json:"dry_run,omitempty"`
-	ScheduleAt           string                   `json:"schedule_at,omitempty"`
+	IsMadeWithAI             bool                     `json:"is_made_with_ai,omitempty"`
+	LocationID               string                   `json:"location_id,omitempty"`
+	EnableReplyApprovals     bool                     `json:"enable_reply_approvals,omitempty"`
+	CrossreshareToIG         bool                     `json:"crossreshare_to_ig,omitempty"`
+	CrossreshareToIGDarkMode bool                     `json:"crossreshare_to_ig_dark_mode,omitempty"`
+	AllowlistedCountryCodes  []string                 `json:"allowlisted_country_codes,omitempty"`
+	GeoGating                json.RawMessage          `json:"geo_gating,omitempty"`
+	Account                  string                   `json:"account,omitempty"`
+	DryRun                   bool                     `json:"dry_run,omitempty"`
+	ScheduleAt               string                   `json:"schedule_at,omitempty"`
 }
 
 func (w wirePostDTO) toToolsPostDTO() tools.PostDTO {
 	return tools.PostDTO{
-		Text:                 w.Text,
-		Media:                normalizeMediaDTOs(w.Media),
-		Carousel:             normalizeMediaDTOs(w.Carousel),
-		LinkAttachment:       w.LinkAttachment,
-		QuotePostID:          w.QuotePostID,
-		ReplyTo:              w.ReplyTo,
-		AltText:              w.AltText,
-		ReplyControl:         w.ReplyControl,
-		TopicTag:             w.TopicTag,
-		Poll:                 w.Poll,
-		GIF:                  w.GIF,
-		Ghost:                w.Ghost,
-		SpoilerMedia:         w.SpoilerMedia,
-		TextSpoilers:         w.TextSpoilers,
-		TextAttachment:       w.TextAttachment,
-		IsMadeWithAI:         w.IsMadeWithAI,
-		LocationID:           w.LocationID,
-		EnableReplyApprovals: w.EnableReplyApprovals,
-		GeoGating:            w.GeoGating,
-		Account:              w.Account,
-		DryRun:               w.DryRun,
+		Text:                     w.Text,
+		Media:                    normalizeMediaDTOs(w.Media),
+		Carousel:                 normalizeMediaDTOs(w.Carousel),
+		LinkAttachment:           w.LinkAttachment,
+		QuotePostID:              w.QuotePostID,
+		ReplyTo:                  w.ReplyTo,
+		AltText:                  w.AltText,
+		ReplyControl:             w.ReplyControl,
+		TopicTag:                 w.TopicTag,
+		Poll:                     w.Poll,
+		GIF:                      w.GIF,
+		Ghost:                    w.Ghost,
+		SpoilerMedia:             w.SpoilerMedia,
+		TextSpoilers:             w.TextSpoilers,
+		TextAttachment:           w.TextAttachment,
+		IsMadeWithAI:             w.IsMadeWithAI,
+		LocationID:               w.LocationID,
+		EnableReplyApprovals:     w.EnableReplyApprovals,
+		CrossreshareToIG:         w.CrossreshareToIG,
+		CrossreshareToIGDarkMode: w.CrossreshareToIGDarkMode,
+		AllowlistedCountryCodes:  w.AllowlistedCountryCodes,
+		GeoGating:                w.GeoGating,
+		Account:                  w.Account,
+		DryRun:                   w.DryRun,
 	}
 }
 
@@ -1001,6 +1007,19 @@ func buildPostPreview(handle string, intent domain.PostIntent) string {
 	}
 	if intent.EnableReplyApprovals {
 		b.WriteString(" [reply_approvals=on]")
+	}
+	if intent.IsMadeWithAI {
+		b.WriteString(" [is_made_with_ai=true]")
+	}
+	if intent.CrossreshareToIG {
+		if intent.CrossreshareToIGDarkMode {
+			b.WriteString(" [crossreshare_to_ig=true, crossreshare_to_ig_dark_mode=true]")
+		} else {
+			b.WriteString(" [crossreshare_to_ig=true]")
+		}
+	}
+	if len(intent.AllowlistedCountryCodes) > 0 {
+		_, _ = fmt.Fprintf(&b, " [allowlisted_country_codes=%s]", strings.Join(intent.AllowlistedCountryCodes, ","))
 	}
 	return b.String()
 }

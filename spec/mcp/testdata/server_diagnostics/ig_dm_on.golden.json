@@ -1,5 +1,10 @@
 {
   "commit": "0000000",
+  "dm_status": {
+    "enabled": true,
+    "human_agent_enabled": false,
+    "setup_doc_url": "docs/guides/instagram-dms.md"
+  },
   "era": "\u003cnon-empty\u003e",
   "instagram_accounts": [
     {
@@ -12,6 +17,7 @@
         "ig_get_quota",
         "ig_list_media",
         "ig_me",
+        "ig_private_reply",
         "ig_publish"
       ],
       "handle": "metafake_ig_biz",

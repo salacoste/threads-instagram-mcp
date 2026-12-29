@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
+	"github.com/salacoste/threads-instagram-mcp/internal/audit"
 	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
@@ -813,4 +814,237 @@ func threadsCreateText(text string) threads.CreateContainerRequest {
 		MediaType: "TEXT",
 		Text:      text,
 	}
+}
+
+func newTestSchedulerWithGrace(e *testEnv, owner string, codec *confirm.StateCodec, auditLog *audit.Log, grace time.Duration) *jobs.Scheduler {
+	cfg := jobs.DefaultConfig()
+	cfg.OwnerID = owner
+	cfg.PollInterval = 30 * time.Second
+	sched := jobs.New(e.db.DB, e.clk, e.idg, cfg)
+	sched.Register(jobs.KindPublishScheduled, publish.NewScheduledHandler(publish.ScheduledDeps{
+		DB:          e.db.DB,
+		Exec:        e.exec,
+		Guard:       e.guard,
+		Accounts:    e.accounts,
+		Codec:       codec,
+		Enqueuer:    sched,
+		Notifier:    e.notifier,
+		AuditLog:    auditLog,
+		MissedGrace: grace,
+		Clock:       e.clk,
+	}))
+	sched.Register(jobs.KindReconcile, publish.NewReconcileHandler(e.rec))
+	return sched
+}
+
+// TestFlow_ScheduledPublish_MissedGraceWindow_Threads verifies STORY-21-02 / FR-203:
+// a scheduled job claimed past schedule_at + missed_grace_minutes transitions SCHEDULED -> MISSED,
+// appends a hash-chained ActionPublishMissed audit entry, and makes zero Meta HTTP calls.
+func TestFlow_ScheduledPublish_MissedGraceWindow_Threads(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newTestEnv(t, envOpts{})
+		ctx := context.Background()
+		codec := newScheduledTestCodec()
+		auditLog := audit.NewLog(e.db.DB, audit.WithClock(e.clk))
+		sched := newTestSchedulerWithGrace(e, "worker_1", &codec, auditLog, 60*time.Minute)
+
+		runAt := e.clk.Now().UTC().Add(1 * time.Hour)
+		op, _ := schedulePost(t, e, sched, &codec, "too late to publish", runAt)
+
+		// Simulate offline daemon waking up 61 minutes past schedule_at (> 60m grace).
+		_ = e.clk.Sleep(ctx, 2*time.Hour+time.Minute)
+
+		if _, err := sched.RunOnce(ctx); err != nil {
+			t.Fatalf("RunOnce: %v", err)
+		}
+
+		got, err := e.db.Operations().Get(ctx, op.ID)
+		if err != nil {
+			t.Fatalf("Get op: %v", err)
+		}
+		if got.Phase != domain.MISSED {
+			t.Fatalf("phase = %s, want MISSED (error=%s)", got.Phase, got.ErrorJSON)
+		}
+		if n := len(e.mf.Inspect().Calls()); n != 0 {
+			t.Errorf("Meta HTTP calls = %d, want 0", n)
+		}
+
+		// Verify hash-chained audit log integrity and ActionPublishMissed entry.
+		if _, _, err := audit.Verify(ctx, e.db.DB); err != nil {
+			t.Fatalf("audit.Verify: %v", err)
+		}
+		var missedCount int
+		if err := e.db.SQL().QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM audit_log WHERE action = ? AND target = ?`,
+			audit.ActionPublishMissed, op.ID,
+		).Scan(&missedCount); err != nil {
+			t.Fatalf("query audit_log: %v", err)
+		}
+		if missedCount != 1 {
+			t.Errorf("audit_log publish.missed count = %d, want 1", missedCount)
+		}
+
+		foundMissedNotif := false
+		for _, n := range e.notifier.Notifications() {
+			if n.Kind == publish.NotificationKindOperationMissed && n.OpID == op.ID {
+				foundMissedNotif = true
+			}
+		}
+		if !foundMissedNotif {
+			t.Errorf("expected operation_missed notification for %s", op.ID)
+		}
+	})
+}
+
+// TestFlow_ScheduledPublish_WithinGraceWindow_Publishes verifies that a job claimed
+// within schedule_at + missed_grace_minutes still publishes normally.
+func TestFlow_ScheduledPublish_WithinGraceWindow_Publishes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newTestEnv(t, envOpts{})
+		ctx := context.Background()
+		codec := newScheduledTestCodec()
+		auditLog := audit.NewLog(e.db.DB, audit.WithClock(e.clk))
+		sched := newTestSchedulerWithGrace(e, "worker_1", &codec, auditLog, 60*time.Minute)
+
+		runAt := e.clk.Now().UTC().Add(1 * time.Hour)
+		op, _ := schedulePost(t, e, sched, &codec, "within grace window", runAt)
+
+		// Advance 59m past schedule_at (inside 60m grace).
+		_ = e.clk.Sleep(ctx, 1*time.Hour+59*time.Minute)
+
+		if _, err := sched.RunOnce(ctx); err != nil {
+			t.Fatalf("RunOnce: %v", err)
+		}
+
+		got, err := e.db.Operations().Get(ctx, op.ID)
+		if err != nil {
+			t.Fatalf("Get op: %v", err)
+		}
+		if got.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED (error=%s)", got.Phase, got.ErrorJSON)
+		}
+		if n := countCalls(e.mf.Inspect().Calls(), "threads_publish"); n != 1 {
+			t.Errorf("threads_publish calls = %d, want 1", n)
+		}
+	})
+}
+
+// TestFlow_ScheduledPublish_Instagram_ExecutesAndMissedGuard verifies IG scheduled
+// publish execution (with ScheduledGrant) and late-job MISSED guard (STORY-21-02 / FR-203).
+func TestFlow_ScheduledPublish_Instagram_ExecutesAndMissedGuard(t *testing.T) {
+	newIGSched := func(igEnv *igTestEnv, codec *confirm.StateCodec, auditLog *audit.Log, grace time.Duration) *jobs.Scheduler {
+		cfg := jobs.DefaultConfig()
+		cfg.OwnerID = "ig_worker_1"
+		cfg.PollInterval = 30 * time.Second
+		sched := jobs.New(igEnv.db, igEnv.clk, igEnv.idg, cfg)
+		sched.Register(jobs.KindPublishScheduled, publish.NewScheduledHandler(publish.ScheduledDeps{
+			DB:          igEnv.db,
+			Exec:        igEnv.exec,
+			Guard:       igEnv.guard,
+			Accounts:    igEnv.accounts,
+			Codec:       codec,
+			Enqueuer:    sched,
+			Notifier:    igEnv.notifier,
+			AuditLog:    auditLog,
+			MissedGrace: grace,
+			Clock:       igEnv.clk,
+		}))
+		sched.Register(jobs.KindReconcile, publish.NewReconcileHandler(igEnv.rec))
+		return sched
+	}
+
+	t.Run("on-time-ig-publish", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			igEnv := newIGTestEnv(t, igEnvOpts{})
+			ctx := context.Background()
+			codec := newScheduledTestCodec()
+			auditLog := audit.NewLog(igEnv.db, audit.WithClock(igEnv.clk))
+			sched := newIGSched(igEnv, &codec, auditLog, 60*time.Minute)
+
+			intent := domain.IGPostIntent{
+				IGKind:  domain.IGKindImage,
+				Caption: "scheduled instagram image",
+				Items: []domain.MediaRef{
+					{Kind: domain.MediaKindImage, URL: "https://cdn.example.com/scheduled-ig.jpg"},
+				},
+			}
+			_, approval := prepareAndApproveIG(t, igEnv, intent)
+			runAt := igEnv.clk.Now().UTC().Add(2 * time.Hour)
+			op, _, err := igEnv.opsSvc.Schedule(ctx, approval, runAt, &codec, sched)
+			if err != nil {
+				t.Fatalf("opsSvc.Schedule(ig): %v", err)
+			}
+
+			_ = igEnv.clk.Sleep(ctx, 2*time.Hour+time.Minute)
+			if _, err := sched.RunOnce(ctx); err != nil {
+				t.Fatalf("RunOnce: %v", err)
+			}
+
+			got, err := igEnv.db.Operations().Get(ctx, op.ID)
+			if err != nil {
+				t.Fatalf("Get op: %v", err)
+			}
+			if got.Phase != domain.PUBLISHED {
+				t.Fatalf("IG scheduled phase = %s, want PUBLISHED (error=%s)", got.Phase, got.ErrorJSON)
+			}
+			if got.MediaID == "" {
+				t.Errorf("expected non-empty MediaID on published IG scheduled op")
+			}
+		})
+	})
+
+	t.Run("missed-grace-ig-publish", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			igEnv := newIGTestEnv(t, igEnvOpts{})
+			ctx := context.Background()
+			codec := newScheduledTestCodec()
+			auditLog := audit.NewLog(igEnv.db, audit.WithClock(igEnv.clk))
+			sched := newIGSched(igEnv, &codec, auditLog, 30*time.Minute)
+
+			intent := domain.IGPostIntent{
+				IGKind:  domain.IGKindImage,
+				Caption: "late instagram image",
+				Items: []domain.MediaRef{
+					{Kind: domain.MediaKindImage, URL: "https://cdn.example.com/late-ig.jpg"},
+				},
+			}
+			_, approval := prepareAndApproveIG(t, igEnv, intent)
+			runAt := igEnv.clk.Now().UTC().Add(1 * time.Hour)
+			op, _, err := igEnv.opsSvc.Schedule(ctx, approval, runAt, &codec, sched)
+			if err != nil {
+				t.Fatalf("opsSvc.Schedule(ig): %v", err)
+			}
+
+			// Advance 31m past runAt (> 30m grace).
+			callsBefore := len(igEnv.mf.Inspect().Calls())
+			_ = igEnv.clk.Sleep(ctx, 1*time.Hour+31*time.Minute)
+			if _, err := sched.RunOnce(ctx); err != nil {
+				t.Fatalf("RunOnce: %v", err)
+			}
+
+			got, err := igEnv.db.Operations().Get(ctx, op.ID)
+			if err != nil {
+				t.Fatalf("Get op: %v", err)
+			}
+			if got.Phase != domain.MISSED {
+				t.Fatalf("IG scheduled phase = %s, want MISSED (error=%s)", got.Phase, got.ErrorJSON)
+			}
+			if n := len(igEnv.mf.Inspect().Calls()) - callsBefore; n != 0 {
+				t.Errorf("Meta HTTP calls during missed RunOnce = %d, want 0", n)
+			}
+			if _, _, err := audit.Verify(ctx, igEnv.db); err != nil {
+				t.Fatalf("audit.Verify: %v", err)
+			}
+			var missedCount int
+			if err := igEnv.db.SQL().QueryRowContext(ctx,
+				`SELECT COUNT(*) FROM audit_log WHERE action = ? AND target = ?`,
+				audit.ActionPublishMissed, op.ID,
+			).Scan(&missedCount); err != nil {
+				t.Fatalf("query audit_log: %v", err)
+			}
+			if missedCount != 1 {
+				t.Errorf("audit_log publish.missed count = %d, want 1", missedCount)
+			}
+		})
+	})
 }

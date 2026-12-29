@@ -2,7 +2,10 @@ package domain_test
 
 import (
 	"encoding/hex"
+	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 )
@@ -151,5 +154,79 @@ func TestIGPostIntent_DigestOrderSensitive(t *testing.T) {
 	}
 	if domain.CanTransitionFor(domain.KindIGPublish, domain.APPROVED, domain.PUBLISHING) {
 		t.Errorf("CanTransitionFor(ig_publish, APPROVED, PUBLISHING) = true, want false")
+	}
+}
+
+func TestIGPostIntent_CreatorParityDigest(t *testing.T) {
+	base := domain.IGPostIntent{
+		IGKind:  domain.IGKindImage,
+		Caption: "v1.0.3 baseline",
+		AltText: "alt",
+		Items: []domain.MediaRef{
+			{StagedID: "sm_001", Kind: domain.MediaKindImage, SHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+		},
+	}
+
+	// Verify v1.0.3 JSON omits all new optional fields so existing digests are byte-identical.
+	raw, err := json.Marshal(base)
+	if err != nil {
+		t.Fatalf("json.Marshal(base): %v", err)
+	}
+	for _, omitted := range []string{
+		"trial_params",
+		"collaborators",
+		"user_tags",
+		"item_alt_texts",
+		"item_user_tags",
+		"location_id",
+		"thumb_offset",
+		"is_ai_generated",
+		"is_paid_partnership",
+		"branded_content_sponsor_ids",
+		"schedule_at",
+		"dry_run",
+	} {
+		if strings.Contains(string(raw), omitted) {
+			t.Errorf("baseline JSON unexpectedly contains %q: %s", omitted, string(raw))
+		}
+	}
+
+	// DryRun must not alter the canonical payload digest.
+	baseDry := base
+	baseDry.DryRun = true
+	if base.Digest() != baseDry.Digest() {
+		t.Errorf("DryRun=true altered payload digest: %x vs %x", base.Digest(), baseDry.Digest())
+	}
+
+	offset := 1000
+	schedAt := time.Date(2026, 7, 1, 15, 0, 0, 0, time.UTC)
+	variants := []struct {
+		name   string
+		mutate func(*domain.IGPostIntent)
+	}{
+		{"trial_params", func(i *domain.IGPostIntent) { i.TrialParams = &domain.IGTrialParams{GraduationStrategy: "MANUAL"} }},
+		{"collaborators", func(i *domain.IGPostIntent) { i.Collaborators = []string{"alice"} }},
+		{"user_tags", func(i *domain.IGPostIntent) { i.UserTags = []domain.IGUserTag{{Username: "alice", X: 0.5, Y: 0.5}} }},
+		{"item_alt_texts", func(i *domain.IGPostIntent) { i.ItemAltTexts = map[int]string{0: "slide alt"} }},
+		{"item_user_tags", func(i *domain.IGPostIntent) {
+			i.ItemUserTags = map[int][]domain.IGUserTag{0: {{Username: "bob", X: 0.2, Y: 0.8}}}
+		}},
+		{"location_id", func(i *domain.IGPostIntent) { i.LocationID = "12345" }},
+		{"thumb_offset", func(i *domain.IGPostIntent) { i.ThumbOffset = &offset }},
+		{"is_ai_generated", func(i *domain.IGPostIntent) { i.IsAIGenerated = true }},
+		{"is_paid_partnership", func(i *domain.IGPostIntent) { i.IsPaidPartnership = true }},
+		{"branded_content_sponsor_ids", func(i *domain.IGPostIntent) { i.BrandedContentSponsorIDs = []string{"999"} }},
+		{"schedule_at", func(i *domain.IGPostIntent) { i.ScheduleAt = &schedAt }},
+	}
+
+	seen := map[[32]byte]string{base.Digest(): "base"}
+	for _, tc := range variants {
+		in := base
+		tc.mutate(&in)
+		d := in.Digest()
+		if prev, dup := seen[d]; dup {
+			t.Errorf("variant %s collided with %s (%x)", tc.name, prev, d)
+		}
+		seen[d] = tc.name
 	}
 }

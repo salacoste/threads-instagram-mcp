@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -145,11 +146,22 @@ func (r *Registry) ConnectInstagram(ctx context.Context, p domain.AuthProfile, c
 		if dbg.DataAccessExpiresAt > 0 {
 			grantExpiresAt = time.Unix(dbg.DataAccessExpiresAt, 0).UTC()
 		}
-		pages, err := client.PageAccounts(ctx)
-		if err != nil {
-			return nil, err
+		if discoverer, ok := client.(instagram.BusinessPageDiscoverer); ok {
+			res, err := discoverer.DiscoverPageAccounts(ctx, grantedScopes)
+			if err != nil {
+				return nil, err
+			}
+			for _, w := range res.Warnings {
+				r.recordIGPageDiscoveryWarning(ctx, principalID, p, w)
+			}
+			discovered = res.Accounts
+		} else {
+			pages, err := client.PageAccounts(ctx)
+			if err != nil {
+				return nil, err
+			}
+			discovered = pages
 		}
-		discovered = pages
 
 	case domain.AuthIGLogin:
 		tokenSource = TokenSourceOAuth
@@ -503,6 +515,41 @@ func (r *Registry) HasIGLoginApp(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return cid != "", nil
+}
+
+func (r *Registry) recordIGPageDiscoveryWarning(ctx context.Context, principalID string, p domain.AuthProfile, w instagram.PageDiscoveryWarning) {
+	slog.WarnContext(ctx, "instagram_page_discovery_warning",
+		"code", w.Code,
+		"page_id", w.PageID,
+		"source", w.Source,
+	)
+	al := r.auditLog
+	if al == nil && r.db != nil {
+		al = audit.NewLog(r.db, audit.WithClock(r.clk))
+	}
+	if al == nil {
+		return
+	}
+	target := w.PageID
+	if target == "" {
+		target = string(p)
+	}
+	_, _ = al.Append(ctx, audit.Entry{
+		At:          r.clk.Now().UTC(),
+		PrincipalID: principalID,
+		Actor:       "accounts",
+		Action:      "account.page_discovery_warning",
+		Target:      target,
+		Detail: map[string]any{
+			"platform":     PlatformInstagram,
+			"auth_profile": string(p),
+			"warning_code": w.Code,
+			"page_id":      w.PageID,
+			"page_name":    w.PageName,
+			"source":       w.Source,
+			"message":      w.Message,
+		},
+	})
 }
 
 func (r *Registry) recordIGConnectRejected(ctx context.Context, principalID string, p domain.AuthProfile, target, reason string) {

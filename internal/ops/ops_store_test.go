@@ -622,6 +622,7 @@ func TestOps_Cancel_PhaseRulesAndReject(t *testing.T) {
 			domain.FAILED:            {domain.APPROVED, domain.FAILED},
 			domain.CANCELLED:         {domain.CANCELLED},
 			domain.EXPIRED:           {domain.EXPIRED},
+			domain.MISSED:            {domain.APPROVED, domain.SCHEDULED, domain.MISSED},
 			domain.OUTCOME_UNKNOWN:   {domain.APPROVED, domain.CONTAINER_CREATED, domain.CONTAINER_READY, domain.PUBLISHING, domain.OUTCOME_UNKNOWN},
 		}
 		cur := domain.PREPARED

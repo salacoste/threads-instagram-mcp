@@ -114,8 +114,10 @@ type igContainer struct {
 
 type igMedia struct {
 	IGMedia
-	acct        string
-	fromPublish bool // true when created via media_publish (counts toward quota_usage)
+	acct            string
+	fromPublish     bool // true when created via media_publish (counts toward quota_usage)
+	deleted         bool
+	commentsEnabled *bool
 }
 
 type igComment struct {
@@ -335,7 +337,7 @@ func (c *core) addIGMedia(m *igMedia) {
 func (c *core) igMediaOf(igUserID string) []IGMedia {
 	out := []IGMedia{}
 	for _, id := range c.igMediaOrder {
-		if m := c.igMedia[id]; m != nil && m.acct == igUserID {
+		if m := c.igMedia[id]; m != nil && !m.deleted && m.acct == igUserID {
 			cp := m.IGMedia
 			if m.Children != nil {
 				cp.Children = append([]string(nil), m.Children...)

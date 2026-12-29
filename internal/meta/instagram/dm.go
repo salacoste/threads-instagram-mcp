@@ -12,6 +12,13 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 )
 
+// Sender source indicators for Instagram DM conversations (STORY-24-05, FR-220).
+const (
+	DMSenderSourceAPI         = "api"
+	DMSenderSourceWebhooks    = "webhooks"
+	DMSenderSourceUnavailable = "unavailable"
+)
+
 // DMParticipant identifies one participant in an Instagram DM conversation.
 type DMParticipant struct {
 	IGSID    string
@@ -34,6 +41,7 @@ type Conversation struct {
 	UpdatedAt    time.Time
 	Participants []DMParticipant
 	Messages     []DMMessage
+	SenderSource string // "api" | "webhooks" | "unavailable"
 }
 
 // ConversationsPage is a cursor-paginated page of Instagram DM conversations.
@@ -190,16 +198,55 @@ func mapIGDMError(err error, requiredScope string) error {
 	return mapIGScopeError(err, requiredScope)
 }
 
+func isU41SenderError(err error) bool {
+	e, ok := errs.As(err)
+	if !ok {
+		return false
+	}
+	if e.Upstream != nil && (e.Upstream.Code == 1 || e.Upstream.Code == 500) {
+		return true
+	}
+	return e.Code == errs.CodeUnavailable && e.Upstream != nil
+}
+
 // ListConversations fetches one page of Instagram DM conversations via
 // GET /{v}/{igUserID}/conversations?platform=instagram.
+// If Meta fails with HTTP 500 or code 1 on the participants field (U41), it retries once
+// without participants and marks SenderSource as DMSenderSourceUnavailable so callers can
+// hydrate sender metadata from local webhooks.
 func (c *HTTPClient) ListConversations(ctx context.Context, igUserID string, limit int, after string) (ConversationsPage, error) {
 	seg := strings.TrimSpace(igUserID)
 	if seg == "" {
 		seg = c.userSegment()
 	}
+	page, err := c.listConversationsOnce(ctx, seg, limit, after, true)
+	if err != nil {
+		if isU41SenderError(err) {
+			retryPage, retryErr := c.listConversationsOnce(ctx, seg, limit, after, false)
+			if retryErr == nil {
+				for i := range retryPage.Items {
+					retryPage.Items[i].SenderSource = DMSenderSourceUnavailable
+				}
+				return retryPage, nil
+			}
+			return ConversationsPage{}, mapIGDMError(retryErr, c.messagingScopeName())
+		}
+		return ConversationsPage{}, mapIGDMError(err, c.messagingScopeName())
+	}
+	for i := range page.Items {
+		page.Items[i].SenderSource = DMSenderSourceAPI
+	}
+	return page, nil
+}
+
+func (c *HTTPClient) listConversationsOnce(ctx context.Context, seg string, limit int, after string, includeParticipants bool) (ConversationsPage, error) {
 	q := url.Values{}
 	q.Set("platform", "instagram")
-	q.Set("fields", "id,updated_time,participants{id,username}")
+	if includeParticipants {
+		q.Set("fields", "id,updated_time,participants{id,username}")
+	} else {
+		q.Set("fields", "id,updated_time")
+	}
 	if limit > 0 {
 		q.Set("limit", strconv.Itoa(limit))
 	}
@@ -208,26 +255,49 @@ func (c *HTTPClient) ListConversations(ctx context.Context, igUserID string, lim
 	}
 	var raw json.RawMessage
 	if err := c.graph.Get(ctx, seg+"/conversations", c.token, q, &raw); err != nil {
-		return ConversationsPage{}, mapIGDMError(err, c.messagingScopeName())
+		return ConversationsPage{}, err
 	}
 	return DecodeConversations(raw)
 }
 
 // GetConversation fetches one Instagram DM conversation and its messages via
-// GET /{v}/{threadID}?fields=id,messages{id,created_time,from,to,message}.
+// GET /{v}/{threadID}?fields=messages{id,created_time,from,to,message}.
+// If Meta fails with HTTP 500 or code 1 on the from field (U41), it retries once omitting
+// from and marks SenderSource as DMSenderSourceUnavailable for local webhook hydration.
 func (c *HTTPClient) GetConversation(ctx context.Context, threadID string, limit int) (Conversation, error) {
 	tid := strings.TrimSpace(threadID)
 	if tid == "" {
 		return Conversation{}, errs.InvalidArgument("thread_id", "thread_id is required")
 	}
+	conv, err := c.getConversationOnce(ctx, tid, limit, true)
+	if err != nil {
+		if isU41SenderError(err) {
+			retryConv, retryErr := c.getConversationOnce(ctx, tid, limit, false)
+			if retryErr == nil {
+				retryConv.SenderSource = DMSenderSourceUnavailable
+				return retryConv, nil
+			}
+			return Conversation{}, mapIGDMError(retryErr, c.messagingScopeName())
+		}
+		return Conversation{}, mapIGDMError(err, c.messagingScopeName())
+	}
+	conv.SenderSource = DMSenderSourceAPI
+	return conv, nil
+}
+
+func (c *HTTPClient) getConversationOnce(ctx context.Context, tid string, limit int, includeFrom bool) (Conversation, error) {
 	q := url.Values{}
-	q.Set("fields", "id,messages{id,created_time,from,to,message}")
+	if includeFrom {
+		q.Set("fields", "id,messages{id,created_time,from,to,message}")
+	} else {
+		q.Set("fields", "id,messages{id,created_time,to,message}")
+	}
 	if limit > 0 {
 		q.Set("limit", strconv.Itoa(limit))
 	}
 	var raw json.RawMessage
 	if err := c.graph.Get(ctx, tid, c.token, q, &raw); err != nil {
-		return Conversation{}, mapIGDMError(err, c.messagingScopeName())
+		return Conversation{}, err
 	}
 	return DecodeConversation(raw)
 }

@@ -55,6 +55,17 @@
     }
   },
   {
+    "name": "ig_business_discovery",
+    "toolset": "ig.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
     "name": "ig_delete_comment",
     "toolset": "ig.delete",
     "class": "destructive",
@@ -66,8 +77,41 @@
     }
   },
   {
+    "name": "ig_delete_media",
+    "toolset": "ig.delete",
+    "class": "destructive",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "ig_get_hashtag_media",
+    "toolset": "ig.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
     "name": "ig_get_insights",
     "toolset": "ig.insights",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "ig_get_media",
+    "toolset": "ig.read",
     "class": "read",
     "annotations": {
       "readOnlyHint": true,
@@ -99,6 +143,17 @@
     }
   },
   {
+    "name": "ig_list_collab_invites",
+    "toolset": "ig.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
     "name": "ig_list_comments",
     "toolset": "ig.read",
     "class": "read",
@@ -111,6 +166,17 @@
   },
   {
     "name": "ig_list_media",
+    "toolset": "ig.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "ig_list_mentions",
     "toolset": "ig.read",
     "class": "read",
     "annotations": {
@@ -150,6 +216,39 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "ig_respond_collab_invite",
+    "toolset": "ig.write",
+    "class": "write",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "ig_search_hashtag",
+    "toolset": "ig.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "ig_toggle_comments",
+    "toolset": "ig.moderation",
+    "class": "write",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true
     }
   },
@@ -352,6 +451,17 @@
     }
   },
   {
+    "name": "threads_lookup_profile",
+    "toolset": "threads.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
     "name": "threads_me",
     "toolset": "threads.read",
     "class": "read",
@@ -419,6 +529,17 @@
   },
   {
     "name": "threads_search",
+    "toolset": "threads.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "threads_search_locations",
     "toolset": "threads.read",
     "class": "read",
     "annotations": {

@@ -17,19 +17,10 @@ import (
 // MaxScheduleHorizon is the maximum future scheduling horizon (60 days per index-b A8, FR-093 AC2).
 const MaxScheduleHorizon = 60 * 24 * time.Hour
 
-// ScheduledJobPayload is the JSON payload persisted in a KindPublishScheduled job.
-type ScheduledJobPayload struct {
-	OpID  string                 `json:"op_id"`
-	Grant confirm.ScheduledGrant `json:"grant"`
-}
+// maxIGScheduleHorizon is the maximum future scheduling horizon for Instagram posts (90 days, FR-203).
+const maxIGScheduleHorizon = 90 * 24 * time.Hour
 
-// ScheduledJobDedupeKey returns the idempotent job deduplication key for opID.
-func ScheduledJobDedupeKey(opID string) string {
-	return "publish_scheduled:" + opID
-}
-
-// ValidateScheduleAt verifies that runAt is strictly after now and at most now + MaxScheduleHorizon.
-func ValidateScheduleAt(now, runAt time.Time) error {
+func validateScheduleAtHorizon(now, runAt time.Time, horizon time.Duration, label string) error {
 	if runAt.IsZero() {
 		return errs.New(
 			errs.CodeInvalidArgument,
@@ -46,11 +37,11 @@ func ValidateScheduleAt(now, runAt time.Time) error {
 			errs.WithDetails{"field": "schedule_at", "reason": "in_past"},
 		)
 	}
-	maxAt := nowUTC.Add(MaxScheduleHorizon)
+	maxAt := nowUTC.Add(horizon)
 	if runUTC.After(maxAt) {
 		return errs.New(
 			errs.CodeInvalidArgument,
-			"schedule_at exceeds 60-day scheduling horizon",
+			fmt.Sprintf("schedule_at exceeds %s scheduling horizon", label),
 			errs.WithDetails{
 				"field":  "schedule_at",
 				"reason": "beyond_horizon",
@@ -61,10 +52,26 @@ func ValidateScheduleAt(now, runAt time.Time) error {
 	return nil
 }
 
-// Schedule validates runAt against the 60-day horizon, ensures approval matches op (I2),
-// transitions PREPARED -> APPROVED -> SCHEDULED (or APPROVED -> SCHEDULED) setting scheduled_at,
-// seals a ScheduledGrant, enqueues a KindPublishScheduled job, and releases any prepare-time
-// quota reservation so the scheduled job re-reserves at execution time (STORY-14-02).
+// ScheduledJobPayload is the JSON payload persisted in a KindPublishScheduled job.
+type ScheduledJobPayload struct {
+	OpID  string                 `json:"op_id"`
+	Grant confirm.ScheduledGrant `json:"grant"`
+}
+
+// ScheduledJobDedupeKey returns the idempotent job deduplication key for opID.
+func ScheduledJobDedupeKey(opID string) string {
+	return "publish_scheduled:" + opID
+}
+
+// ValidateScheduleAt verifies that runAt is strictly after now and at most now + MaxScheduleHorizon.
+func ValidateScheduleAt(now, runAt time.Time) error {
+	return validateScheduleAtHorizon(now, runAt, MaxScheduleHorizon, "60-day")
+}
+
+// Schedule validates runAt against the horizon (60 days for Threads, 90 days for IG), ensures
+// approval matches op (I2), transitions PREPARED -> APPROVED -> SCHEDULED (or APPROVED -> SCHEDULED)
+// setting scheduled_at, seals a ScheduledGrant, enqueues a KindPublishScheduled job, and releases
+// any prepare-time quota reservation so the scheduled job re-reserves at execution time (STORY-14-02).
 func (s *Service) Schedule(
 	ctx context.Context,
 	approval confirm.Approval,
@@ -83,9 +90,6 @@ func (s *Service) Schedule(
 	}
 
 	now := s.clk.Now().UTC()
-	if err := ValidateScheduleAt(now, runAt); err != nil {
-		return domain.Operation{}, "", err
-	}
 	if !approval.Valid() || approval.OpID() == "" || approval.Digest() == "" {
 		return domain.Operation{}, "", errs.New(errs.CodeConfirmationMismatch, "approval is invalid or empty")
 	}
@@ -96,6 +100,16 @@ func (s *Service) Schedule(
 			return domain.Operation{}, "", errs.New(errs.CodeConfirmationMismatch, "operation not found for approval")
 		}
 		return domain.Operation{}, "", fmt.Errorf("ops: load operation %s: %w", approval.OpID(), err)
+	}
+
+	if domain.Kind(op.Kind) == domain.KindIGPublish {
+		if err := validateScheduleAtHorizon(now, runAt, maxIGScheduleHorizon, "90-day"); err != nil {
+			return domain.Operation{}, "", err
+		}
+	} else {
+		if err := ValidateScheduleAt(now, runAt); err != nil {
+			return domain.Operation{}, "", err
+		}
 	}
 
 	// Invariant I2: verify payload digest and principal binding before any mutation.
@@ -120,6 +134,7 @@ func (s *Service) Schedule(
 		domain.FAILED,
 		domain.CANCELLED,
 		domain.EXPIRED,
+		domain.MISSED,
 		domain.OUTCOME_UNKNOWN:
 		return domain.Operation{}, "", errs.New(
 			errs.CodeConflict,

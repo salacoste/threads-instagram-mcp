@@ -10,5 +10,10 @@
   "problems": [
     {"code": "media_host_unconfigured", "message": "<non-empty>", "hint": "<non-empty>"}
   ],
-  "warnings": []
+  "warnings": [],
+  "dm_status": {
+    "enabled": false,
+    "human_agent_enabled": false,
+    "setup_doc_url": "docs/guides/instagram-dms.md"
+  }
 }

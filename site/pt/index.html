@@ -47,7 +47,7 @@
       "url": "https://salacoste.github.io/threads-instagram-mcp/pt/",
       "codeRepository": "https://github.com/salacoste/threads-instagram-mcp",
       "downloadUrl": "https://github.com/salacoste/threads-instagram-mcp/releases",
-      "softwareVersion": "1.0.3",
+      "softwareVersion": "1.1.0",
       "operatingSystem": "macOS, Linux, Windows",
       "applicationCategory": "DeveloperApplication",
       "programmingLanguage": "Go",
@@ -100,16 +100,17 @@
     <section class="hero">
       <div class="site-container hero__grid">
         <div>
-          <p class="hero__eyebrow">v1.0.3 · MIT · Go 1.27 · MCP 2026-07-28 &amp; 2025-11-25</p>
+          <p class="hero__eyebrow">v1.1.0 · MIT · Go 1.27 · MCP 2026-07-28 &amp; 2025-11-25</p>
           <h1 class="hero__title">Publicação segura com IA para Threads e Instagram.</h1>
           <p class="hero__sub">
-            Um servidor Model Context Protocol local-first para as APIs do Meta Threads e Instagram.
+            Um servidor Model Context Protocol local-first para as APIs do Meta Threads e Instagram
+            com 55 ferramentas MCP, 6 prompts MCP e 6 recursos (incluindo <code>platform-limits</code>).
             Conecte Claude Desktop, Claude Code, Cursor, VS Code, Codex CLI ou ChatGPT com
             aprovação humana criptográfica, zero publicações duplicadas e um cofre AES-256-GCM.
           </p>
           <div class="hero__ctas">
             <a class="tk-btn tk-btn--inverse" href="#install">Início Rápido</a>
-            <a class="tk-btn tk-btn--light" href="#tools">Explorar 43 Ferramentas</a>
+            <a class="tk-btn tk-btn--light" href="#tools">Explorar 55 Ferramentas</a>
             <a class="hero__link" href="https://github.com/salacoste/threads-instagram-mcp" target="_blank" rel="noopener noreferrer">GitHub &rarr;</a>
           </div>
         </div>
@@ -148,7 +149,7 @@
             <pre class="hero-sim__pre"><code>{
   "op_id": "op_01J9X7M4K2P8Q",
   "account": "@acme_dev",
-  "text": "Shipping v1.0.3 with zero-dup FSM.",
+  "text": "Shipping v1.1.0 with zero-dup FSM.",
   "payload_digest": "sha256:9f4b...c81e",
   "meta_api_touched": false
 }</code></pre>
@@ -214,16 +215,16 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
     <div class="site-container">
       <dl class="stats">
         <div class="stat">
-          <dt class="stat__label">ferramentas MCP em 10 conjuntos</dt>
-          <dd class="stat__value">43</dd>
+          <dt class="stat__label">ferramentas MCP em 15 conjuntos</dt>
+          <dd class="stat__value">55</dd>
+        </div>
+        <div class="stat">
+          <dt class="stat__label">prompts MCP e recurso platform-limits</dt>
+          <dd class="stat__value">6</dd>
         </div>
         <div class="stat">
           <dt class="stat__label">verificações integradas no doctor</dt>
           <dd class="stat__value">39</dd>
-        </div>
-        <div class="stat">
-          <dt class="stat__label">testes verificados (SQLite + PG 17)</dt>
-          <dd class="stat__value">1.057</dd>
         </div>
         <div class="stat">
           <dt class="stat__label">binário estático em Go 1.27</dt>
@@ -246,38 +247,39 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         <h2 class="section__title">Quatro superfícies, um servidor fail-closed</h2>
         <p class="section__lead">
           Ative a suíte completa ou restrinja com <code>--readonly</code> ou conjuntos de ferramentas individuais.
-          Cada superfície compartilha o mesmo gate de confirmação, cofre, FSM durável e cadeia de auditoria.
+          Inclui <strong>6 prompts MCP</strong> e o recurso <code>threads-instagram-mcp://platform-limits</code>,
+          compartilhando o mesmo gate de confirmação, cofre, FSM durável e cadeia de auditoria.
         </p>
 
         <div class="family-grid">
           <a class="family-card" href="#tools" data-jump-surface="threads">
-            <p class="family-card__tag">API do Threads · 18 ferramentas</p>
+            <p class="family-card__tag">API do Threads · 20 ferramentas</p>
             <h3 class="family-card__name">Publicação e Moderação no Threads</h3>
             <p class="family-card__desc">
-              Posts individuais, carrosséis, sequências multi-post, citações, reposts, enquetes, GIFs,
-              spoilers de texto, moderação de respostas, insights, busca por palavra-chave e caixa de webhooks.
+              Posts, carrosséis, sequências, enquetes, GIFs, spoilers, cross-reshare para IG,
+              geo-gating, busca de perfis e locais, palavras-chave e caixa de webhooks.
+            </p>
+            <span class="family-card__go">Filtrar 20 ferramentas &rarr;</span>
+          </a>
+
+          <a class="family-card family-card--ig" href="#tools" data-jump-surface="instagram">
+            <p class="family-card__tag">API do Instagram · 18 ferramentas</p>
+            <h3 class="family-card__name">Mídia e Descoberta no Instagram</h3>
+            <p class="family-card__desc">
+              3 perfis de autenticação, Trial Reels, collabs, agendamento, Business Discovery,
+              hashtags (30/7d), menções, insights paralelos de Reels/demografia e moderação.
             </p>
             <span class="family-card__go">Filtrar 18 ferramentas &rarr;</span>
           </a>
 
-          <a class="family-card family-card--ig" href="#tools" data-jump-surface="instagram">
-            <p class="family-card__tag">API do Instagram · 9 ferramentas</p>
-            <h3 class="family-card__name">Mídia e Comentários no Instagram</h3>
-            <p class="family-card__desc">
-              3 perfis de autenticação (<code>unified</code>, <code>fb_login_page</code>, <code>ig_login</code>),
-              imagens, carrosséis mistos de 2&ndash;20 itens, vídeos, Reels, Stories, moderação de comentários e insights.
-            </p>
-            <span class="family-card__go">Filtrar 9 ferramentas &rarr;</span>
-          </a>
-
           <a class="family-card family-card--dm" href="#tools" data-jump-surface="ig-dm">
-            <p class="family-card__tag">DMs do Instagram · 3 ferramentas</p>
+            <p class="family-card__tag">DMs do Instagram · 4 ferramentas</p>
             <h3 class="family-card__name">Mensagens Diretas com Conformidade</h3>
             <p class="family-card__desc">
-              Desativado por padrão (<code>--enable-ig-dm</code>); aplica janelas de 24h iniciadas pelo cliente
-              e janelas opt-in de 7 dias <code>HUMAN_AGENT</code> com limite de taxa de 2 req/s.
+              Desativado por padrão (<code>--enable-ig-dm</code>); janelas de 24h, tag de 7 dias
+              <code>HUMAN_AGENT</code> e <code>ig_private_reply</code> (comment-to-DM) de 7 dias a 2 req/s.
             </p>
-            <span class="family-card__go">Filtrar 3 ferramentas &rarr;</span>
+            <span class="family-card__go">Filtrar 4 ferramentas &rarr;</span>
           </a>
 
           <a class="family-card family-card--ops" href="#tools" data-jump-surface="ops">
@@ -293,10 +295,10 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
       </div>
     </section>
 
-    <!-- 4 · Interactive 43-Tool Catalog Explorer -->
+    <!-- 4 · Interactive 55-Tool Catalog Explorer -->
     <section class="section section--muted" id="tools">
       <div class="site-container" data-tool-catalog>
-        <h2 class="section__title">Catálogo interativo de 43 ferramentas</h2>
+        <h2 class="section__title">Catálogo interativo de 55 ferramentas</h2>
         <p class="section__lead">
           Cada ferramenta MCP possui uma classe de segurança explícita (<code>read</code>, <code>local</code>,
           <code>write</code> ou <code>destructive</code>) e pertence a um conjunto alternável.
@@ -306,15 +308,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         <div class="catalog-controls">
           <div class="catalog-row">
             <div class="pill-group" role="group" aria-label="Filtrar por superfície do produto">
-              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Todas (43)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="threads" aria-pressed="false">Threads (18)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (9)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="ig-dm" aria-pressed="false">DMs do IG (3)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Todas (55)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="threads" aria-pressed="false">Threads (20)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (18)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="ig-dm" aria-pressed="false">DMs do IG (4)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="ops" aria-pressed="false">Ops e Cofre (13)</button>
             </div>
 
             <div class="catalog-search-wrap">
-              <input type="search" class="tk-input" data-tool-search placeholder="Buscar ferramentas, conjuntos ou ações..." aria-label="Buscar entre as 43 ferramentas MCP">
+              <input type="search" class="tk-input" data-tool-search placeholder="Buscar ferramentas, conjuntos ou ações..." aria-label="Buscar entre as 55 ferramentas MCP">
             </div>
           </div>
 
@@ -327,7 +329,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <button type="button" class="tk-pill-btn tk-pill-btn--subtle" data-filter-class="destructive" aria-pressed="false">destructive</button>
             </div>
 
-            <span class="catalog-count" data-tool-count data-count-template="Exibindo {shown} de {total} ferramentas" aria-live="polite">Exibindo 43 de 43 ferramentas</span>
+            <span class="catalog-count" data-tool-count data-count-template="Exibindo {shown} de {total} ferramentas" aria-live="polite">Exibindo 55 de 55 ferramentas</span>
           </div>
         </div>
 
@@ -383,7 +385,25 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <span class="tool-card__name">threads_search</span>
               <span class="tk-badge tk-badge--read">read</span>
             </div>
-            <p class="tool-card__desc">Pesquisa posts públicos no Threads por palavra-chave ou tag de tópico com ordenação por principais ou recentes.</p>
+            <p class="tool-card__desc">Pesquisa posts públicos no Threads por palavra-chave ou tag com detecção de escopo limitado à própria conta.</p>
+            <span class="tool-card__set">threads.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="threads" data-class="read" data-search="threads_lookup_profile threads.read read public profile lookup posts buscar perfil">
+            <div class="tool-card__top">
+              <span class="tool-card__name">threads_lookup_profile</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Consulta um perfil público do Threads por nome de usuário e pagina opcionalmente seus posts recentes.</p>
+            <span class="tool-card__set">threads.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="threads" data-class="read" data-search="threads_search_locations threads.read read location search geo coordinates locais">
+            <div class="tool-card__top">
+              <span class="tool-card__name">threads_search_locations</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Pesquisa locais do Threads por consulta ou coordenadas, ou busca um local específico por ID com controle de cota.</p>
             <span class="tool-card__set">threads.read</span>
           </article>
 
@@ -414,12 +434,12 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">insights</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="threads" data-class="write" data-search="threads_post threads.write write publish carousel poll gif spoiler quote publicar carrossel enquete citação agendado">
+          <article class="tool-card" data-tool-card data-surface="threads" data-class="write" data-search="threads_post threads.write write publish carousel poll gif spoiler quote crossreshare geo-gating publicar carrossel enquete citação agendado">
             <div class="tool-card__top">
               <span class="tool-card__name">threads_post</span>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
-            <p class="tool-card__desc">Publica um post, carrossel, citação, enquete, GIF ou spoiler no Threads confirmado por humano (imediato ou agendado).</p>
+            <p class="tool-card__desc">Publica no Threads com confirmação humana: texto, carrossel, citação, enquete, GIF, spoiler, cross-reshare para IG ou geo-gating.</p>
             <span class="tool-card__set">threads.write</span>
           </article>
 
@@ -495,13 +515,22 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">threads.delete</span>
           </article>
 
-          <!-- Instagram (9) -->
+          <!-- Instagram (18) -->
           <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_me ig.read read profile instagram account perfil conta">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_me</span>
               <span class="tk-badge tk-badge--read">read</span>
             </div>
             <p class="tool-card__desc">Obtém detalhes do perfil Instagram Business ou Creator conectado e o perfil de autenticação ativo.</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_media ig.read read single media story fallback detalhe midia">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_get_media</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Obtém metadados detalhados de um item de mídia do Instagram por ID com fallback automático para Stories.</p>
             <span class="tool-card__set">ig.read</span>
           </article>
 
@@ -514,12 +543,57 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ig.read</span>
           </article>
 
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_business_discovery ig.read read competitor public profile lookup concorrente perfil">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_business_discovery</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Consulta perfis públicos do Instagram Business/Creator e mídias recentes via Business Discovery (<code>fb_login_page</code> / <code>unified</code>).</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_search_hashtag ig.read read hashtag lookup nfc 30 7d quota buscar hashtag">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_search_hashtag</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Resolve uma hashtag do Instagram (Unicode NFC) para seu ID sob o limite móvel de 30 hashtags únicas a cada 7 dias.</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_hashtag_media ig.read read hashtag top recent media publicacoes">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_get_hashtag_media</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Busca mídias públicas em destaque ou recentes no Instagram para um ID de hashtag (<code>fb_login_page</code> / <code>unified</code>).</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_list_mentions ig.read read tags mentioned media comment marcacoes mencoes">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_list_mentions</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Lista mídias em que a conta foi marcada ou inspeciona uma mídia ou comentário mencionado específico.</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_list_collab_invites ig.read read collaborations invites pending colaboracoes convites">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_list_collab_invites</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Lista convites de colaboração pendentes no Instagram com paginação por cursor e marcação não confiável.</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
           <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_quota ig.read read content publishing limit cota publicação limite">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_get_quota</span>
               <span class="tk-badge tk-badge--read">read</span>
             </div>
-            <p class="tool-card__desc">Verifica o uso e o teto da cota contínua de publicação de conteúdo em 24 horas no Instagram.</p>
+            <p class="tool-card__desc">Verifica a cota contínua de publicação em 24h e o orçamento de 30 hashtags em 7 dias no Instagram.</p>
             <span class="tool-card__set">ig.read</span>
           </article>
 
@@ -532,30 +606,39 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ig.read</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_insights ig.insights read analytics reach impressions alcance impressões métricas">
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_insights ig.insights read analytics reach views reels demographics alcance métricas">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_get_insights</span>
               <span class="tk-badge tk-badge--read">read</span>
             </div>
-            <p class="tool-card__desc">Obtém insights por conta ou por mídia no Instagram (alcance, visualizações, curtidas, salvamentos, compartilhamentos).</p>
+            <p class="tool-card__desc">Obtém insights paralelos isolados contra falhas no Instagram (Reels, demografia de audiência, segmentações, views, alcance).</p>
             <span class="tool-card__set">ig.insights</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_publish ig.write write image carousel video reels stories publicar imagem carrossel vídeo">
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_publish ig.write write image carousel video reels stories trial collaborators schedule_at dry_run publicar">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_publish</span>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
-            <p class="tool-card__desc">Publica imagens validadas, carrosséis de 2&ndash;20 itens, vídeos, Reels ou Stories através da FSM durável.</p>
+            <p class="tool-card__desc">Publica ou agenda (<code>schedule_at</code>) imagens, carrosséis 2&ndash;20, Trial Reels, colaboradores, marcações e Stories com <code>dry_run</code>.</p>
             <span class="tool-card__set">ig.write</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_reply_comment ig.write write comment reply responder comentário">
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_reply_comment ig.write write comment reply dry_run responder comentário">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_reply_comment</span>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
-            <p class="tool-card__desc">Publica uma resposta confirmada por humano a um comentário no Instagram.</p>
+            <p class="tool-card__desc">Publica uma resposta confirmada por humano a um comentário no Instagram com validação opcional <code>dry_run</code>.</p>
+            <span class="tool-card__set">ig.write</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_respond_collab_invite ig.write write collaboration accept decline dry_run colaboracao aceitar recusar">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_respond_collab_invite</span>
+              <span class="tk-badge tk-badge--write">write</span>
+            </div>
+            <p class="tool-card__desc">Aceita ou recusa um convite de colaboração pendente no Instagram após confirmação humana.</p>
             <span class="tool-card__set">ig.write</span>
           </article>
 
@@ -568,6 +651,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ig.moderation</span>
           </article>
 
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_toggle_comments ig.moderation write enable disable comments media dry_run ativar desativar comentarios">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_toggle_comments</span>
+              <span class="tk-badge tk-badge--write">write</span>
+            </div>
+            <p class="tool-card__desc">Ativa ou desativa comentários em uma publicação do Instagram após confirmação humana.</p>
+            <span class="tool-card__set">ig.moderation</span>
+          </article>
+
           <article class="tool-card" data-tool-card data-surface="instagram" data-class="destructive" data-search="ig_delete_comment ig.delete destructive remove comment excluir apagar comentário">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_delete_comment</span>
@@ -577,7 +669,16 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ig.delete</span>
           </article>
 
-          <!-- Instagram DMs (3) -->
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="destructive" data-search="ig_delete_media ig.delete destructive remove post media u35 excluir publicacao">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_delete_media</span>
+              <span class="tk-badge tk-badge--destructive">destructive</span>
+            </div>
+            <p class="tool-card__desc">Exclui permanentemente uma publicação do Instagram com confirmação humana exclusiva e sonda U35 após erro.</p>
+            <span class="tool-card__set">ig.delete</span>
+          </article>
+
+          <!-- Instagram DMs (4) -->
           <article class="tool-card" data-tool-card data-surface="ig-dm" data-class="read" data-search="ig_dm_list_threads ig.dm read direct messages conversations mensagens diretas conversas">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_dm_list_threads</span>
@@ -602,6 +703,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
             <p class="tool-card__desc">Envia uma resposta confirmada por DM dentro da janela de 24h iniciada pelo cliente ou de 7 dias <code>HUMAN_AGENT</code>.</p>
+            <span class="tool-card__set">ig.dm</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ig-dm" data-class="write" data-search="ig_private_reply ig.dm write comment-to-dm 7d direct message dry_run resposta privada">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_private_reply</span>
+              <span class="tk-badge tk-badge--write">write</span>
+            </div>
+            <p class="tool-card__desc">Envia uma resposta privada única por DM para um comentário no Instagram dentro da janela de 7 dias (<code>--enable-ig-dm</code>).</p>
             <span class="tool-card__set">ig.dm</span>
           </article>
 
@@ -725,7 +835,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         </div>
 
         <p class="catalog-empty" data-tool-empty hidden>
-          Nenhuma ferramenta corresponde aos filtros atuais. Limpe a busca ou volte para Todas (43).
+          Nenhuma ferramenta corresponde aos filtros atuais. Limpe a busca ou volte para Todas (55).
         </p>
       </div>
     </section>
@@ -962,7 +1072,7 @@ threads-instagram-mcp --version</code></pre>
                   <span>sh · Docker</span>
                   <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
                 </div>
-                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.0.3 serve --mode=local</code></pre>
+                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.1.0 serve --mode=local</code></pre>
               </div>
             </div>
 
@@ -1228,6 +1338,12 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
             <p>Matriz de políticas opt-in <code>--enable-ig-dm</code>, permissões de Advanced Access, janelas de 24h e 7d <code>HUMAN_AGENT</code> e limites de taxa.</p>
             <span class="doc-card__meta">docs/guides/instagram-dms.md &rarr;</span>
           </a>
+
+          <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/meta-app-review.md" target="_blank" rel="noopener noreferrer">
+            <h3>Playbook de Meta App Review</h3>
+            <p>Matriz Standard vs Advanced Access nos 3 perfis de IG, Business Verification, roteiro de 7 passos e template para revisores.</p>
+            <span class="doc-card__meta">docs/meta-app-review.md &rarr;</span>
+          </a>
         </div>
       </div>
     </section>
@@ -1242,7 +1358,7 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
         </p>
         <div class="cta-band__actions">
           <a class="tk-btn tk-btn--inverse" href="#install">Começar com npx ou Homebrew</a>
-          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Baixar Releases v1.0.3 &rarr;</a>
+          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Baixar Releases v1.1.0 &rarr;</a>
         </div>
       </div>
     </section>

@@ -155,9 +155,7 @@ func TestMCP_Both_AccountsSetDefault_ResourceAndNotification(t *testing.T) {
 			c := connect(t, ts, tc.era, tc.kind, copts...)
 
 			if tc.expectNotified {
-				if err := c.cs.Subscribe(opCtx(t), &mcp.SubscribeParams{URI: mcpserver.AccountsResourceURI}); err != nil {
-					t.Fatalf("Subscribe(accounts): %v", err)
-				}
+				c.subscribe(mcpserver.AccountsResourceURI)
 			}
 
 			setRes := c.call("accounts_set_default", map[string]any{"account": "bob"})

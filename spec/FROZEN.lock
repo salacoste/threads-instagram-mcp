@@ -1,7 +1,7 @@
 version: 1
 wave: 6
 files:
-  sha256:bac45d8b6208da12bdbeaf096f960009b2053512c1bfa072b9b2da6be7727912  .github/workflows/ci.yml
+  sha256:ff8aa84bd59374d99d277b52d9b67d278e7f9a2d6c7186a4052aac6a107cb049  .github/workflows/ci.yml
   sha256:ce11cfc7d3dcc3f896759db9d29253b946a4dddf2cb50e1a21f3eee63a0c4a98  .github/workflows/install-matrix.yml
   sha256:0c26c6e9fc737a54dd45d3a0049e84570aa9b804173c4b2bd3fc004080802123  .github/workflows/nightly.yml
   sha256:4e9f5bcbab799777122927e8d8e0e78e886a01b89f2ad5208053a6e20e288a9d  .github/workflows/pages.yml
@@ -84,13 +84,13 @@ files:
   sha256:ef46a454e4b5c27d45b8005527ad01355d28b1fa684ea74f6c712606e0ec6161  internal/jobs/multiinstance_flow_test.go
   sha256:6ebfce52d26daa9196dd0f01f88f982790738546d6f8c370165d4d991d936a8f  internal/jobs/multiinstance_store_test.go
   sha256:1dd3590b866551b5739701ef8113130f71ca9b9a1e3aa3d7f2b71c21377549e3  internal/jobs/scheduler_flow_test.go
-  sha256:dd04cb880cff7c914c369ee188078dc9537dad06f8ced21e54568f7ca5b418cf  internal/mcpserver/wave1_test.go
+  sha256:9653cfb03767d539e40c9bedfd154556a224adfc61d1a56c5328a9bbd740d265  internal/mcpserver/wave1_test.go
   sha256:677f662c19b944e0d596c6ab0a1e7c82cc08126e34b371e0a9536be8fbc7ad7b  internal/media/autorelease_store_test.go
   sha256:7d4a06f07e7302247c6212ff5740de418e434475246c33a7a4dd9139b442f22d  internal/media/constraints_test.go
   sha256:7ae2fa74cf2017a046c1bae17168f825a11820ec8a1118f7b325594f9e3bb790  internal/media/ig_constraints_test.go
   sha256:fb86ae426dc811070613398ae64ea30c6056a5875e47fa4972dfeca3af98ee46  internal/media/inspect_test.go
   sha256:0873c01b711bb1218470899b93cbd640bcfb56ab9b734af6c0b3f2552035e147  internal/media/list_release_store_test.go
-  sha256:19f4a956d27186540ba260127d799ffb7b7c26ee3a666cf7f2ce6676545e17cd  internal/media/prober_store_test.go
+  sha256:9294c92f0d68024b2160ff65d023a629d6ebd10ebce6265fb7832192b4a25093  internal/media/prober_store_test.go
   sha256:2a6347c1c88e55c56632cabd5d74c4d83df0f65771f2f695b8b173580a544c11  internal/media/release_job_test.go
   sha256:b0a148386111b64d0699872397ec4a0e990ecdf2b43b908ffb7013051c411b50  internal/media/s3config_test.go
   sha256:84cc3b7bc7abed76b37b7ca3025238b4897005b9aeefcf8016dc2491389c4b88  internal/media/s3host_store_test.go
@@ -254,13 +254,13 @@ files:
   sha256:e5dace3f35151f354ee4270a8d55939987f2271024ee6d1ef882141b1a9f5c15  spec/internal/cicheck/golangci.go
   sha256:bf6d1e3d2b9efc505e6e7ad2297726c0565050995536f33bce5c293393277a17  spec/internal/cicheck/tcr.go
   sha256:2a7f36ba0993501d6d23fc73bdc0cf23c69fb4721dc4ba1ce5022aa81371c276  spec/internal/cicheck/workflow.go
-  sha256:7013e4c7ec47b7db3702123e9aa781582c5bb02a1809b029ffd22692c0d6e912  spec/mcp/accounts_test.go
+  sha256:f8e52e2b9f4c424bcc2dfbe0c7d3ab177189ddbaea8ffec94b52a7268ee09fbf  spec/mcp/accounts_test.go
   sha256:d4b7909f1e64a33e24724a51d1378aa8e1b86f29339715a13bdef39f5c541e3c  spec/mcp/catalog_test.go
   sha256:21f92a7179c1c6d32a8b318544084db73594dfc8992fcecbd215bb84cdd38a47  spec/mcp/diagnostics_test.go
   sha256:da1a9bcae18e1206a6729f03e87b5df5ad6648147fda3b45ae368ef2f09974b2  spec/mcp/diagnostics_warnings_test.go
   sha256:07e6ab21cf03f02b350c2e648c83a4b7c00ad2e9763b4510bc7c205bb8edfab1  spec/mcp/era_test.go
   sha256:742f7eb373677c072e47c39ddd4a13cd1302abe370a1b77779667fdf55ae5a2d  spec/mcp/errors_test.go
-  sha256:0479321adc17545959156b9ccadf0415be9422d9a9af4aeaaa29d905cabdf89c  spec/mcp/harness_test.go
+  sha256:595d3dd7f856c30193abb54ce7dc9c1602bf5133c36373d161a717da31910a63  spec/mcp/harness_test.go
   sha256:86c7c65e1b4d179d7e6ed9991d42f8134c753dfdd9d37d0e00ec07577162e539  spec/mcp/ig_catalog_test.go
   sha256:984ff633c8a832a7cdcedfe8da4fbf28caaf66aa05f6137bffc1cab95f0341bb  spec/mcp/ig_comments_test.go
   sha256:530430c5e1519d84b3cad170f0215e831d5e2849e023fc75f8d5a751b258b2f8  spec/mcp/ig_diagnostics_test.go
@@ -270,7 +270,8 @@ files:
   sha256:28f30d374defed3c6a7cd374436191cb8b716e84a3499dfe5f5a9a7422800cd4  spec/mcp/ig_publish_test.go
   sha256:e63307b86bfa500daa5293ca762e6678b8688af4d51527028451f30c1f6be93a  spec/mcp/ig_quota_test.go
   sha256:767e76c0a95bdf9b6486716ceb8db5ac4a016b78faca9f342cc1fa4db861617e  spec/mcp/ig_read_test.go
-  sha256:46e4ca5ecfb4e2d852f5ef405335427da1f7504155cc9d1e3ece23aa8f3034d7  spec/mcp/operations_test.go
+  sha256:7cbe8bf5ccee919e36acb00361e96ff6386f1f9f5a1c430a34d652292109cb27  spec/mcp/mcptest/subscription.go
+  sha256:73e1fc044f36c29bf8db1a3b92acb74233774e7a83d8f78920a507a09e344e92  spec/mcp/operations_test.go
   sha256:376411ec46ccf87f3687d446d6f4ea97e0d307fd53edde75f5c0c99ea8cd66b6  spec/mcp/redaction_test.go
   sha256:430139e73bf415b7429340e3a0ef34b04061d364d6d76777d5147d31fd078a7e  spec/mcp/testdata/catalog.golden.json
   sha256:f48a2ad1f6299231d205598733768bbf1bd3676e063b651b72c535381258162e  spec/mcp/testdata/errors.golden.json

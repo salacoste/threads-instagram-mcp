@@ -31,6 +31,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/testkit"
 	"github.com/salacoste/threads-instagram-mcp/internal/transport"
 	"github.com/salacoste/threads-instagram-mcp/metafake"
+	"github.com/salacoste/threads-instagram-mcp/spec/mcp/mcptest"
 )
 
 type wave1Env struct {
@@ -238,6 +239,12 @@ func (e *wave1Env) seedAccount(principal, metaUserID, handle, tok string, grantE
 
 func connectStdio(t *testing.T, srv *mcpserver.Server, era string, copts *mcp.ClientOptions) *mcp.ClientSession {
 	t.Helper()
+	_, cs := connectStdioClient(t, srv, era, copts)
+	return cs
+}
+
+func connectStdioClient(t *testing.T, srv *mcpserver.Server, era string, copts *mcp.ClientOptions) (*mcp.Client, *mcp.ClientSession) {
+	t.Helper()
 	serverIn, clientOut := io.Pipe()
 	clientIn, serverOut := io.Pipe()
 
@@ -268,7 +275,7 @@ func connectStdio(t *testing.T, srv *mcpserver.Server, era string, copts *mcp.Cl
 		t.Fatalf("client.Connect(%s): %v", era, err)
 	}
 	t.Cleanup(func() { _ = cs.Close() })
-	return cs
+	return client, cs
 }
 
 func decodeStructured(t *testing.T, res *mcp.CallToolResult) map[string]any {
@@ -905,7 +912,7 @@ func TestWave1_Operations_Tools_Resource_ToolCode_And_PrincipalIsolation(t *test
 	}
 
 	notifCh := make(chan string, 8)
-	cs := connectStdio(t, env.srv, mcpserver.EraModern, &mcp.ClientOptions{
+	client, cs := connectStdioClient(t, env.srv, mcpserver.EraModern, &mcp.ClientOptions{
 		ResourceUpdatedHandler: func(_ context.Context, req *mcp.ResourceUpdatedNotificationRequest) {
 			notifCh <- req.Params.URI
 		},
@@ -977,7 +984,9 @@ func TestWave1_Operations_Tools_Resource_ToolCode_And_PrincipalIsolation(t *test
 
 	// 6. Subscribe to destrOp and call operation_cancel -> notification delivered.
 	destrURI := ops.OperationResourceURI(destrOp.ID)
-	if err := cs.Subscribe(ctx, &mcp.SubscribeParams{URI: destrURI}); err != nil {
+	subCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := mcptest.Subscribe(subCtx, client, cs, destrURI); err != nil {
 		t.Fatalf("Subscribe(destrOp): %v", err)
 	}
 	cancelRes, err := cs.CallTool(ctx, &mcp.CallToolParams{

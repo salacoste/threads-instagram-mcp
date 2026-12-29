@@ -30,7 +30,6 @@ func TestProber_AnswerTable(t *testing.T) {
 	testkit.NoNetwork(t)
 
 	releaseStall := make(chan struct{})
-	t.Cleanup(func() { close(releaseStall) })
 
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -51,13 +50,18 @@ func TestProber_AnswerTable(t *testing.T) {
 			w.Header().Set("Content-Length", strconv.Itoa(9<<20))
 			w.WriteHeader(http.StatusOK)
 		case "/timeout":
-			select {
-			case <-r.Context().Done():
-			case <-releaseStall:
-			}
+			<-releaseStall
 		}
 	}))
 	defer srv.Close()
+	defer func() {
+		// Unblock and drain active handlers before Close, even if cancellation
+		// has not propagated to the server.
+		close(releaseStall)
+		if err := srv.Config.Shutdown(context.Background()); err != nil {
+			t.Errorf("shut down probe server: %v", err)
+		}
+	}()
 
 	clk := testkit.FixedClock(testkit.T0)
 	prober := NewProber(srv.Client().Transport, clk, WithProbeTimeout(80*time.Millisecond))

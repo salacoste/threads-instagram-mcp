@@ -1,0 +1,40 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-24-04 / FR-219 (2026-12-29); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/insights",
+  "_redacted": true,
+  "_endpoint": "ig_insights",
+  "_status": 200,
+  "_note": "Synthesized IG GET /{ig-user-id}/insights?metric=follower_demographics&period=lifetime&metric_type=total_value response.",
+  "body": {
+    "data": [
+      {
+        "name": "follower_demographics",
+        "period": "lifetime",
+        "total_value": {
+          "breakdowns": [
+            {
+              "dimension_keys": ["age", "gender"],
+              "results": [
+                {
+                  "dimension_values": ["25-34", "F"],
+                  "value": 420
+                },
+                {
+                  "dimension_values": ["25-34", "M"],
+                  "value": 310
+                },
+                {
+                  "dimension_values": ["18-24", "F"],
+                  "value": 195
+                }
+              ]
+            }
+          ]
+        },
+        "title": "Follower Demographics",
+        "description": "The demographic characteristics of your followers.",
+        "id": "igb_1/insights/follower_demographics/lifetime"
+      }
+    ]
+  }
+}

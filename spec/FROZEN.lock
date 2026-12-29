@@ -126,7 +126,7 @@ files:
   sha256:e8f7f579f327982b84241641500ad2882014e4b16a952f9631a012e4732cf77c  internal/media/transcode/cover_test.go
   sha256:bc4b52f7e9ace0120309a27a89ec6f6b89b1b6238bab7c042d6fca5642665cb9  internal/media/transcode/detect_test.go
   sha256:ddb01af11193fca2905331df9add6cc1f15ba0a85be72af6f6f5264e5787c6fc  internal/media/transcode/diagnostics_test.go
-  sha256:e02c1f5eb75d8e654ff7dc76ad3785b6344c34e01798dcf1a580179df6ecff8a  internal/media/transcode/ffmpeg_integration_test.go
+  sha256:35db077c3d360bdca32a6da28209761a2c77fcaf3e1923a0b131a4e97ed8d946  internal/media/transcode/ffmpeg_integration_test.go
   sha256:eca3389284427ce14c77f58371192ebd8610c1fa329471df09cd5b18c6b78ea0  internal/media/transcode/normalize_test.go
   sha256:8994680649c4d235d94b80abf4d7b3aebe6cd94b274121d8d6f1383fe21f668e  internal/meta/graph/client_flow_test.go
   sha256:3005a1a64cd61cbbbe3eacf8466911615d62f2e80239c592f840ef78161ed5db  internal/meta/graph/errors_fuzz_test.go

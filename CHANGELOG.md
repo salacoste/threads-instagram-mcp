@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-29
+
+### Fixed
+- **Release Workflow (`.github/workflows/release.yml`)**: Split `npm-publish` into a dedicated `needs: [release]` job (ahead of `registry-publish`) for independent rerun safety, and normalized `npm/package.json` `repository.url` to `git+https://...`.
+
 ## [1.0.1] - 2026-12-29
 
 ### Fixed
@@ -49,6 +54,7 @@ Initial open-source release of **Threads & Instagram MCP Server** (`io.github.sa
 ### Notes
 - **MCP Tasks (`EPIC-19`)**: Deferred pending upstream `modelcontextprotocol/go-sdk#626` (`docs/spikes/S-tasks-go-sdk.md`). Operations remain accessible via `op_id`, `operation_get`, and `threads-instagram-mcp://operations/{id}`.
 
-[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/salacoste/threads-instagram-mcp/releases/tag/v1.0.0

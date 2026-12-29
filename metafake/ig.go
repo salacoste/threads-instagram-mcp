@@ -38,6 +38,7 @@ const (
 
 	IGBusinessAccountID = "igb_1"
 	IGBusinessMediaID   = "igm_1"
+	IGBusinessStoryID   = "igs_1"
 	IGDMUserID          = "igsid_100"
 	IGDMConversationID  = "igconv_100"
 )

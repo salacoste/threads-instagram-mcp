@@ -116,7 +116,9 @@ type PostDTO struct {
 	ReplyControl         string             `json:"reply_control,omitempty"`
 	TopicTag             TopicTagField      `json:"topic_tag,omitempty"`
 	Poll                 *PollDTO           `json:"poll,omitempty"`
+	PollAttachment       json.RawMessage    `json:"poll_attachment,omitempty"`
 	GIF                  *GIFDTO            `json:"gif,omitempty"`
+	GIFAttachment        json.RawMessage    `json:"gif_attachment,omitempty"`
 	Ghost                bool               `json:"ghost,omitempty"`
 	SpoilerMedia         bool               `json:"spoiler_media,omitempty"`
 	TextSpoilers         []TextSpoilerDTO   `json:"text_spoilers,omitempty"`
@@ -214,14 +216,56 @@ func ParsePost(dto PostDTO) (domain.PostIntent, error) {
 		return domain.PostIntent{}, err
 	}
 
-	pollSpec, err := parsePoll(dto.Poll)
-	if err != nil {
-		return domain.PostIntent{}, err
+	var pollSpec *domain.PollSpec
+	if dto.Poll != nil && hasRawJSONValue(dto.PollAttachment) {
+		return domain.PostIntent{}, errs.InvalidArgument("poll_attachment", "cannot specify both poll and poll_attachment")
+	}
+	if hasRawJSONValue(dto.PollAttachment) {
+		pa, paErr := ParsePollAttachment(dto.PollAttachment)
+		if paErr != nil {
+			return domain.PostIntent{}, paErr
+		}
+		if pa != nil {
+			opts := []string{pa.OptionA, pa.OptionB}
+			if pa.OptionC != "" {
+				opts = append(opts, pa.OptionC)
+			}
+			if pa.OptionD != "" {
+				opts = append(opts, pa.OptionD)
+			}
+			pollSpec = &domain.PollSpec{Options: opts}
+		}
+	} else {
+		pollSpec, err = parsePoll(dto.Poll)
+		if err != nil {
+			return domain.PostIntent{}, err
+		}
 	}
 
-	gifRef, err := parseGIF(dto.GIF)
-	if err != nil {
-		return domain.PostIntent{}, err
+	var gifRef *domain.GIFRef
+	if dto.GIF != nil && hasRawJSONValue(dto.GIFAttachment) {
+		return domain.PostIntent{}, errs.InvalidArgument("gif_attachment", "cannot specify both gif and gif_attachment")
+	}
+	if hasRawJSONValue(dto.GIFAttachment) {
+		ga, gaErr := ParseGIFAttachment(dto.GIFAttachment)
+		if gaErr != nil {
+			return domain.PostIntent{}, gaErr
+		}
+		if ga != nil {
+			gifRef = &domain.GIFRef{
+				Provider: ga.Provider,
+				ID:       ga.GIFID,
+			}
+		}
+	} else {
+		gifRef, err = parseGIF(dto.GIF)
+		if err != nil {
+			return domain.PostIntent{}, err
+		}
+	}
+
+	if pollSpec != nil && gifRef != nil {
+		return domain.PostIntent{}, errs.InvalidArgument("gif_attachment", "poll_attachment and gif_attachment are mutually exclusive")
 	}
 
 	textAttachment, err := parseTextAttachment(dto.TextAttachment)
@@ -438,19 +482,11 @@ func parseMediaItemKind(field string, idx int, rawKind, rawURL string) (domain.M
 }
 
 func parseReplyControl(raw string) (domain.ReplyControl, error) {
-	if raw == "" {
-		return "", nil
+	rc, err := ValidateThreadsReplyControl(raw)
+	if err != nil {
+		return "", err
 	}
-	switch domain.ReplyControl(raw) {
-	case domain.ReplyControlEveryone,
-		domain.ReplyControlAccountsYouFollow,
-		domain.ReplyControlMentionedOnly,
-		domain.ReplyControlParentPostAuthorOnly,
-		domain.ReplyControlFollowersOnly:
-		return domain.ReplyControl(raw), nil
-	default:
-		return "", errs.InvalidArgument("reply_control", "invalid reply_control value")
-	}
+	return domain.ReplyControl(rc), nil
 }
 
 func parseTopicTag(raw TopicTagField) (string, error) {

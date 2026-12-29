@@ -14,6 +14,7 @@ const DefaultAPIVersion untyped string = "v22.0"
 const DefaultAccountInsightsDays untyped int = 7
 const DefaultAudioSearchLimit untyped int = 10
 const DefaultRuploadStallTimeout time.Duration = 120000000000
+const DefaultStoriesLimit untyped int = 25
 const HostFacebook untyped string = "graph.facebook.com"
 const HostInstagram untyped string = "graph.instagram.com"
 const HostRupload untyped string = "rupload.facebook.com"
@@ -25,6 +26,7 @@ const MaxAccountInsightsDays untyped int = 30
 const MaxAudioSearchLimit untyped int = 25
 const MaxInsightsConcurrency untyped int = 4
 const MaxPrivateReplyBytes untyped int = 1000
+const MaxStoriesLimit untyped int = 50
 const RefreshEndpoint RefreshStrategy = "refresh_endpoint"
 const RefreshNone RefreshStrategy = "none"
 const RefreshReauth RefreshStrategy = "reauth"
@@ -275,6 +277,19 @@ field RuploadClient.APIVersion string
 field RuploadClient.HTTPClient *net/http.Client
 field RuploadClient.RuploadBaseURL string
 field RuploadClient.StallTimeout time.Duration
+field StoryInsightsResult.Scope string "json:\"scope\""
+field StoryInsightsResult.StoryID string "json:\"story_id\""
+field StoryInsightsResult.Values []InsightMetric "json:\"values\""
+field StoryInsightsResult.Warnings []InsightWarning "json:\"warnings,omitempty\""
+field StoryItem.Caption string "json:\"caption,omitempty\""
+field StoryItem.ID string "json:\"id\""
+field StoryItem.MediaProductType string "json:\"media_product_type,omitempty\""
+field StoryItem.MediaType string "json:\"media_type\""
+field StoryItem.MediaURL string "json:\"media_url,omitempty\""
+field StoryItem.Permalink string "json:\"permalink,omitempty\""
+field StoryItem.Shortcode string "json:\"shortcode,omitempty\""
+field StoryItem.ThumbnailURL string "json:\"thumbnail_url,omitempty\""
+field StoryItem.Timestamp time.Time "json:\"timestamp,omitempty\""
 field TaggedMedia.Caption string
 field TaggedMedia.CommentsCount *int
 field TaggedMedia.ID string
@@ -306,6 +321,7 @@ func DecodeConversations(raw []byte) (ConversationsPage, error)
 func DecodeInsights(raw []byte, scope string) (Insights, error)
 func DecodeMedia(raw []byte) (Page[Media], error)
 func DecodePublishingLimit(body []byte) (PublishingLimit, error)
+func DecodeStories(raw []byte) (StoriesPage, error)
 func NewClient(cfg ClientConfig) *HTTPClient
 func NewDMRateLimiter(clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock) *DMRateLimiter
 func NewRuploadClient(opts ...RuploadOption) *RuploadClient
@@ -313,6 +329,7 @@ func PartitionInsightsRequest(req InsightsRequest, profile github.com/salacoste/
 func ProfileFor(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile) (Profile, bool)
 func Profiles() map[github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile]Profile
 func RuploadEndpoint(apiVersion string, containerID string) string
+func ValidateStoryMetrics(metrics []string) ([]string, error)
 func WithRuploadAPIVersion(version string) RuploadOption
 func WithRuploadBaseURL(baseURL string) RuploadOption
 func WithRuploadHTTPClient(hc *net/http.Client) RuploadOption
@@ -342,12 +359,14 @@ method (*HTTPClient) GetMedia(ctx context.Context, mediaID string) (MediaDetail,
 method (*HTTPClient) GetMediaSummary(ctx context.Context, mediaID string) (Media, error)
 method (*HTTPClient) GetMentionedComment(ctx context.Context, igUserID string, commentID string) (MentionedComment, error)
 method (*HTTPClient) GetMentionedMedia(ctx context.Context, igUserID string, mediaID string) (MentionedMedia, error)
+method (*HTTPClient) GetStoryInsights(ctx context.Context, storyID string, metrics []string) (StoryInsightsResult, error)
 method (*HTTPClient) HideComment(ctx context.Context, commentID string, hide bool) error
 method (*HTTPClient) ListCollabInvites(ctx context.Context, igUserID string, limit int, after string) (CollabInvitesPage, error)
 method (*HTTPClient) ListComments(ctx context.Context, mediaID string, limit int, after string) (CommentsPage, error)
 method (*HTTPClient) ListConversations(ctx context.Context, igUserID string, limit int, after string) (ConversationsPage, error)
 method (*HTTPClient) ListMedia(ctx context.Context, limit int, after string) (Page[Media], error)
 method (*HTTPClient) ListReplies(ctx context.Context, commentID string) ([]Comment, error)
+method (*HTTPClient) ListStories(ctx context.Context, igUserID string, limit int, after string) (StoriesPage, error)
 method (*HTTPClient) ListTags(ctx context.Context, igUserID string, limit int, after string) (Page[TaggedMedia], error)
 method (*HTTPClient) Me(ctx context.Context) (Me, error)
 method (*HTTPClient) MeByID(ctx context.Context, igUserID string) (Me, error)
@@ -418,6 +437,8 @@ method (Publisher) Publish(ctx context.Context, creationID string) (mediaID stri
 method (ResumablePublisher) CreateResumableContainer(ctx context.Context, s ContainerSpec) (string, error)
 method (ResumablePublisher) UploadResumableVideoForContainer(ctx context.Context, containerID string, body io.Reader, fileSize int64) error
 method (ResumablePublisher) UploadResumableVideoWithClient(ctx context.Context, rc *RuploadClient, containerID string, body io.Reader, fileSize int64) error
+method (StoriesClient) GetStoryInsights(ctx context.Context, storyID string, metrics []string) (StoryInsightsResult, error)
+method (StoriesClient) ListStories(ctx context.Context, igUserID string, limit int, after string) (StoriesPage, error)
 type AccountRef struct
 type AudioConfig struct
 type AudioContainerPublisher interface
@@ -480,6 +501,10 @@ type ResumablePublisher interface
 type RichDMRequest struct
 type RuploadClient struct
 type RuploadOption func(*RuploadClient)
+type StoriesClient interface
+type StoriesPage = Page[StoryItem]
+type StoryInsightsResult struct
+type StoryItem struct
 type TaggedMedia struct
 type TokenDebug struct
 type TokenType string
@@ -492,6 +517,7 @@ var AllowedInsightsMetricTypes map[string]bool
 var AllowedInsightsPeriods map[string]bool
 var AllowedInsightsTimeframes map[string]bool
 var AllowedMediaMetrics map[string]bool
+var AllowedStoryMetrics map[string]bool
 var AutoDMTools []string
 var CollabInviteFields []string
 var CommentFields []string
@@ -499,6 +525,7 @@ var CommentGetFields []string
 var DMTools []string
 var DefaultAccountMetrics []string
 var DefaultMediaMetrics []string
+var DefaultStoryMetrics []string
 var DemographicMetrics map[string]bool
 var ErrRuploadRedirectBlocked error
 var LifetimeOnlyMetrics map[string]bool
@@ -506,5 +533,6 @@ var MeFields []string
 var MediaFields []string
 var ReelsOnlyMediaMetrics map[string]bool
 var RetiredMetrics map[string]string
+var StoryFields []string
 var TotalValueOnlyAccountMetrics map[string]bool
 var W4Tools []string

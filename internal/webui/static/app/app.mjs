@@ -10,6 +10,7 @@ import {
   toasts,
 } from "./api.mjs";
 import { connectSSE, disconnectSSE, onStudioEvent, sseStatus } from "./sse.mjs";
+import { initStudioTheme, ThemeToggleButton } from "./theme.mjs";
 import { CalendarView } from "./views/calendar.mjs";
 import { ApprovalsView } from "./views/approvals.mjs";
 import { DraftsView } from "./views/drafts.mjs";
@@ -93,26 +94,11 @@ function StudioApp() {
   const toastList = useSignalValue(toasts);
 
   const [tab, setTab] = useState("calendar");
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem("tim_studio_theme") || "light";
-    } catch {
-      return "light";
-    }
-  });
   const [refreshToken, setRefreshToken] = useState(0);
   const [focusOpID, setFocusOpID] = useState("");
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem("tim_studio_theme", theme);
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme]);
-
-  useEffect(() => {
+    initStudioTheme();
     loadSession();
   }, []);
 
@@ -137,10 +123,16 @@ function StudioApp() {
   }
 
   const crmFlowsEnabled = Boolean(sess.features?.crm_flows);
+  const demoMode = Boolean(sess.features?.demo_mode);
   const visibleTabs = crmFlowsEnabled ? [...BASE_TABS, ...CRM_TABS] : BASE_TABS;
 
   return html`
     <div class="studio-shell">
+      ${demoMode
+        ? html`<div class="studio-demo-banner" role="status">
+            DEMO MODE — Local synthetic fixtures · Zero Meta API calls
+          </div>`
+        : null}
       <header class="studio-header">
         <div class="studio-brand">
           <span class="studio-logo-dot">TI</span>
@@ -184,13 +176,7 @@ function StudioApp() {
                 <span class="mono muted">${sess.principal_id}</span>
               `
             : null}
-          <button
-            type="button"
-            class="btn"
-            onClick=${() => setTheme(theme === "dark" ? "light" : "dark")}
-          >
-            ${theme === "dark" ? "Light" : "Dark"}
-          </button>
+          <${ThemeToggleButton} />
           ${sess.authenticated
             ? html`
                 <button type="button" class="btn" onClick=${logoutSession}>
@@ -265,6 +251,7 @@ function StudioApp() {
   `;
 }
 
+initStudioTheme();
 const mountEl = document.getElementById("studio-root");
 if (mountEl) {
   const isClientReviewRoute =

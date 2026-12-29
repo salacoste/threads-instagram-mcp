@@ -231,6 +231,17 @@
     }
   },
   {
+    "name": "ig_get_story_insights",
+    "toolset": "insights",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
     "name": "ig_hide_comment",
     "toolset": "ig.moderation",
     "class": "write",
@@ -282,6 +293,17 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "ig_list_stories",
+    "toolset": "ig.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true
     }
   },

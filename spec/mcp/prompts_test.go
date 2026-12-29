@@ -66,8 +66,9 @@ func TestMCP_Both_Prompts_ListAndGet(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListPrompts: %v", err)
 			}
-			if len(listRes.Prompts) != len(wantPrompts) {
-				t.Fatalf("len(ListPrompts) = %d, want %d", len(listRes.Prompts), len(wantPrompts))
+			wantTotal := len(wantPrompts) + len(mcpserver.PromptV2Names())
+			if len(listRes.Prompts) != wantTotal {
+				t.Fatalf("len(ListPrompts) = %d, want %d", len(listRes.Prompts), wantTotal)
 			}
 
 			byName := make(map[string]*mcp.Prompt, len(listRes.Prompts))

@@ -1280,3 +1280,78 @@ analytics:
 		}
 	})
 }
+
+func TestLoad_Wave13DemoFlagAndValidation(t *testing.T) {
+	t.Run("default-false", func(t *testing.T) {
+		cfg, err := config.Load(config.Sources{})
+		if err != nil {
+			t.Fatalf("Load() = %v", err)
+		}
+		if cfg.Demo {
+			t.Fatalf("Demo = true by default, want false")
+		}
+	})
+
+	t.Run("yaml-env-flag-precedence", func(t *testing.T) {
+		cfgYAML, err := config.Load(config.Sources{
+			File: []byte("mode: daemon\nweb_ui:\n  enabled: true\ndemo: true\n"),
+		})
+		if err != nil {
+			t.Fatalf("Load(yaml) = %v", err)
+		}
+		if !cfgYAML.Demo || cfgYAML.Mode != "daemon" || !cfgYAML.WebUI.Enabled {
+			t.Fatalf("yaml cfg = %+v, want daemon + web_ui + demo", cfgYAML)
+		}
+
+		cfgEnv, err := config.Load(config.Sources{
+			Env: map[string]string{
+				"THREADS_INSTAGRAM_MCP_MODE":          "daemon",
+				"THREADS_INSTAGRAM_MCP_ENABLE_WEB_UI": "1",
+				"THREADS_INSTAGRAM_MCP_DEMO":          "1",
+			},
+		})
+		if err != nil {
+			t.Fatalf("Load(env) = %v", err)
+		}
+		if !cfgEnv.Demo {
+			t.Fatalf("env Demo = false, want true")
+		}
+
+		cfgFlag, err := config.Load(config.Sources{
+			Args: []string{"--mode=daemon", "--enable-web-ui", "--demo"},
+		})
+		if err != nil {
+			t.Fatalf("Load(flag) = %v", err)
+		}
+		if !cfgFlag.Demo {
+			t.Fatalf("flag Demo = false, want true")
+		}
+
+		cfgOverride, err := config.Load(config.Sources{
+			File: []byte("demo: true\n"),
+			Env:  map[string]string{"THREADS_INSTAGRAM_MCP_DEMO": "1"},
+			Args: []string{"--demo=false"},
+		})
+		if err != nil {
+			t.Fatalf("Load(override) = %v", err)
+		}
+		if cfgOverride.Demo {
+			t.Fatalf("override Demo = true, want false")
+		}
+	})
+
+	t.Run("reject-remote-demo", func(t *testing.T) {
+		_, err := config.Load(config.Sources{
+			Args: []string{
+				"--mode=remote",
+				"--public-url=https://mcp.example.com",
+				"--enable-web-ui",
+				"--demo",
+			},
+		})
+		var ke *config.KeyError
+		if !errors.As(err, &ke) || ke.Key != "demo" {
+			t.Fatalf("remote demo err = %v, want *config.KeyError(demo)", err)
+		}
+	})
+}

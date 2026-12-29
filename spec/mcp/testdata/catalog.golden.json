@@ -2677,6 +2677,142 @@
     }
   },
   {
+    "name": "ig_get_story_insights",
+    "toolset": "insights",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
+          "type": "string"
+        },
+        "metrics": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "story_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "story_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "story"
+          ],
+          "type": "string"
+        },
+        "story_id": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "breakdown_values": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "dimension": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "keys": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "value": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "metric": {
+                "type": "string"
+              },
+              "period": {
+                "type": "string"
+              },
+              "value": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "metric"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "warnings": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "group": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "metrics": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "story_id",
+        "scope",
+        "values"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "ig_hide_comment",
     "toolset": "ig.moderation",
     "class": "write",
@@ -3421,6 +3557,113 @@
       },
       "required": [
         "mode"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "ig_list_stories",
+    "toolset": "ig.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "caption": {
+                "additionalProperties": false,
+                "properties": {
+                  "notice": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "untrusted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "untrusted",
+                  "source",
+                  "notice"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "type": "string"
+              },
+              "media_product_type": {
+                "type": "string"
+              },
+              "media_type": {
+                "type": "string"
+              },
+              "media_url": {
+                "type": "string"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "shortcode": {
+                "type": "string"
+              },
+              "thumbnail_url": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "media_type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items"
       ],
       "type": "object"
     }
@@ -8929,6 +9172,21 @@
           ],
           "type": "object"
         },
+        "gif_attachment": {
+          "additionalProperties": false,
+          "properties": {
+            "gif_id": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "is_made_with_ai": {
           "type": "boolean"
         },
@@ -8988,6 +9246,30 @@
           "required": [
             "options"
           ],
+          "type": "object"
+        },
+        "poll_attachment": {
+          "additionalProperties": false,
+          "properties": {
+            "option_a": {
+              "type": "string"
+            },
+            "option_b": {
+              "type": "string"
+            },
+            "option_c": {
+              "type": "string"
+            },
+            "option_d": {
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
           "type": "object"
         },
         "quote_post_id": {

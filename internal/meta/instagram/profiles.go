@@ -64,7 +64,7 @@ var AutoDMTools = []string{
 	"ig_autodm_rule_set",
 }
 
-// AllTools lists all Instagram MCP tools (Wave 4 + Wave 5 + Wave 6 + Wave 7B + Wave 8B + Wave 9) in canonical order.
+// AllTools lists all Instagram MCP tools (Wave 4 + Wave 5 + Wave 6 + Wave 7B + Wave 8B + Wave 9 + Wave 13) in canonical order.
 var AllTools = []string{
 	"ig_autodm_rule_list",
 	"ig_autodm_rule_set",
@@ -80,11 +80,13 @@ var AllTools = []string{
 	"ig_get_insights",
 	"ig_get_media",
 	"ig_get_quota",
+	"ig_get_story_insights",
 	"ig_hide_comment",
 	"ig_list_collab_invites",
 	"ig_list_comments",
 	"ig_list_media",
 	"ig_list_mentions",
+	"ig_list_stories",
 	"ig_me",
 	"ig_private_reply",
 	"ig_publish",
@@ -118,6 +120,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 			ToolScopes: map[string][]string{
 				"ig_me":                    {"instagram_business_basic"},
 				"ig_list_media":            {"instagram_business_basic"},
+				"ig_list_stories":          {"instagram_business_basic"},
 				"ig_get_media":             {"instagram_business_basic"},
 				"ig_get_quota":             {"instagram_business_basic"},
 				"ig_list_collab_invites":   {"instagram_business_basic"},
@@ -132,6 +135,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_toggle_comments":       {"instagram_business_basic", "instagram_business_manage_comments"},
 				"ig_list_mentions":         {"instagram_business_basic", "instagram_business_manage_comments"},
 				"ig_get_insights":          {"instagram_business_basic", "instagram_business_manage_insights"},
+				"ig_get_story_insights":    {"instagram_business_basic", "instagram_business_manage_insights"},
 				"ig_dm_list_threads":       {"instagram_business_basic", "instagram_business_manage_messages"},
 				"ig_dm_get_thread":         {"instagram_business_basic", "instagram_business_manage_messages"},
 				"ig_dm_send":               {"instagram_business_basic", "instagram_business_manage_messages"},
@@ -155,6 +159,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 			ToolScopes: map[string][]string{
 				"ig_me":                    {"instagram_basic", "pages_show_list"},
 				"ig_list_media":            {"instagram_basic", "pages_show_list"},
+				"ig_list_stories":          {"instagram_basic", "pages_show_list"},
 				"ig_get_media":             {"instagram_basic", "pages_show_list"},
 				"ig_get_quota":             {"instagram_basic", "pages_show_list"},
 				"ig_business_discovery":    {"instagram_basic", "pages_show_list"},
@@ -173,6 +178,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_toggle_comments":       {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
 				"ig_list_mentions":         {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
 				"ig_get_insights":          {"instagram_basic", "instagram_manage_insights", "pages_show_list"},
+				"ig_get_story_insights":    {"instagram_basic", "instagram_manage_insights", "pages_show_list"},
 				"ig_dm_list_threads":       {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
 				"ig_dm_get_thread":         {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
 				"ig_dm_send":               {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
@@ -190,6 +196,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 			ToolScopes: map[string][]string{
 				"ig_me":                    {"instagram_basic"},
 				"ig_list_media":            {"instagram_basic"},
+				"ig_list_stories":          {"instagram_basic"},
 				"ig_get_media":             {"instagram_basic"},
 				"ig_get_quota":             {"instagram_basic"},
 				"ig_business_discovery":    {"instagram_basic"},
@@ -208,6 +215,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_toggle_comments":       {"instagram_basic", "instagram_manage_comments"},
 				"ig_list_mentions":         {"instagram_basic", "instagram_manage_comments"},
 				"ig_get_insights":          {"instagram_basic", "instagram_manage_insights"},
+				"ig_get_story_insights":    {"instagram_basic", "instagram_manage_insights"},
 				"ig_dm_list_threads":       {"instagram_basic", "instagram_manage_messages"},
 				"ig_dm_get_thread":         {"instagram_basic", "instagram_manage_messages"},
 				"ig_dm_send":               {"instagram_basic", "instagram_manage_messages"},

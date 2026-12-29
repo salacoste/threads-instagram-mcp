@@ -40,6 +40,9 @@
     "media_id": "igm_1"
   },
   "ig_get_quota": {},
+  "ig_get_story_insights": {
+    "story_id": "igs_1"
+  },
   "ig_list_collab_invites": {},
   "ig_list_comments": {
     "media_id": "igm_1"
@@ -48,6 +51,9 @@
     "limit": 10
   },
   "ig_list_mentions": {},
+  "ig_list_stories": {
+    "limit": 10
+  },
   "ig_me": {},
   "ig_search_audio": {
     "audio_type": "music"

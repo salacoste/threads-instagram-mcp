@@ -24,14 +24,14 @@ var (
 		"inbox_mark_handled", "operation_cancel", "operation_confirm", "operation_get", "operations_list", "server_diagnostics",
 	}
 	setInsights = []string{
-		"analytics_best_time", "analytics_growth_report", "analytics_media_kit", "analytics_snapshot", "threads_get_insights",
+		"analytics_best_time", "analytics_growth_report", "analytics_media_kit", "analytics_snapshot", "ig_get_story_insights", "threads_get_insights",
 	}
 	setDrafts = []string{"draft_delete", "draft_list", "draft_promote", "draft_save"}
 	setAudit  = []string{"audit_query"}
 	setIGRead = []string{
 		"ig_business_discovery", "ig_get_hashtag_media", "ig_get_media", "ig_get_quota",
 		"ig_list_collab_invites", "ig_list_comments", "ig_list_media", "ig_list_mentions",
-		"ig_me", "ig_search_audio", "ig_search_hashtag",
+		"ig_list_stories", "ig_me", "ig_search_audio", "ig_search_hashtag",
 	}
 	setIGWrite      = []string{"ig_publish", "ig_reply_comment", "ig_respond_collab_invite"}
 	setIGModeration = []string{"ig_batch_comment_actions", "ig_hide_comment", "ig_toggle_comments"}
@@ -480,15 +480,15 @@ func TestToolsets_DefaultCountAndTotals(t *testing.T) {
 	if len(def) != 27 {
 		t.Fatalf("default startup tool count = %d, want 27 (%v)", len(def), names(def))
 	}
-	if got := len(tools.Catalog()); got != 75 {
-		t.Fatalf("Catalog() len = %d, want 75", got)
+	if got := len(tools.Catalog()); got != 77 {
+		t.Fatalf("Catalog() len = %d, want 77", got)
 	}
-	if got := len(tools.Registry()); got != 75 {
-		t.Fatalf("Registry() len = %d, want 75", got)
+	if got := len(tools.Registry()); got != 77 {
+		t.Fatalf("Registry() len = %d, want 77", got)
 	}
 	total := len(tools.Catalog()) + len(tools.IGDMCatalog()) + len(tools.IGAutoDMCatalog()) + len(tools.CRMCatalog()) + len(tools.IntelBYOKTools())
-	if total != 89 {
-		t.Fatalf("total tool surface = %d, want 89", total)
+	if total != 91 {
+		t.Fatalf("total tool surface = %d, want 91", total)
 	}
 }
 

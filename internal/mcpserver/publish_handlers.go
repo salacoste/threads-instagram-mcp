@@ -83,10 +83,12 @@ type wirePostDTO struct {
 	ReplyTo              string                   `json:"reply_to,omitempty"`
 	AltText              string                   `json:"alt_text,omitempty"`
 	ReplyControl         string                   `json:"reply_control,omitempty"`
-	TopicTag             tools.TopicTagField      `json:"topic_tag,omitempty"`
-	Poll                 *tools.PollDTO           `json:"poll,omitempty"`
-	GIF                  *tools.GIFDTO            `json:"gif,omitempty"`
-	Ghost                bool                     `json:"ghost,omitempty"`
+	TopicTag                 tools.TopicTagField      `json:"topic_tag,omitempty"`
+	Poll                     *tools.PollDTO           `json:"poll,omitempty"`
+	PollAttachment           json.RawMessage          `json:"poll_attachment,omitempty"`
+	GIF                      *tools.GIFDTO            `json:"gif,omitempty"`
+	GIFAttachment            json.RawMessage          `json:"gif_attachment,omitempty"`
+	Ghost                    bool                     `json:"ghost,omitempty"`
 	SpoilerMedia         bool                     `json:"spoiler_media,omitempty"`
 	TextSpoilers         []tools.TextSpoilerDTO   `json:"text_spoilers,omitempty"`
 	TextAttachment       *tools.TextAttachmentDTO `json:"text_attachment,omitempty"`
@@ -114,7 +116,9 @@ func (w wirePostDTO) toToolsPostDTO() tools.PostDTO {
 		ReplyControl:             w.ReplyControl,
 		TopicTag:                 w.TopicTag,
 		Poll:                     w.Poll,
+		PollAttachment:           w.PollAttachment,
 		GIF:                      w.GIF,
+		GIFAttachment:            w.GIFAttachment,
 		Ghost:                    w.Ghost,
 		SpoilerMedia:             w.SpoilerMedia,
 		TextSpoilers:             w.TextSpoilers,
@@ -139,10 +143,12 @@ type wireReplyDTO struct {
 	LinkAttachment       string                   `json:"link_attachment,omitempty"`
 	AltText              string                   `json:"alt_text,omitempty"`
 	ReplyControl         string                   `json:"reply_control,omitempty"`
-	TopicTag             tools.TopicTagField      `json:"topic_tag,omitempty"`
-	Poll                 *tools.PollDTO           `json:"poll,omitempty"`
-	GIF                  *tools.GIFDTO            `json:"gif,omitempty"`
-	Ghost                bool                     `json:"ghost,omitempty"`
+	TopicTag                 tools.TopicTagField      `json:"topic_tag,omitempty"`
+	Poll                     *tools.PollDTO           `json:"poll,omitempty"`
+	PollAttachment           json.RawMessage          `json:"poll_attachment,omitempty"`
+	GIF                      *tools.GIFDTO            `json:"gif,omitempty"`
+	GIFAttachment            json.RawMessage          `json:"gif_attachment,omitempty"`
+	Ghost                    bool                     `json:"ghost,omitempty"`
 	SpoilerMedia         bool                     `json:"spoiler_media,omitempty"`
 	TextSpoilers         []tools.TextSpoilerDTO   `json:"text_spoilers,omitempty"`
 	TextAttachment       *tools.TextAttachmentDTO `json:"text_attachment,omitempty"`
@@ -1021,6 +1027,9 @@ func buildPostPreview(handle string, intent domain.PostIntent) string {
 	if intent.Poll != nil && len(intent.Poll.Options) > 0 {
 		_, _ = fmt.Fprintf(&b, " [poll: %s]", strings.Join(intent.Poll.Options, " | "))
 	}
+	if intent.GIF != nil {
+		_, _ = fmt.Fprintf(&b, " [gif: %s/%s]", intent.GIF.Provider, intent.GIF.ID)
+	}
 	if intent.TopicTag != "" {
 		_, _ = fmt.Fprintf(&b, " #%s", intent.TopicTag)
 	}
@@ -1057,6 +1066,9 @@ func buildReplyPreview(handle string, intent domain.ReplyIntent) string {
 	}
 	if intent.Poll != nil && len(intent.Poll.Options) > 0 {
 		_, _ = fmt.Fprintf(&b, " [poll: %s]", strings.Join(intent.Poll.Options, " | "))
+	}
+	if intent.GIF != nil {
+		_, _ = fmt.Fprintf(&b, " [gif: %s/%s]", intent.GIF.Provider, intent.GIF.ID)
 	}
 	return b.String()
 }

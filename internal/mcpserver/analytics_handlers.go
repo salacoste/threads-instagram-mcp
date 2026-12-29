@@ -1,14 +1,20 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
 	"github.com/salacoste/threads-instagram-mcp/internal/analytics"
+	"github.com/salacoste/threads-instagram-mcp/internal/analytics/pdf"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
@@ -540,16 +546,52 @@ func (s *Server) handleAnalyticsBestTime(ctx context.Context, call Call) (Reply,
 
 // ---- analytics_media_kit -------------------------------------------------------------
 
+var (
+	mediaKitPDFCacheMu sync.Mutex
+	mediaKitPDFCaches  = map[*Server]*pdf.PDFCache{}
+)
+
+// MediaKitPDFCache returns the per-server principal-scoped bounded LRU PDF cache
+// backing threads-instagram-mcp://media-kit/{id}.pdf.
+func (s *Server) MediaKitPDFCache() *pdf.PDFCache {
+	mediaKitPDFCacheMu.Lock()
+	defer mediaKitPDFCacheMu.Unlock()
+	if c, ok := mediaKitPDFCaches[s]; ok && c != nil {
+		return c
+	}
+	c := pdf.NewPDFCache(pdf.DefaultCacheMaxItems, pdf.DefaultCacheMaxBytes, pdf.DefaultCacheTTL, s.now)
+	mediaKitPDFCaches[s] = c
+	return c
+}
+
+func (s *Server) mediaKitExportDir() string {
+	if s.opts.VoicesDir != "" {
+		return filepath.Join(filepath.Dir(s.opts.VoicesDir), "exports")
+	}
+	return filepath.Join(os.TempDir(), "threads-instagram-mcp-exports")
+}
+
 type analyticsMediaKitArgs struct {
-	CreatorName         string   `json:"creator_name"`
-	Accounts            []string `json:"accounts"`
-	IncludeMarkdown     *bool    `json:"include_markdown"`
-	IncludeDemographics *bool    `json:"include_demographics"`
+	CreatorName         string            `json:"creator_name"`
+	Accounts            []string          `json:"accounts"`
+	IncludeMarkdown     *bool             `json:"include_markdown"`
+	IncludeDemographics *bool             `json:"include_demographics"`
+	Format              string            `json:"format"` // "markdown" (default) | "pdf" | "both"
+	OutputPath          string            `json:"output_path"`
+	Brand               *pdf.BrandOptions `json:"brand"`
+	IncludeThumbnails   bool              `json:"include_thumbnails"`
+	IncludePDFBase64    bool              `json:"include_pdf_base64"`
 }
 
 type analyticsMediaKitOutput struct {
 	analytics.MediaKit
-	APICallsMade int `json:"api_calls_made"`
+	APICallsMade   int    `json:"api_calls_made"`
+	PDFResourceURI string `json:"pdf_resource_uri,omitempty"`
+	PDFBytes       int    `json:"pdf_bytes,omitempty"`
+	PDFPages       int    `json:"pdf_pages,omitempty"`
+	PDFSHA256      string `json:"pdf_sha256,omitempty"`
+	PDFPath        string `json:"pdf_path,omitempty"`
+	PDFBase64      string `json:"pdf_base64,omitempty"`
 }
 
 func (s *Server) handleAnalyticsMediaKit(ctx context.Context, call Call) (Reply, error) {
@@ -558,8 +600,58 @@ func (s *Server) handleAnalyticsMediaKit(ctx context.Context, call Call) (Reply,
 		return nil, err
 	}
 
-	includeMarkdown := true
-	if args.IncludeMarkdown != nil {
+	format := strings.ToLower(strings.TrimSpace(args.Format))
+	if format == "" {
+		format = "markdown"
+	}
+	switch format {
+	case "markdown", "pdf", "both":
+	default:
+		return nil, errs.InvalidArgument("format", fmt.Sprintf("unsupported format %q; allowed: markdown, pdf, both", args.Format))
+	}
+
+	// NFR-29-2: hard-block local output_path and brand.logo_path/font_path in --mode=remote
+	// BEFORE any filesystem access or Meta API calls.
+	outputPath := strings.TrimSpace(args.OutputPath)
+	if s.opts.Config.Mode == "remote" {
+		if outputPath != "" {
+			return nil, errs.InvalidArgument("output_path", "local output paths are not allowed in remote mode")
+		}
+		if args.Brand != nil && strings.TrimSpace(args.Brand.LogoPath) != "" {
+			return nil, errs.InvalidArgument("brand.logo_path", "local logo paths are not allowed in remote mode")
+		}
+		if args.Brand != nil && strings.TrimSpace(args.Brand.FontOverridePath) != "" {
+			return nil, errs.InvalidArgument("brand.font_path", "local font paths are not allowed in remote mode")
+		}
+	}
+
+	var brand pdf.BrandOptions
+	if args.Brand != nil {
+		brand = *args.Brand
+		if len(brand.RateCard) > pdf.MaxRateCardItems {
+			return nil, errs.InvalidArgument("brand.rate_card", fmt.Sprintf("rate_card supports at most %d items", pdf.MaxRateCardItems))
+		}
+		if strings.TrimSpace(brand.AccentHex) != "" {
+			if _, _, _, ok := pdf.ParseAccentHex(brand.AccentHex); !ok {
+				return nil, errs.InvalidArgument("brand.accent_hex", "accent_hex must be a #RRGGBB hex color")
+			}
+		}
+		if strings.TrimSpace(brand.WebsiteURL) != "" {
+			if _, ok := pdf.ValidateHTTPSURL(brand.WebsiteURL); !ok {
+				return nil, errs.InvalidArgument("brand.website_url", "website_url must be a valid https:// URL")
+			}
+		}
+		if logoPath := strings.TrimSpace(brand.LogoPath); logoPath != "" {
+			logoBytes, lErr := readLocalLogoJPEG(logoPath)
+			if lErr != nil {
+				return nil, lErr
+			}
+			brand.LogoJPEG = logoBytes
+		}
+	}
+
+	includeMarkdown := format == "markdown" || format == "both"
+	if args.IncludeMarkdown != nil && format == "markdown" {
 		includeMarkdown = *args.IncludeMarkdown
 	}
 	includeDemographics := true
@@ -647,14 +739,97 @@ func (s *Server) handleAnalyticsMediaKit(ctx context.Context, call Call) (Reply,
 		APICallsMade: apiCalls,
 	}
 
+	if format == "pdf" || format == "both" {
+		var thumbs map[string][]byte
+		if args.IncludeThumbnails && len(kit.TopPosts) > 0 {
+			thumbURLs := make(map[string]string, len(kit.TopPosts))
+			for _, p := range kit.TopPosts {
+				if p.Permalink != "" {
+					thumbURLs[p.ID] = p.Permalink
+				}
+			}
+			thumbs = pdf.FetchThumbnails(ctx, kit.TopPosts, thumbURLs, nil)
+		}
+
+		var pdfBuf bytes.Buffer
+		renderer := pdf.NewFPDFRenderer()
+		meta, rErr := renderer.Render(ctx, pdf.RenderInput{
+			Kit:        kit,
+			Brand:      brand,
+			Thumbnails: thumbs,
+		}, &pdfBuf)
+		if rErr != nil {
+			return nil, rErr
+		}
+		pdfBytes := pdfBuf.Bytes()
+
+		_, uri := s.MediaKitPDFCache().Put(principal, pdfBytes, meta)
+		out.PDFResourceURI = uri
+		out.PDFBytes = meta.Bytes
+		out.PDFPages = meta.Pages
+		out.PDFSHA256 = meta.SHA256
+
+		if outputPath != "" {
+			writtenPath, wErr := pdf.WriteConfinedPDF(s.mediaKitExportDir(), outputPath, pdfBytes)
+			if wErr != nil {
+				return nil, wErr
+			}
+			out.PDFPath = writtenPath
+		}
+
+		if args.IncludePDFBase64 {
+			if len(pdfBytes) > pdf.MaxPDFBase64Bytes {
+				return nil, errs.New(
+					errs.CodeMediaInvalid,
+					fmt.Sprintf("rendered PDF (%d bytes) exceeds 2 MiB inline base64 cap; fetch via %s instead", len(pdfBytes), uri),
+					errs.WithDetails{"limit": pdf.MaxPDFBase64Bytes, "actual": len(pdfBytes), "pdf_resource_uri": uri},
+				)
+			}
+			out.PDFBase64 = base64.StdEncoding.EncodeToString(pdfBytes)
+		}
+	}
+
 	text := kit.Markdown
 	if text == "" {
-		text = fmt.Sprintf(
-			"Built Media Kit across %d account(s) (%d total followers, %d top posts, api_calls_made=%d).",
-			len(kit.Accounts), kit.TotalFollowers, len(kit.TopPosts), apiCalls,
-		)
+		if out.PDFResourceURI != "" {
+			text = fmt.Sprintf(
+				"Generated PDF Media Kit (%d page(s), %d bytes, resource=%s) across %d account(s) (%d total followers, api_calls_made=%d).",
+				out.PDFPages, out.PDFBytes, out.PDFResourceURI, len(kit.Accounts), kit.TotalFollowers, apiCalls,
+			)
+		} else {
+			text = fmt.Sprintf(
+				"Built Media Kit across %d account(s) (%d total followers, %d top posts, api_calls_made=%d).",
+				len(kit.Accounts), kit.TotalFollowers, len(kit.TopPosts), apiCalls,
+			)
+		}
 	}
 	return Result{Text: text, Structured: out}, nil
+}
+
+func readLocalLogoJPEG(logoPath string) ([]byte, error) {
+	abs, err := filepath.Abs(logoPath)
+	if err != nil {
+		return nil, errs.InvalidArgument("brand.logo_path", fmt.Sprintf("invalid logo path: %v", err))
+	}
+	fi, err := os.Stat(abs)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, errs.New(errs.CodeNotFound, "brand logo file not found")
+		}
+		return nil, errs.New(errs.CodeInvalidArgument, fmt.Sprintf("unable to stat brand logo file: %v", err))
+	}
+	if fi.IsDir() || !fi.Mode().IsRegular() {
+		return nil, errs.InvalidArgument("brand.logo_path", "brand logo path must be a regular file")
+	}
+	if fi.Size() > pdf.MaxLogoBytes {
+		return nil, errs.InvalidArgument("brand.logo_path", fmt.Sprintf("brand logo exceeds %d byte limit", pdf.MaxLogoBytes))
+	}
+	// #nosec G304 -- local logo_path is hard-blocked in remote mode before reaching this helper.
+	raw, err := os.ReadFile(abs)
+	if err != nil {
+		return nil, errs.New(errs.CodeInvalidArgument, fmt.Sprintf("unable to read brand logo file: %v", err))
+	}
+	return pdf.NormalizeJPEG(raw, pdf.MaxLogoDimension)
 }
 
 func (s *Server) resolveMediaKitTargets(ctx context.Context, principal string, accountArgs []string) ([]analytics.AccountTarget, error) {

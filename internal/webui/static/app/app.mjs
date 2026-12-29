@@ -14,14 +14,21 @@ import { CalendarView } from "./views/calendar.mjs";
 import { ApprovalsView } from "./views/approvals.mjs";
 import { DraftsView } from "./views/drafts.mjs";
 import { AnalyticsView } from "./views/analytics.mjs";
+import { FlowsView } from "./views/flows.mjs";
+import { LeadsView } from "./views/leads.mjs";
 
 const html = htm.bind(h);
 
-const TABS = [
+const BASE_TABS = [
   { id: "calendar", label: "Calendar" },
   { id: "approvals", label: "Approvals" },
   { id: "drafts", label: "Drafts" },
   { id: "analytics", label: "Analytics" },
+];
+
+const CRM_TABS = [
+  { id: "flows", label: "Flows" },
+  { id: "leads", label: "Leads" },
 ];
 
 function useSignalValue(sig) {
@@ -128,6 +135,9 @@ function StudioApp() {
     setTab("approvals");
   }
 
+  const crmFlowsEnabled = Boolean(sess.features?.crm_flows);
+  const visibleTabs = crmFlowsEnabled ? [...BASE_TABS, ...CRM_TABS] : BASE_TABS;
+
   return html`
     <div class="studio-shell">
       <header class="studio-header">
@@ -139,7 +149,7 @@ function StudioApp() {
         ${sess.authenticated
           ? html`
               <nav class="studio-tabs" role="tablist" aria-label="Studio sections">
-                ${TABS.map(
+                ${visibleTabs.map(
                   (t) => html`
                     <button
                       key=${t.id}
@@ -230,6 +240,12 @@ function StudioApp() {
                 : null}
               ${tab === "analytics"
                 ? html`<${AnalyticsView} refreshToken=${refreshToken} />`
+                : null}
+              ${crmFlowsEnabled && tab === "flows"
+                ? html`<${FlowsView} refreshToken=${refreshToken} />`
+                : null}
+              ${crmFlowsEnabled && tab === "leads"
+                ? html`<${LeadsView} refreshToken=${refreshToken} />`
                 : null}
             </main>
           `}

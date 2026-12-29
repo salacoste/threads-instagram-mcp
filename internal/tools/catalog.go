@@ -102,6 +102,7 @@ func Catalog() []Entry {
 	out = append(out, BatchCatalog()...)
 	out = append(out, MediaPrepCatalog()...)
 	out = append(out, IntelCatalog()...)
+	out = append(out, IntelV15Tools()...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
@@ -728,6 +729,7 @@ func serverDiagnosticsEntry() Entry {
 					"required":             []string{"ffmpeg_available", "ffprobe_available", "pdf_export"},
 					"additionalProperties": false,
 				},
+				"intel_status": map[string]any{"type": "object"},
 			},
 			"required":             []string{"version", "commit", "era", "mode", "toolsets", "readonly", "media", "quotas", "problems", "warnings"},
 			"additionalProperties": false,

@@ -20,9 +20,11 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/config"
 	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
+	"github.com/salacoste/threads-instagram-mcp/internal/crm"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/idgen"
+	"github.com/salacoste/threads-instagram-mcp/internal/intel"
 	"github.com/salacoste/threads-instagram-mcp/internal/mcpserver"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/graph"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
@@ -411,13 +413,16 @@ func buildCallServer(
 
 	var (
 		tokStore *accounts.TokenStore
+		vault    *secrets.Vault
+		crmEnv   *secrets.Envelope
 		stateKey []byte
 		pepper   []byte
 	)
 	if kp, kErr := resolveKEKProvider(cf.kekFile, secrets.EnvKEKVar, env, false); kErr == nil {
 		if validateKEKProvider(ctx, kp) == nil {
 			envlp := secrets.NewEnvelope(kp)
-			vault := secrets.NewVault(db, envlp, clk)
+			crmEnv = envlp
+			vault = secrets.NewVault(db, envlp, clk)
 			tokStore = accounts.NewTokenStore(db, envlp, clk, secReg)
 			if sk, err := loadOrCreateVaultKey(ctx, vault, vaultKeyConfirmState, secReg); err == nil {
 				stateKey = sk
@@ -525,6 +530,21 @@ func buildCallServer(
 		IGClientFactory: igClientFactory,
 	})
 
+	var crmStore *crm.Store
+	if crmEnv != nil {
+		crmStore = crm.NewStore(db,
+			crm.WithClock(clk),
+			crm.WithIDGen(ids),
+			crm.WithEnvelope(crmEnv),
+			crm.WithVault(vault),
+			crm.WithAudit(auditLog),
+			crm.WithSecretRegistry(secReg),
+		)
+	}
+	oembedClient := newOEmbedClient(metaBaseURL, clk)
+	adLibraryClient := newAdLibraryClient(metaBaseURL, clk)
+	intelUsage := intel.NewUsageTracker(0)
+
 	srv, err := mcpserver.New(mcpserver.Options{
 		Version:         defaultVersion,
 		Commit:          defaultCommit,
@@ -552,6 +572,11 @@ func buildCallServer(
 		RuploadClient:   ruploadClient,
 		EnableMCPUI:     cfg.EnableMCPUI,
 		IGAutoDMEnabled: cfg.IGDM.AutoDMEnabled,
+		OEmbed:          oembedClient,
+		CRM:             crmStore,
+		AdLibrary:       adLibraryClient,
+		Vault:           vault,
+		IntelUsage:      intelUsage,
 	})
 	if err != nil {
 		return nil, err

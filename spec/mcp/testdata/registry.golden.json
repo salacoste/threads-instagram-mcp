@@ -418,6 +418,39 @@
     }
   },
   {
+    "name": "intel_quota_status",
+    "toolset": "intel",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "intel_trend_radar",
+    "toolset": "intel",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "intel_trend_radar_manage",
+    "toolset": "intel",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "intel_watchlist_benchmark",
     "toolset": "intel",
     "class": "read",
@@ -502,6 +535,17 @@
       "readOnlyHint": false,
       "destructiveHint": false,
       "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "meta_ad_library_search",
+    "toolset": "intel",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true
     }
   },

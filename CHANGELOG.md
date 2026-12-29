@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-29
+
+### Added
+
+#### Multi-Step IG DM Lead-Capture FSM, Encrypted CRM & Signed Webhook Outbox (`EPIC-34`, +6 tools in `ig.dm`)
+- **Double-Opt-In Flow & CRM Tools (`--enable-ig-dm --enable-ig-autodm`)**: Added `ig_dm_flow_set` (`write`, `dry_run`, defaults to `enabled: false`, `hourly_cap` `<= 700`), `ig_dm_flow_list` (`read`), `ig_dm_flow_simulate` (`local`, 0 Meta / 0 outbox HTTP calls), `ig_dm_flow_delete` (`destructive`), `crm_leads_list` (`read`, masked email by default, audited `include_email: true`, formula-safe CSV), and `crm_lead_delete` (`destructive`, atomic GDPR Right-to-Erasure).
+- **7 DAG Primitives & Version Pinning**: Supports `1..50` acyclic nodes (`send`, `quick_reply_wait`, `capture_email` with mandatory `consent_notice`, `tag`, `delay_in_window` `<= 23h`, `webhook_emit`, terminal `handoff_human` with 24h suppression) with immutable `dm_flow_versions` pinning and optimistic-CAS sessions.
+- **6-Stage `PolicyGate` & Structural Ban on Bot `HUMAN_AGENT`**: `FlowDispatcher` (`FlowDMRequest`) structurally omits any `Tag` field at compile time, enforces strict 24h standard messaging windows / 7d Private Reply windows, shares atomic `dm_private_reply_claims` deduplication with `ig_autodm_rules`, and paces sends (`>= 5s` gap, `<= 2 req/s`).
+- **AES-256-GCM PII & HMAC-SHA256 Signed Webhook Outbox**: Seals contact email and custom fields per record, neutralizes CSV formula characters (`=`, `+`, `-`, `@`, tab, CR), and delivers `HMAC-SHA256` signed HTTPS webhooks (`X-TIM-Event-ID`, `X-TIM-Timestamp`, `X-TIM-Signature-256`) via `netguard` SSRF defense with exponential backoff (`15s`–`1h`, max `8` attempts -> `dead_letter`) and turnkey `generic`, `n8n`, `make`, `hubspot`, and `google_sheets` presets.
+- **Web Studio `Flows` & `Leads` Tabs**: Mounted `/api/v1/flows*`, `/api/v1/leads*`, and `/api/v1/outbox/dlq*` routes (fail-closed `404` unless `--enable-web-ui --enable-ig-dm --enable-ig-autodm`), adding the visual 7-node DAG Flow Builder, dry-run trace simulator, live 24h session countdowns, filterable CRM Lead Table, formula-safe CSV download, DLQ replay, and human-session-only GDPR erasure.
+
+#### Budget-Smart Trend Radars, Official Meta Ad Library & `intel` Quota Governance (`EPIC-35`, +4 tools in `intel`)
+- **Budget-Smart Trend Radars (`intel_trend_radar_manage`, `intel_trend_radar`)**: Supports up to `25` active Instagram hashtag (`ig_hashtag`, Unicode NFC normalized) and Threads keyword (`threads_keyword`) radars (`poll_interval_hours` `6..168`), enforcing a **5-slot Instagram hashtag reserve floor** (`IntelHashtagReserveFloor = 5`), IG BUC `>= 60%` `+15m` defer, Threads `70%` (`1,540/2,200`) `+1h` defer, zero-LLM deterministic clustering (format mix, untrusted hooks, co-occurring hashtags, rising n-grams, outliers with `save_as_inspiration_id`), `IGTopMediaCapNote` / `AccessTierNote`, and 30d stale item pruning (`PruneStaleRadarItems`).
+- **Official Meta Ad Library (`meta_ad_library_search`)**: Queries `GET https://graph.facebook.com/v22.0/ads_archive`, derives `days_active` and `longevity_tier` (`<30d`, `30d+`, `60d+`, `90d+`), exposes EU/UK DSA transparency fields (`eu_total_reach`, `age_country_gender_reach_breakdown`), strips `access_token` / `appsecret_proof` from `ad_snapshot_url`, omits raw `paging.next`, attaches `coverage_disclaimer`, and wraps third-party creative text in `<untrusted-content>`. Added `threads-instagram-mcp intel ad-library set-token --token-stdin|--token-env=VAR` (`vault:meta.ad_library_token`).
+- **Unified Quota Telemetry & Doctor Checks (`intel_quota_status`, `doctor --check=intel`)**: Added `intel_quota_status` and `6` additive `intel_*` diagnostic codes (`intel_ig_profile_ok`, `intel_ig_profile_unsupported`, `intel_ad_library_ok`, `intel_ad_library_missing`, `intel_oembed_ok`, `intel_oembed_missing`), expanding the frozen doctor code set from `45` to `51`.
+
+#### Storage Migrations
+- Added paired SQLite and PostgreSQL 17 migrations `0018_dm_flows_crm.sql` (`dm_flows`, `dm_flow_versions`, `dm_sessions`, `dm_private_reply_claims`, `dm_account_pacing`, `crm_contacts`, `crm_contact_tags`, `crm_webhook_outbox`) and `0019_intel_radars.sql` (`trend_radars`).
+
 ## [1.4.0] - 2026-12-29
 
 ### Added

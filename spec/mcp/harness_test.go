@@ -30,11 +30,14 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/config"
 	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
+	"github.com/salacoste/threads-instagram-mcp/internal/crm"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
+	"github.com/salacoste/threads-instagram-mcp/internal/intel"
 	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
 	"github.com/salacoste/threads-instagram-mcp/internal/mcpserver"
 	"github.com/salacoste/threads-instagram-mcp/internal/media"
 	"github.com/salacoste/threads-instagram-mcp/internal/media/transcode"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/adlibrary"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/graph"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/oembed"
@@ -122,6 +125,9 @@ type serverSpec struct {
 	transcoder  transcode.Transcoder
 	mediaKitDir string
 	oembedCli   oembed.Client
+
+	// Wave 11 fields.
+	enableVault bool
 }
 
 type extraTool struct {
@@ -159,6 +165,13 @@ func withTranscoder(tc transcode.Transcoder) serverOpt {
 
 func withMediaKitDir(dir string) serverOpt {
 	return func(s *serverSpec) { s.mediaKitDir = dir }
+}
+
+func withVault() serverOpt {
+	return func(s *serverSpec) {
+		s.wave1 = true
+		s.enableVault = true
+	}
 }
 
 func withToolsProfile(profile string) serverOpt {
@@ -472,6 +485,11 @@ type testServer struct {
 	publicURL     string
 	enableRS      bool
 	webhookSecret string
+
+	// Wave 11 dependencies.
+	vault      *secrets.Vault
+	crmStore   *crm.Store
+	intelUsage *intel.UsageTracker
 
 	httpOnce sync.Once
 	http     *httptest.Server
@@ -792,6 +810,34 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 	if oembedClient == nil {
 		oembedClient = oembed.NewFromDoer(&http.Client{Transport: mf.RoundTripper()})
 	}
+	adLibClient := adlibrary.NewFromDoer(&http.Client{Transport: mf.RoundTripper()}, clk)
+	vault := secrets.NewVault(db.DB, env, clk)
+	crmStore := crm.NewStore(db.DB,
+		crm.WithClock(clk),
+		crm.WithIDGen(idg),
+		crm.WithEnvelope(env),
+		crm.WithVault(vault),
+		crm.WithAudit(auditLog),
+		crm.WithSecretRegistry(secReg),
+	)
+	var (
+		optVault      *secrets.Vault
+		optIntelUsage *intel.UsageTracker
+	)
+	hasIntel := spec.enableVault
+	for _, ts := range spec.toolsets {
+		if ts == tools.ToolsetIntel {
+			hasIntel = true
+			break
+		}
+	}
+	if spec.toolsProfile == "all" || spec.toolsProfile == "creator" || spec.toolsProfile == "read" {
+		hasIntel = true
+	}
+	if hasIntel {
+		optVault = vault
+		optIntelUsage = intel.NewUsageTracker(0)
+	}
 
 	srv, err := mcpserver.New(mcpserver.Options{
 		Version: spec.version,
@@ -838,6 +884,10 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		IGAutoDMEnabled:  spec.enableIGAutoDM,
 		Transcoder:       spec.transcoder,
 		OEmbed:           oembedClient,
+		CRM:              crmStore,
+		AdLibrary:        adLibClient,
+		Vault:            optVault,
+		IntelUsage:       optIntelUsage,
 	})
 	if err != nil {
 		t.Fatalf("mcpserver.New: %v", err)
@@ -960,6 +1010,9 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		publicURL:     spec.publicURL,
 		enableRS:      spec.enableRS,
 		webhookSecret: appSecret,
+		vault:         vault,
+		crmStore:      crmStore,
+		intelUsage:    optIntelUsage,
 	}
 }
 

@@ -3,7 +3,7 @@
   "manifest_version": "0.2",
   "name": "threads-instagram-mcp",
   "display_name": "Threads & Instagram MCP Server",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Local-first MCP server for Meta Threads and Instagram APIs",
   "author": {
     "name": "salacoste",

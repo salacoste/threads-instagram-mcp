@@ -1,0 +1,69 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/docs/marketing-api/reference/ads_archive/",
+  "_redacted": true,
+  "_endpoint": "adlibrary_ads_archive",
+  "_status": 200,
+  "body": {
+    "data": [
+      {
+        "id": "ad_900001",
+        "page_id": "109876543210001",
+        "page_name": "Creator Studio Brand",
+        "bylines": "Creator Studio Brand LLC",
+        "ad_creation_time": "2026-01-10T00:00:00+0000",
+        "ad_delivery_start_time": "2026-01-15T00:00:00+0000",
+        "ad_snapshot_url": "https://www.facebook.com/ads/archive/render_ad/?id=ad_900001&access_token=FAKE_ADLIB_TOKEN_001",
+        "ad_creative_bodies": [
+          "Ship 10x faster Reels with our studio lighting preset kit."
+        ],
+        "ad_creative_link_captions": [
+          "example.com/kit"
+        ],
+        "ad_creative_link_descriptions": [
+          "Free 5-minute workflow walkthrough"
+        ],
+        "ad_creative_link_titles": [
+          "Creator Lighting Preset Kit"
+        ],
+        "publisher_platforms": [
+          "INSTAGRAM",
+          "FACEBOOK"
+        ],
+        "languages": [
+          "en"
+        ],
+        "eu_total_reach": 145000,
+        "impressions": {
+          "lower_bound": "100000",
+          "upper_bound": "199999"
+        },
+        "spend": {
+          "lower_bound": "500",
+          "upper_bound": "999"
+        },
+        "currency": "EUR",
+        "age_country_gender_reach_breakdown": [
+          {
+            "country": "DE",
+            "age_gender_breakdowns": [
+              {
+                "age_range": "25-34",
+                "female": 42000,
+                "male": 38000,
+                "unknown": 1200
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "CUR_BEFORE_001",
+        "after": "CUR_AFTER_001"
+      },
+      "next": "https://graph.facebook.com/v22.0/ads_archive?after=CUR_AFTER_001&access_token=FAKE_ADLIB_TOKEN_001"
+    }
+  }
+}

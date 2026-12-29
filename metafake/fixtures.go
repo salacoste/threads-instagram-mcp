@@ -106,6 +106,12 @@ var requiredOEmbedFixtures = []string{
 	"oembed/error_oembed_read_required",
 }
 
+// requiredAdLibraryFixtures are the official Meta Ad Library fixtures under testdata/fixtures/adlibrary/ (keyed with "adlibrary/").
+var requiredAdLibraryFixtures = []string{
+	"adlibrary/search_ok",
+	"adlibrary/ad_injection_creative",
+}
+
 var (
 	fixturesOnce sync.Once
 	fixturesSet  map[string]*fixture
@@ -175,6 +181,27 @@ func fixtures() (map[string]*fixture, error) {
 		}
 		if len(missingOEmbed) > 0 {
 			fixturesErr = fmt.Errorf("metafake: oEmbed fixtures missing in %s: %s", oembedDir, strings.Join(missingOEmbed, ", "))
+			return
+		}
+		adLibDir := filepath.Join(filepath.Dir(dir), "adlibrary")
+		if isDir(adLibDir) {
+			adLibSet, err := loadFixtureTree(adLibDir, "adlibrary/")
+			if err != nil {
+				fixturesErr = err
+				return
+			}
+			for k, v := range adLibSet {
+				fixturesSet[k] = v
+			}
+		}
+		var missingAdLib []string
+		for _, n := range requiredAdLibraryFixtures {
+			if fixturesSet[n] == nil {
+				missingAdLib = append(missingAdLib, n)
+			}
+		}
+		if len(missingAdLib) > 0 {
+			fixturesErr = fmt.Errorf("metafake: Ad Library fixtures missing in %s: %s", adLibDir, strings.Join(missingAdLib, ", "))
 		}
 	})
 	return fixturesSet, fixturesErr

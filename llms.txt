@@ -1,18 +1,19 @@
 # threads-instagram-mcp
 
-> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 78 MCP tools across 18 toolsets (71 catalog + 7 opt-in `ig.dm`: 5 behind `--enable-ig-dm` + 2 double-opt-in behind `--enable-ig-dm --enable-ig-autodm`; 27 tools on default startup), 6 MCP prompts, and 9 MCP resources (+ 2 experimental opt-in `ui://` preview resources via `--enable-mcp-ui`), optional `ffmpeg` media prep + pure-Go PDF Media Kits, opt-in Embedded Web Studio (`--enable-web-ui`), and official-API Competitor Intel (`intel`).
+> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 88 MCP tools across 18 toolsets (75 catalog + 13 opt-in `ig.dm`: 5 behind `--enable-ig-dm` + 8 double-opt-in behind `--enable-ig-dm --enable-ig-autodm`; 27 tools on default startup), 6 MCP prompts, and 9 MCP resources (+ 2 experimental opt-in `ui://` preview resources via `--enable-mcp-ui`), optional `ffmpeg` media prep + pure-Go PDF Media Kits, opt-in Embedded Web Studio (`--enable-web-ui` with `Flows` & `Leads`), multi-step DM Lead-Capture FSM + encrypted CRM + signed webhook outbox, and official-API Competitor Intel, Trend Radars & Meta Ad Library (`intel`).
 
 ## Install, CLI & Run
 
 - npx: `npx -y threads-instagram-mcp serve --mode=local`
-- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.4.0 serve --mode=local`
+- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.5.0 serve --mode=local`
 - Homebrew: `brew install salacoste/tap/threads-instagram-mcp`
 - Configure client: `threads-instagram-mcp install <claude-desktop|claude-code|cursor|vscode|codex>` (`--dry-run` for diff preview)
 - Direct tool runner: `threads-instagram-mcp call <tool> --args='{...}' --json` (zero idle MCP context tokens)
-- Embedded Web Studio: `threads-instagram-mcp serve --mode=daemon --enable-web-ui` + `threads-instagram-mcp studio open` (60s single-use loopback bootstrap)
-- Check health: `threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mcp/kek.key"` (or `--check=app-review`, `--check=media`)
+- Embedded Web Studio: `threads-instagram-mcp serve --mode=daemon --enable-web-ui` + `threads-instagram-mcp studio open` (60s single-use loopback bootstrap; add `--enable-ig-dm --enable-ig-autodm` for `Flows` & `Leads` tabs)
+- Seal Meta Ad Library token: `threads-instagram-mcp intel ad-library set-token --token-stdin` (or `--token-env=VAR`)
+- Check health: `threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mcp/kek.key"` (or `--check=app-review`, `--check=media`, `--check=intel`; 51 total codes)
 - Default toolsets when `--toolsets` and `--tools` are omitted: `threads.read,threads.write,media,accounts,ops` (27 tools)
-- Tool profiles (`--tools`): `threads` (33), `instagram` (33, +5 with `--enable-ig-dm`, +7 with `--enable-ig-dm --enable-ig-autodm`), `read` (48), `creator` (59), `all` (71, +5 with `--enable-ig-dm`, +7 with `--enable-ig-dm --enable-ig-autodm`)
+- Tool profiles (`--tools`): `threads` (33), `instagram` (33, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`), `read` (52), `creator` (63), `all` (75, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`)
 - Enable Instagram toolsets: `--toolsets=threads.read,threads.write,ig.*,media,accounts,ops`
 - Enable optional media prep / intel toolsets: `--toolsets=...,media.prep,intel` (both included in `--tools=creator` and `--tools=all`; `intel` also included in `--tools=read`)
 - Enable Instagram DMs (opt-in): `--enable-ig-dm` (and `--ig-dm-human-agent` only after Meta Human Agent approval)
@@ -25,12 +26,12 @@
 ## Safety Model
 
 - **Tool classes**: `read`, `local`, `write`, `destructive` (plus dynamic destructive escalation on `ig_batch_comment_actions` when any action is `delete`).
-- **Fail-closed confirmation**: Every `write` and `destructive` tool requires a minted `confirm.Approval` bound to `(op_id, payload_digest, principal)` via `mrtr`, `elicitation`, `approval_link`, `web_studio` (`StudioDecider` in `--enable-web-ui`, human browser session + CSRF required, Bearer self-approval blocked), `tool_code` (`write` only, opt-in local `--confirm-tool-code`), `scheduled` (`write` only, HMAC `ScheduledGrant`), or `deny`. `destructive` tools (`accounts_disconnect`, `threads_delete_post`, `ig_delete_comment`, `ig_delete_media`, and delete-containing `ig_batch_comment_actions`) never accept `tool_code` or `scheduled`.
+- **Fail-closed confirmation**: Every `write` and `destructive` tool requires a minted `confirm.Approval` bound to `(op_id, payload_digest, principal)` via `mrtr`, `elicitation`, `approval_link`, `web_studio` (`StudioDecider` in `--enable-web-ui`, human browser session + CSRF required, Bearer self-approval blocked), `tool_code` (`write` only, opt-in local `--confirm-tool-code`), `scheduled` (`write` only, HMAC `ScheduledGrant`), or `deny`. `destructive` tools (`accounts_disconnect`, `threads_delete_post`, `ig_delete_comment`, `ig_delete_media`, `ig_dm_flow_delete`, `crm_lead_delete`, and delete-containing `ig_batch_comment_actions`) never accept `tool_code` or `scheduled`.
 - **Zero secrets in LLM context**: Tokens are stored encrypted (AES-256-GCM + 256-bit KEK) and never accepted in MCP tool arguments or CLI `--token` flags.
-- **Untrusted content framing**: External Meta user text (captions, bios, comments, mentions, DMs, search results, oEmbed/inspiration metadata, competitor snapshots) is wrapped with `<untrusted-content>` and structured `untrusted` metadata (preserved across both `json` and `format: "compact"` list outputs).
+- **Untrusted content framing**: External Meta user text (captions, bios, comments, mentions, DMs, search results, oEmbed/inspiration metadata, trend radar hooks, Meta Ad Library creatives, competitor snapshots) is wrapped with `<untrusted-content>` and structured `untrusted` metadata (preserved across both `json` and `format: "compact"` list outputs).
 - **Dry-run & direct video rupload**: Pass `dry_run: true` (or global `--dry-run`) to validate without mutating Meta; local Instagram videos/Reels upload directly via `rupload.facebook.com` without an external HTTPS/S3 `video_url`.
 
-## MCP Tools (78 across 18 toolsets)
+## MCP Tools (88 across 18 toolsets)
 
 ### threads.read (10)
 - `threads_me`: Fetch authenticated Threads profile identity and bio.
@@ -97,7 +98,7 @@
 ### ig.insights (1)
 - `ig_get_insights`: Fetch fault-isolated parallel Instagram media, account, Reels, Story, and audience demographic insights (`views`, `metric_type`, `breakdown`, `timeframe`, `period`).
 
-### ig.dm (7: 5 opt-in via `--enable-ig-dm` + 2 double-opt-in via `--enable-ig-dm --enable-ig-autodm`)
+### ig.dm (13: 5 opt-in via `--enable-ig-dm` + 8 double-opt-in via `--enable-ig-dm --enable-ig-autodm`)
 - `ig_dm_list_threads`: List Instagram DM conversation threads and 24h/7d window state.
 - `ig_dm_get_thread`: Fetch messages in an Instagram DM thread.
 - `ig_dm_send`: Send a DM reply inside an open 24h (or opt-in 7d `HUMAN_AGENT`) window with optional `quick_replies`, `reply_to_mid`, `reaction`, SSRF-guarded `media_attachment`, and `dry_run`.
@@ -105,6 +106,12 @@
 - `ig_private_reply`: Send a private DM reply to an Instagram comment within Meta's 7-day window (supports `dry_run`).
 - `ig_autodm_rule_set`: Create, update, enable/disable, or delete an opt-in Comment-to-DM webhook rule (`--enable-ig-dm --enable-ig-autodm`, template rotation, `>= 5s` pacing, anti-replay/per-user dedup, `dry_run`).
 - `ig_autodm_rule_list`: List configured Instagram Comment-to-DM webhook rules and delivery counters (`--enable-ig-dm --enable-ig-autodm`).
+- `ig_dm_flow_set`: Create or update a versioned multi-step IG DM lead-capture flow DAG (`<= 50` acyclic nodes, `7` primitives, defaults to `enabled: false`, `hourly_cap <= 700`, `dry_run`).
+- `ig_dm_flow_list`: List configured multi-step IG DM flows, versions, active status, session counters, and hourly caps (`read`).
+- `ig_dm_flow_simulate`: Pure dry-run simulation of a multi-step IG DM flow DAG over mock events with `0` Meta and `0` outbox HTTP calls (`local`).
+- `ig_dm_flow_delete`: Permanently delete a multi-step IG DM flow and cancel active sessions after human-only confirmation (`destructive`, `dry_run`).
+- `crm_leads_list`: List AES-256-GCM encrypted CRM contacts as masked JSON or formula-safe CSV (`include_email: true` audited, `read`).
+- `crm_lead_delete`: Atomically execute GDPR Right-to-Erasure (contact, tags, session vars, outbox rows, PII-free audit entry) after human-only confirmation (`destructive`, `dry_run`).
 
 ### accounts (4)
 - `accounts_list`: List connected Threads and Instagram accounts and expiry/eligibility warnings.
@@ -121,13 +128,17 @@
 - `media_prepare_video`: Probe and normalize local video via optional `ffmpeg`/`ffprobe` (`fast_remux`, 9:16 `crop`/`pad_blur`/`pad_black`/`preserve`, `notifications/progress`, confined `output_path`, `auto_stage`, `dry_run`).
 - `media_extract_cover`: Extract a Meta-compliant baseline JPEG cover frame (`<= 8 MiB`) from local video (`offset`/`start`/`middle`/`thumbnail`, `auto_stage`, `dry_run`).
 
-### intel (6, opt-in via `--tools=read|creator|all` or `--toolsets=...,intel`)
+### intel (10, opt-in via `--tools=read|creator|all` or `--toolsets=...,intel`)
 - `intel_watchlist_manage`: Add, pause, resume, remove (cascade erasure), or list up to 25 active competitor watchlists (`local`, 0 Meta calls).
 - `intel_watchlist_sync`: Quota-guarded official-API longitudinal sync (`ig_business_discovery`, `threads_lookup_profile`) with non-starvation `QuotaGuard` (`local`).
 - `intel_watchlist_benchmark`: Compute 0-Meta-call competitor velocity, cadence, format mix, engagement rate, `>= 2.0x` breakout outliers, and own-account join (`read`).
 - `intel_oembed_lookup`: Resolve official Meta oEmbed metadata for allowlisted HTTPS Instagram/Threads URLs (`omitscript=true`, HTML discarded, `read`).
 - `intel_inspiration_manage`: Save, tag/pin, or delete principal-scoped swipe-file items with optional oEmbed enrichment (`local`).
 - `intel_inspiration_list`: List principal-scoped swipe-file items (`platform`, `tag`, `pinned`, `format: "json" | "compact"`, `read`, 0 Meta calls).
+- `intel_trend_radar_manage`: Add, pause, resume, remove, or list up to 25 budget-smart IG hashtag / Threads keyword trend radars (`local`, 0 Meta calls).
+- `intel_trend_radar`: Read or budget-guardedly refresh deterministic zero-LLM trend clustering reports (`format: "json" | "compact"`, 5-slot IG reserve floor, 70% Threads cap, 30d stale pruning, `read`).
+- `meta_ad_library_search`: Search official Meta Ad Library (`ads_archive`) with `days_active`, EU/UK DSA transparency metrics, token-stripped snapshot URLs, and mandatory coverage disclaimer (`read`).
+- `intel_quota_status`: Report unified headroom across IG 30/7d hashtag budget (5-slot reserve floor), IG BUC usage, Threads 24h buckets, active watchlists/radars, Ad Library, and oEmbed readiness (`read`, 0 Meta calls).
 
 ### drafts (4)
 - `draft_save`: Create or update a local-first Threads or Instagram draft/idea (including optional `source_inspiration_id` swipe-file bridge) and run deterministic pre-publish linting (UTF-8/grapheme limits, hashtag budget, bigram Jaccard similarity >= `0.45`).
@@ -175,7 +186,9 @@
 - [Agent Operator Guide](AGENTS.md)
 - [Media Preparation & PDF Media Kit](docs/media-prep-pdf.md) ([Russian](docs/media-prep-pdf.ru.md))
 - [Embedded Web Studio (`--enable-web-ui`)](docs/web-studio.md) ([Russian](docs/web-studio.ru.md))
+- [Multi-Step IG DM Flows, CRM & Signed Webhook Outbox](docs/dm-flows-crm.md) ([Russian](docs/dm-flows-crm.ru.md))
 - [Competitor Intel & Swipe-File (`intel`)](docs/competitor-intel.md) ([Russian](docs/competitor-intel.ru.md))
+- [Trend Radars, Official Meta Ad Library & `intel` Quotas](docs/trend-radar-ad-library.md) ([Russian](docs/trend-radar-ad-library.ru.md))
 - [Meta App Setup](docs/meta-app-setup.md) ([Russian](docs/meta-app-setup.ru.md))
 - [Meta App Review & Go-Live Playbook](docs/meta-app-review.md) ([Russian](docs/meta-app-review.ru.md))
 - [Instagram Direct Messages Guide](docs/guides/instagram-dms.md) ([Russian](docs/guides/instagram-dms.ru.md))

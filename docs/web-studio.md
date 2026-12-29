@@ -2,7 +2,7 @@
 
 *Читать на русском: [web-studio.ru.md](web-studio.ru.md)*
 
-`threads-instagram-mcp` (`v1.4.0`) ships an optional, zero-CDN embedded Web Studio SPA (`--enable-web-ui`) for visual human approval of pending operations, drag-and-drop scheduling, draft editing, and analytics with 1-click PDF Media Kit downloads.
+`threads-instagram-mcp` (`v1.5.0`) ships an optional, zero-CDN embedded Web Studio SPA (`--enable-web-ui`) for visual human approval of pending operations, drag-and-drop scheduling, draft editing, analytics with 1-click PDF Media Kit downloads, and (when `--enable-ig-dm --enable-ig-autodm` are active) visual DM flow building and encrypted CRM lead management.
 
 ## Opt-In Activation & Loopback Bootstrap
 
@@ -33,7 +33,19 @@ Pending `write` and `destructive` operations appear in the Studio Approvals Inbo
 - **Drag-and-Drop Calendar** (`GET /api/v1/calendar`, `PATCH /api/v1/calendar/items/{id}/reschedule`): Unified timeline of scheduled Meta jobs and target-dated local drafts, overlaid with `analytics_best_time` slot scores. Dragging an item reschedules drafts directly or updates eligible scheduled operations.
 - **Drafts Studio** (`GET/POST /api/v1/drafts`, `PUT/DELETE /api/v1/drafts/{id}`, `POST /api/v1/drafts/{id}/lint`, `POST /api/v1/drafts/{id}/promote`): Edit Threads/Instagram drafts, run deterministic pre-publish linting (UTF-8 limits, hashtags, bigram Jaccard similarity), and promote drafts into the human approval queue.
 - **Analytics + 1-Click PDF** (`GET /api/v1/analytics/growth`, `GET /api/v1/analytics/best-time`, `GET /api/v1/analytics/media-kit?format=pdf`, `POST /api/v1/analytics/snapshot`): View period-over-period growth, best posting windows, and download the branded pure-Go PDF Media Kit in one click.
-- **Live SSE stream** (`GET /api/v1/events`): Server-Sent Events stream pushing approval, job, and inbox updates; SSE connections are revoked immediately when a user logs out or a session expires.
+- **Live SSE stream** (`GET /api/v1/events`): Server-Sent Events stream pushing approval, job, inbox, and CRM flow/lead updates (`crm.flow.updated`, `crm.lead.updated`, `crm.lead.erased`, `crm.handoff_human`); SSE connections are revoked immediately when a user logs out or a session expires.
+
+## Visual DM Flow Builder (`Flows`) & CRM Lead Table + Outbox DLQ (`Leads`)
+
+When `--enable-web-ui`, `--enable-ig-dm`, and `--enable-ig-autodm` are all enabled together (`features.crm_flows: true` in `/api/v1/session`), Web Studio mounts two additional tabs and REST route groups (which otherwise fail closed with `404` and stay hidden in the UI):
+
+- **Visual DAG Flow Builder (`Flows` tab)**: Backed by `GET/POST /api/v1/flows`, `GET/PUT/DELETE /api/v1/flows/{id}`, `POST /api/v1/flows/{id}/validate`, `POST /api/v1/flows/{id}/simulate`, `POST /api/v1/flows/{id}/toggle`, and `GET /api/v1/flows/{id}/sessions`. Compose up to `50` acyclic nodes across the `7` primitives (`send`, `quick_reply_wait`, `capture_email`, `tag`, `delay_in_window`, `webhook_emit`, `handoff_human`), lint DAG rules, run `0`-external-call dry-run simulations, toggle active flows, and inspect active sessions with live 24h window countdowns.
+- **CRM Lead Table & Outbox DLQ (`Leads` tab)**: Backed by `GET /api/v1/leads`, `GET /api/v1/leads/{contact_id}`, `POST/DELETE /api/v1/leads/{contact_id}/tags`, `GET /api/v1/leads/export.csv`, `DELETE /api/v1/leads/{contact_id}`, `GET /api/v1/outbox/dlq`, and `POST /api/v1/outbox/dlq/{id}/replay`. Filter encrypted leads with masked emails (`email_masked`), manage tags, download formula-safe CSV exports (audited), replay dead-lettered HMAC webhook deliveries, and execute GDPR Right-to-Erasure (requires human browser cookie session + CSRF + confirmation phrase `DELETE` or matching `contact_id`; Bearer tokens are blocked).
+
+```sh
+# Start daemon Web Studio with Visual Flow Builder & CRM Leads enabled
+threads-instagram-mcp serve --mode=daemon --enable-web-ui --enable-ig-dm --enable-ig-autodm --bind=127.0.0.1 --port=8765 --kek-file="$HOME/.threads-instagram-mcp/kek.key"
+```
 
 ## Daemon vs. Remote Auth & Strict CSP
 

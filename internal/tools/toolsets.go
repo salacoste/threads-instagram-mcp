@@ -192,7 +192,7 @@ func Enabled(reg []Entry, cfg config.Config) ([]Entry, error) {
 		if e.Toolset == "ig.dm" && !cfg.IGDM.Enabled {
 			continue
 		}
-		if (e.Name == "ig_autodm_rule_list" || e.Name == "ig_autodm_rule_set") && !cfg.IGDM.AutoDMActive() {
+		if isDoubleOptInAutoDMTool(e.Name) && !cfg.IGDM.AutoDMActive() {
 			continue
 		}
 		if !want[e.Toolset] && (!wantIG || !strings.HasPrefix(e.Toolset, "ig.") || e.Toolset == "ig.dm") {
@@ -207,4 +207,15 @@ func Enabled(reg []Entry, cfg config.Config) ([]Entry, error) {
 		out, _ = FilterDisabled(out, cfg.Policy.DisabledActions)
 	}
 	return out, nil
+}
+
+func isDoubleOptInAutoDMTool(name string) bool {
+	switch name {
+	case "ig_autodm_rule_list", "ig_autodm_rule_set",
+		"ig_dm_flow_set", "ig_dm_flow_list", "ig_dm_flow_simulate", "ig_dm_flow_delete",
+		"crm_leads_list", "crm_lead_delete":
+		return true
+	default:
+		return false
+	}
 }

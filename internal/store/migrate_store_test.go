@@ -12,14 +12,18 @@ import (
 )
 
 // Tables of architecture section 8.1 (phase 1) plus Wave 8A tables (drafts, inbox_handled, analytics_snapshots),
-// Wave 9 tables (ig_autodm_rules, ig_autodm_deliveries), and Wave 10 tables (competitor_watchlists, competitor_snapshots, inspiration_items).
+// Wave 9 tables (ig_autodm_rules, ig_autodm_deliveries), Wave 10 tables (competitor_watchlists, competitor_snapshots, inspiration_items),
+// and Wave 11 tables (8 CRM DM flow/lead/outbox tables in 0018 + trend_radars in 0019).
 var section81Tables = []string{
 	"accounts", "analytics_snapshots", "approval_codes", "approval_links", "audit_log",
-	"competitor_snapshots", "competitor_watchlists", "drafts",
+	"competitor_snapshots", "competitor_watchlists",
+	"crm_contact_tags", "crm_contacts", "crm_webhook_outbox",
+	"dm_account_pacing", "dm_flow_versions", "dm_flows", "dm_private_reply_claims", "dm_sessions",
+	"drafts",
 	"ig_autodm_deliveries", "ig_autodm_rules", "inbox_handled", "inbox_items", "inspiration_items",
 	"jobs", "meta_apps",
 	"oauth_clients", "oauth_codes", "oauth_tokens", "operation_events", "operations", "principals",
-	"quota_ledger", "quota_snapshots", "staged_media", "tokens", "webhook_events",
+	"quota_ledger", "quota_snapshots", "staged_media", "tokens", "trend_radars", "webhook_events",
 }
 
 func userTables(t *testing.T, db *sql.DB) []string {
@@ -138,6 +142,27 @@ func TestMigrate_EmptyDBAndIdempotent(t *testing.T) {
 			t.Errorf("inspiration_items missing expected columns; columns: %v", got)
 		}
 	})
+
+	t.Run("wave11-crm-and-radar-tables", func(t *testing.T) {
+		for tbl, wantCols := range map[string][]string{
+			"dm_flows":                {"id", "principal_id", "account_id", "trigger_kind", "current_version", "hourly_cap"},
+			"dm_flow_versions":        {"flow_id", "version", "principal_id", "entry_node_id", "dag_json"},
+			"crm_contacts":            {"id", "principal_id", "account_id", "igsid", "email_ct", "email_hmac", "kek_id"},
+			"crm_contact_tags":        {"contact_id", "principal_id", "tag"},
+			"dm_private_reply_claims": {"account_id", "comment_id", "principal_id", "webhook_event_id", "owner_kind"},
+			"dm_sessions":             {"id", "principal_id", "flow_id", "flow_version", "contact_id", "status", "version", "vars_ct"},
+			"dm_account_pacing":       {"account_id", "hour_bucket", "hour_count", "last_sent_at"},
+			"crm_webhook_outbox":      {"id", "principal_id", "idempotency_key", "url", "payload_ct", "status"},
+			"trend_radars":            {"id", "principal_id", "account_id", "platform", "kind", "query", "last_items_json"},
+		} {
+			got := columns(t, db.SQL(), tbl)
+			for _, c := range wantCols {
+				if !slices.Contains(got, c) {
+					t.Errorf("%s missing expected column %q; columns: %v", tbl, c, got)
+				}
+			}
+		}
+	})
 }
 
 func userTablesForDialect(t *testing.T, db *store.DB) []string {
@@ -207,7 +232,7 @@ func TestMigrate_AllTablesAndIdempotent(t *testing.T) {
 		}
 	}
 
-	const expectedGooseVersion = 17
+	const expectedGooseVersion = 19
 	ver1 := gooseVersion(t, db)
 	if ver1 != expectedGooseVersion {
 		t.Fatalf("goose version (%s) = %d, want %d", db.Dialect(), ver1, expectedGooseVersion)

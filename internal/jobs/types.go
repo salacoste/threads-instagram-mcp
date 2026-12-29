@@ -28,6 +28,9 @@ const (
 	KindWebhookProcess     Kind = "webhook_process"
 	KindRetentionPrune     Kind = "retention_prune"
 	KindIntelWatchlistPoll Kind = "intel_watchlist_poll"
+	KindCRMResume          Kind = "crm.resume"
+	KindCRMOutbox          Kind = "crm.outbox"
+	KindIntelTrendRadar    Kind = "intel.trend_radar"
 )
 
 // State identifies the persistence state of a job row in the jobs table.

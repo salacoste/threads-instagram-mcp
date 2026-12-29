@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,4 +134,126 @@ func TestParseIGMessaging_Events(t *testing.T) {
 			t.Errorf("msgs[1] = %+v", msgs[1])
 		}
 	})
+
+	t.Run("quick-reply-and-postback", func(t *testing.T) {
+		raw := []byte(`{
+			"object": "instagram",
+			"entry": [
+				{
+					"id": "igb_1",
+					"time": 1796126300,
+					"messaging": [
+						{
+							"sender": {"id": "igsid_201"},
+							"recipient": {"id": "igb_1"},
+							"timestamp": 1796126300000,
+							"message": {
+								"mid": "mid_qr_1",
+								"text": "I followed - Send Guide",
+								"quick_reply": {"payload": "tim_qr:flw1:n2:followed"}
+							}
+						},
+						{
+							"sender": {"id": "igb_1"},
+							"recipient": {"id": "igsid_201"},
+							"timestamp": 1796126301000,
+							"message": {
+								"mid": "mid_qr_echo",
+								"text": "Echo QR",
+								"is_echo": true,
+								"quick_reply": {"payload": "tim_qr:flw1:n2:ignored"}
+							}
+						},
+						{
+							"sender": {"id": "igsid_202"},
+							"recipient": {"id": "igb_1"},
+							"timestamp": 1796126302000,
+							"postback": {
+								"mid": "mid_pb_1",
+								"title": "Get Free Guide",
+								"payload": "ICE_BREAKER_GUIDE"
+							}
+						},
+						{
+							"sender": {"id": "igsid_203"},
+							"recipient": {"id": "igb_1"},
+							"timestamp": 1796126303000,
+							"postback": {
+								"title": "Start",
+								"payload": "START_FLOW"
+							}
+						}
+					]
+				}
+			]
+		}`)
+
+		msgs, err := webhook.ParseIGMessaging(raw)
+		if err != nil {
+			t.Fatalf("ParseIGMessaging(qr+postback): %v", err)
+		}
+		if len(msgs) != 3 {
+			t.Fatalf("len(msgs) = %d, want 3: %+v", len(msgs), msgs)
+		}
+
+		if msgs[0].MID != "mid_qr_1" || msgs[0].QuickReplyPayload != "tim_qr:flw1:n2:followed" || msgs[0].IsPostback {
+			t.Errorf("msgs[0] = %+v", msgs[0])
+		}
+		if msgs[1].MID != "mid_pb_1" || msgs[1].PostbackPayload != "ICE_BREAKER_GUIDE" || !msgs[1].IsPostback || msgs[1].Text != "Get Free Guide" {
+			t.Errorf("msgs[1] = %+v", msgs[1])
+		}
+		if msgs[2].PostbackPayload != "START_FLOW" || !msgs[2].IsPostback || msgs[2].MID == "" {
+			t.Errorf("msgs[2] = %+v", msgs[2])
+		}
+	})
+}
+
+// FR-318: StripIGMessagingText removes text, quick_reply.payload, and postback.payload when --enable-ig-dm=false.
+func TestStripIGMessagingText_StripsQuickReplyAndPostbackPayloads(t *testing.T) {
+	raw := []byte(`{
+		"object": "instagram",
+		"entry": [
+			{
+				"id": "igb_1",
+				"time": 1796126400,
+				"messaging": [
+					{
+						"sender": {"id": "igsid_301"},
+						"recipient": {"id": "igb_1"},
+						"timestamp": 1796126400000,
+						"message": {
+							"mid": "mid_secret_1",
+							"text": "my-secret-dm-text",
+							"quick_reply": {"payload": "tim_qr:secret_flow:n1:branch_a"}
+						}
+					},
+					{
+						"sender": {"id": "igsid_302"},
+						"recipient": {"id": "igb_1"},
+						"timestamp": 1796126401000,
+						"postback": {
+							"mid": "mid_secret_2",
+							"title": "Secret Postback Title",
+							"payload": "SECRET_POSTBACK_PAYLOAD"
+						}
+					}
+				]
+			}
+		]
+	}`)
+
+	stripped := string(webhook.StripIGMessagingText(raw))
+	for _, forbidden := range []string{
+		"my-secret-dm-text",
+		"tim_qr:secret_flow:n1:branch_a",
+		"SECRET_POSTBACK_PAYLOAD",
+		"Secret Postback Title",
+	} {
+		if strings.Contains(stripped, forbidden) {
+			t.Errorf("stripped payload still contains %q: %s", forbidden, stripped)
+		}
+	}
+	if !strings.Contains(stripped, "mid_secret_1") || !strings.Contains(stripped, "mid_secret_2") {
+		t.Errorf("stripped payload lost message IDs: %s", stripped)
+	}
 }

@@ -72,6 +72,11 @@
   "intel_oembed_lookup": {
     "url": "https://www.instagram.com/p/REDACT01/"
   },
+  "intel_quota_status": {},
+  "intel_trend_radar": {},
+  "intel_trend_radar_manage": {
+    "action": "list"
+  },
   "intel_watchlist_benchmark": {
     "platform": "instagram",
     "window_days": 30
@@ -96,6 +101,10 @@
   },
   "media_stage": {
     "path": "../../testdata/fixtures/media/320x320.jpg"
+  },
+  "meta_ad_library_search": {
+    "ad_reached_countries": ["DE"],
+    "search_terms": "lighting"
   },
   "operation_cancel": {
     "op_id": "op_0001"

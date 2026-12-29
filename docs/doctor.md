@@ -2,7 +2,7 @@
 
 *Читать на русском: [doctor.ru.md](doctor.ru.md)*
 
-Run `threads-instagram-mcp doctor` to check configuration, Key Encryption Key (KEK), SQLite WAL store, connected accounts, 90-day grants, 2027-03-22 eligibility, media staging/probing, quotas/breakers, audit hash chain, and remote security.
+Run `threads-instagram-mcp doctor` to check configuration, Key Encryption Key (KEK), SQLite WAL store, connected accounts, 90-day grants, 2027-03-22 eligibility, media staging/probing, quotas/breakers, audit hash chain, remote security, App Review readiness, and intelligence capabilities (`--check=intel`).
 
 ```sh
 threads-instagram-mcp doctor --check=all --json
@@ -111,6 +111,42 @@ Exit codes: `0` when all checks pass (warnings allowed), `1` when one or more ch
 - **Check:** `tokens_grant` | **Status:** `warn`
 - **Meaning:** The 90-day Meta Threads data-access grant expires within 14 days.
 - **Fix:** Reconnect `@<handle>` through Meta OAuth before grant expiry to renew the 90-day grant.
+
+## intel_ad_library_missing
+
+- **Check:** `intel` | **Status:** `warn`
+- **Meaning:** Neither a sealed `vault:meta.ad_library_token` nor a connected `fb_login_page`/`unified` Instagram account was found for `meta_ad_library_search`.
+- **Fix:** Run `threads-instagram-mcp intel ad-library set-token --token-stdin` or connect an Instagram account via `fb_login_page` or `unified`.
+
+## intel_ad_library_ok
+
+- **Check:** `intel` | **Status:** `ok`
+- **Meaning:** Meta Ad Library credentials are available from the encrypted vault or a compatible connected Instagram account.
+- **Fix:** No action required.
+
+## intel_ig_profile_ok
+
+- **Check:** `intel` | **Status:** `ok`
+- **Meaning:** At least one connected Instagram account uses `fb_login_page` or `unified`, enabling Business Discovery, hashtag search, and Trend Radars.
+- **Fix:** No action required.
+
+## intel_ig_profile_unsupported
+
+- **Check:** `intel` | **Status:** `warn`
+- **Meaning:** No Instagram `fb_login_page` or `unified` account is connected (or connected accounts use `ig_login`), so Instagram Business Discovery and hashtag Trend Radars are unavailable.
+- **Fix:** Connect an Instagram account via `fb_login_page` or `unified` auth profile to enable Business Discovery, hashtag search, and Trend Radars.
+
+## intel_oembed_missing
+
+- **Check:** `intel` | **Status:** `warn`
+- **Meaning:** No connected Instagram or Threads account token is available to authenticate `intel_oembed_lookup` calls.
+- **Fix:** Connect an Instagram or Threads account with Meta oEmbed Read access to enable `intel_oembed_lookup` enrichment.
+
+## intel_oembed_ok
+
+- **Check:** `intel` | **Status:** `ok`
+- **Meaning:** A connected Instagram or Threads account token is available for Meta oEmbed Read lookups.
+- **Fix:** No action required.
 
 ## kek_mismatch
 

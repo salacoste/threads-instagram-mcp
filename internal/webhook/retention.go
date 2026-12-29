@@ -69,6 +69,11 @@ func NewRetentionHandler(db *store.DB, clk clock.Clock, ret Retention) jobs.Hand
 			return jobs.Retry(fmt.Errorf("webhook: prune intel retention: %w", err))
 		}
 
+		intelStore := intel.NewStore(db, intel.WithClock(clk))
+		if _, err := intelStore.PruneStaleRadarItems(ctx, now.Add(-intel.DefaultRadarItemsTTL)); err != nil {
+			return jobs.Retry(fmt.Errorf("webhook: prune stale trend radar items: %w", err))
+		}
+
 		return jobs.Done()
 	}
 }

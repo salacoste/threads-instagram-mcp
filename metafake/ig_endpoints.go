@@ -76,7 +76,7 @@ func requestHost(r *http.Request) string {
 
 func (c *core) isIGRequest(host string, parts []string, method, tokVal string, query url.Values) bool {
 	if len(parts) == 1 {
-		if parts[0] == "instagram_oembed" {
+		if parts[0] == "instagram_oembed" || parts[0] == "ads_archive" {
 			return true
 		}
 		if parts[0] == "oembed" {
@@ -147,6 +147,8 @@ func (c *core) routeIG(x *exchange) string {
 			return EndpointIGAudioSearch
 		case p[0] == "instagram_oembed" && m == http.MethodGet:
 			return EndpointIGOEmbed
+		case p[0] == "ads_archive" && m == http.MethodGet:
+			return EndpointAdLibraryArchive
 		case p[0] == "me" && m == http.MethodGet:
 			if ep := routeIGFieldExpansion(x.params.Get("fields")); ep != "" {
 				return ep
@@ -247,7 +249,7 @@ func (c *core) dispatchIG(x *exchange, endpoint, tokenValue string, perr error) 
 	if perr != nil {
 		return x.fail("error_invalid_param")
 	}
-	if endpoint != "ig_oauth_access_token" {
+	if endpoint != "ig_oauth_access_token" && endpoint != EndpointAdLibraryArchive {
 		tok := c.tokens[tokenValue]
 		if tok == nil && endpoint == "ig_debug_token" && x.params.Get("input_token") != "" {
 			tok = c.tokens[x.params.Get("input_token")]
@@ -270,6 +272,11 @@ func (c *core) dispatchIG(x *exchange, endpoint, tokenValue string, perr error) 
 		if endpoint != "ig_refresh_access_token" && endpoint != "ig_debug_token" && (tok.expired || !x.now.Before(tok.expiresAt)) {
 			return x.fail("error_token_expired")
 		}
+	} else if endpoint == EndpointAdLibraryArchive {
+		if strings.TrimSpace(tokenValue) == "" || tokenValue == "INVALID_AD_LIBRARY_TOKEN" {
+			return x.fail("error_token_expired")
+		}
+		x.tokenValue = tokenValue
 	}
 	h := igHandlers[endpoint]
 	if h == nil {

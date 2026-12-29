@@ -16,14 +16,18 @@ import (
 const MaxDMSnippetRunes = 200
 
 // IGMessage is one inbound Instagram Direct Message parsed from an Instagram messaging webhook
-// (STORY-20-04, FR-123 AC3). Text is untrusted user-supplied content and must never be logged.
+// (STORY-20-04, FR-123 AC3; extended in Wave 11 FR-318 for quick replies and postbacks).
+// Text, QuickReplyPayload, and PostbackPayload are untrusted user-supplied content and must never be logged.
 type IGMessage struct {
-	AccountIGID string
-	SenderIGSID string
-	MID         string
-	Text        string
-	At          time.Time
-	Echo        bool
+	AccountIGID       string
+	SenderIGSID       string
+	MID               string
+	Text              string
+	QuickReplyPayload string
+	PostbackPayload   string
+	IsPostback        bool
+	At                time.Time
+	Echo              bool
 }
 
 type igMessagingEnvelope struct {
@@ -38,27 +42,39 @@ type igMessagingEntry struct {
 }
 
 type igMessagingItem struct {
-	Sender    *igMessagingParty   `json:"sender"`
-	Recipient *igMessagingParty   `json:"recipient"`
-	Timestamp int64               `json:"timestamp"`
-	Message   *igMessagingMessage `json:"message"`
+	Sender    *igMessagingParty    `json:"sender"`
+	Recipient *igMessagingParty    `json:"recipient"`
+	Timestamp int64                `json:"timestamp"`
+	Message   *igMessagingMessage  `json:"message"`
+	Postback  *igMessagingPostback `json:"postback"`
 }
 
 type igMessagingParty struct {
 	ID string `json:"id"`
 }
 
+type igMessagingQuickReply struct {
+	Payload string `json:"payload"`
+}
+
 type igMessagingMessage struct {
-	MID    string `json:"mid"`
-	Text   string `json:"text"`
-	IsEcho bool   `json:"is_echo"`
+	MID        string                 `json:"mid"`
+	Text       string                 `json:"text"`
+	IsEcho     bool                   `json:"is_echo"`
+	QuickReply *igMessagingQuickReply `json:"quick_reply"`
+}
+
+type igMessagingPostback struct {
+	MID     string `json:"mid"`
+	Title   string `json:"title"`
+	Payload string `json:"payload"`
 }
 
 // ParseIGMessaging parses Meta's Instagram messaging webhook payload:
 //
-//	{object: "instagram", entry: [{id, time, messaging: [{sender, recipient, timestamp, message}]}]}
+//	{object: "instagram", entry: [{id, time, messaging: [{sender, recipient, timestamp, message|postback}]}]}
 //
-// Echo events (is_echo: true) and non-message items (reactions, reads, postbacks, or changes[]
+// Echo events (is_echo: true) and non-message/non-postback items (reactions, reads, or changes[]
 // entries without messaging[]) are ignored without error.
 func ParseIGMessaging(body []byte) ([]IGMessage, error) {
 	if len(body) == 0 {
@@ -77,17 +93,6 @@ func ParseIGMessaging(body []byte) ([]IGMessage, error) {
 	for _, entry := range env.Entry {
 		entryID := strings.TrimSpace(entry.ID)
 		for _, item := range entry.Messaging {
-			if item.Message == nil {
-				continue
-			}
-			if item.Message.IsEcho {
-				continue
-			}
-			mid := strings.TrimSpace(item.Message.MID)
-			if mid == "" {
-				continue
-			}
-
 			acctID := entryID
 			if acctID == "" && item.Recipient != nil {
 				acctID = strings.TrimSpace(item.Recipient.ID)
@@ -96,16 +101,53 @@ func ParseIGMessaging(body []byte) ([]IGMessage, error) {
 			if item.Sender != nil {
 				senderID = strings.TrimSpace(item.Sender.ID)
 			}
-
 			at := parseIGMessagingTime(item.Timestamp, entry.Time)
-			out = append(out, IGMessage{
-				AccountIGID: acctID,
-				SenderIGSID: senderID,
-				MID:         mid,
-				Text:        item.Message.Text,
-				At:          at,
-				Echo:        false,
-			})
+
+			if item.Message != nil {
+				if item.Message.IsEcho {
+					continue
+				}
+				mid := strings.TrimSpace(item.Message.MID)
+				if mid == "" {
+					continue
+				}
+				qrPayload := ""
+				if item.Message.QuickReply != nil {
+					qrPayload = strings.TrimSpace(item.Message.QuickReply.Payload)
+				}
+				out = append(out, IGMessage{
+					AccountIGID:       acctID,
+					SenderIGSID:       senderID,
+					MID:               mid,
+					Text:              item.Message.Text,
+					QuickReplyPayload: qrPayload,
+					IsPostback:        false,
+					At:                at,
+					Echo:              false,
+				})
+				continue
+			}
+
+			if item.Postback != nil {
+				payload := strings.TrimSpace(item.Postback.Payload)
+				mid := strings.TrimSpace(item.Postback.MID)
+				if mid == "" && payload == "" {
+					continue
+				}
+				if mid == "" {
+					mid = fmt.Sprintf("postback:%s:%d", senderID, item.Timestamp)
+				}
+				out = append(out, IGMessage{
+					AccountIGID:     acctID,
+					SenderIGSID:     senderID,
+					MID:             mid,
+					Text:            item.Postback.Title,
+					PostbackPayload: payload,
+					IsPostback:      true,
+					At:              at,
+					Echo:            false,
+				})
+			}
 		}
 	}
 	return out, nil
@@ -124,8 +166,10 @@ func parseIGMessagingTime(ts, fallbackSec int64) time.Time {
 	}
 }
 
-// StripIGMessagingText removes entry[].messaging[].message.text from an Instagram webhook JSON
-// payload so that when --enable-ig-dm is off, no DM message text is stored on disk (FR-123 AC3).
+// StripIGMessagingText removes entry[].messaging[].message.text,
+// entry[].messaging[].message.quick_reply.payload, and entry[].messaging[].postback.{payload,title}
+// from an Instagram webhook JSON payload so that when --enable-ig-dm is off, no DM message text
+// or interactive payloads are stored on disk (FR-123 AC3, FR-318).
 func StripIGMessagingText(body []byte) []byte {
 	if len(body) == 0 {
 		return body
@@ -153,13 +197,27 @@ func StripIGMessagingText(body []byte) []byte {
 			if !ok {
 				continue
 			}
-			msg, ok := item["message"].(map[string]any)
-			if !ok {
-				continue
+			if msg, ok := item["message"].(map[string]any); ok {
+				if _, hasText := msg["text"]; hasText {
+					delete(msg, "text")
+					modified = true
+				}
+				if qr, ok := msg["quick_reply"].(map[string]any); ok {
+					if _, hasPayload := qr["payload"]; hasPayload {
+						delete(qr, "payload")
+						modified = true
+					}
+				}
 			}
-			if _, hasText := msg["text"]; hasText {
-				delete(msg, "text")
-				modified = true
+			if pb, ok := item["postback"].(map[string]any); ok {
+				if _, hasPayload := pb["payload"]; hasPayload {
+					delete(pb, "payload")
+					modified = true
+				}
+				if _, hasTitle := pb["title"]; hasTitle {
+					delete(pb, "title")
+					modified = true
+				}
 			}
 		}
 	}

@@ -179,7 +179,7 @@ func TestMigrate_AllTablesAndIdempotent(t *testing.T) {
 		}
 	}
 
-	const expectedGooseVersion = 10
+	const expectedGooseVersion = 11
 	ver1 := gooseVersion(t, db)
 	if ver1 != expectedGooseVersion {
 		t.Fatalf("goose version (%s) = %d, want %d", db.Dialect(), ver1, expectedGooseVersion)

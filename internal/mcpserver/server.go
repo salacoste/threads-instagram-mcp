@@ -503,6 +503,19 @@ func (s *Server) AddTool(e tools.Entry, h Handler) error {
 			transport:         tp,
 			principal:         principal,
 		})
+		if req != nil && req.Params != nil && req.Session != nil {
+			if pt := req.Params.GetProgressToken(); pt != nil {
+				sess := req.Session
+				callCtx = publish.WithProgress(callCtx, func(pCtx context.Context, progress, total float64, message string) {
+					_ = sess.NotifyProgress(pCtx, &mcp.ProgressNotificationParams{
+						ProgressToken: pt,
+						Progress:      progress,
+						Total:         total,
+						Message:       message,
+					})
+				})
+			}
+		}
 
 		var args json.RawMessage
 		var state string
@@ -632,7 +645,7 @@ func (a opsAuditAdapter) RecordOpEvent(ctx context.Context, ev ops.AuditEvent) e
 	}
 	if a.srv.opts.Metrics != nil {
 		switch ev.ToPhase {
-		case domain.PUBLISHING, domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED, domain.SCHEDULED, domain.OUTCOME_UNKNOWN:
+		case domain.PUBLISHING, domain.PUBLISHED, domain.FAILED, domain.CANCELLED, domain.EXPIRED, domain.MISSED, domain.SCHEDULED, domain.OUTCOME_UNKNOWN:
 			kind := ""
 			if a.srv.opts.DB != nil && ev.OpID != "" {
 				if op, err := a.srv.opts.DB.Operations().Get(ctx, ev.OpID); err == nil {

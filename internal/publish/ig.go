@@ -443,8 +443,10 @@ func pollIGContainerUntilReady(
 ) (OpError, error) {
 	deadline := clk.Now().Add(pollBudget)
 	backoff := pollInitial
+	var step float64
 
 	for {
+		step++
 		st, statusMsg, err := pub.ContainerStatus(ctx, containerID)
 		if err != nil {
 			observeUpstreamError(ctx, guard, accountID, domain.KindIGPublish, err)
@@ -453,6 +455,7 @@ func pollIGContainerUntilReady(
 				if !now.Before(deadline) {
 					return igContainerTimeoutOpError(containerID, itemIndex)
 				}
+				ReportProgress(ctx, step, 0, fmt.Sprintf("instagram container %s poll retry", containerID))
 				wait := backoff
 				if now.Add(wait).After(deadline) {
 					wait = deadline.Sub(now)
@@ -466,6 +469,7 @@ func pollIGContainerUntilReady(
 			return opErrorFromErr(err), err
 		}
 
+		ReportProgress(ctx, step, 0, fmt.Sprintf("instagram container %s status: %s", containerID, st))
 		switch st {
 		case instagram.ContainerStatusFinished, instagram.ContainerStatusPublished:
 			return OpError{}, nil

@@ -645,60 +645,18 @@ func (s *Server) handleIGDeleteComment(ctx context.Context, call Call) (Reply, e
 
 // ---- ig_get_insights (STORY-17-04) ---------------------------------------------------
 
-type igGetInsightsArgs struct {
-	Account string   `json:"account"`
-	MediaID string   `json:"media_id"`
-	Metrics []string `json:"metrics"`
-	Since   string   `json:"since"`
-	Until   string   `json:"until"`
-}
-
-func parseIGDateArg(field, raw string) (time.Time, error) {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return time.Time{}, nil
-	}
-	for _, layout := range []string{"2006-01-02", time.RFC3339} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return t.UTC(), nil
-		}
-	}
-	return time.Time{}, errs.InvalidArgument(field, fmt.Sprintf("%s must be YYYY-MM-DD or RFC3339", field))
-}
-
 func (s *Server) handleIGGetInsights(ctx context.Context, call Call) (Reply, error) {
-	var args igGetInsightsArgs
-	if err := decodeArgsStrict(call.Args, &args); err != nil {
-		return nil, err
-	}
-
-	since, err := parseIGDateArg("since", args.Since)
-	if err != nil {
-		return nil, err
-	}
-	until, err := parseIGDateArg("until", args.Until)
+	parsed, err := tools.ParseIGInsightsArgs(call.Args, s.now())
 	if err != nil {
 		return nil, err
 	}
 
-	req := instagram.InsightsRequest{
-		MediaID: strings.TrimSpace(args.MediaID),
-		Metrics: args.Metrics,
-		Since:   since,
-		Until:   until,
-	}
-	// Validate metrics & date range strictly BEFORE any Meta call (STORY-17-04 AC3).
-	validated, err := req.Validate(s.now())
+	acct, client, _, err := s.resolveIGClient(ctx, "ig_get_insights", parsed.Account)
 	if err != nil {
 		return nil, err
 	}
 
-	acct, client, _, err := s.resolveIGClient(ctx, "ig_get_insights", args.Account)
-	if err != nil {
-		return nil, err
-	}
-
-	insights, err := client.GetInsights(ctx, acct.MetaUserID, validated)
+	insights, err := client.GetInsights(ctx, acct.MetaUserID, parsed.Request)
 	if err != nil {
 		return nil, s.handleIGCallError(ctx, acct, err)
 	}
@@ -708,9 +666,14 @@ func (s *Server) handleIGGetInsights(ctx context.Context, call Call) (Reply, err
 	for _, m := range insights.Values {
 		if m.Value != nil {
 			_, _ = fmt.Fprintf(&b, "\n- %s (%s): %d", m.Metric, m.Period, *m.Value)
+		} else if len(m.BreakdownValues) > 0 {
+			_, _ = fmt.Fprintf(&b, "\n- %s (%s): %d breakdown buckets", m.Metric, m.Period, len(m.BreakdownValues))
 		} else {
 			_, _ = fmt.Fprintf(&b, "\n- %s (%s): %d daily points", m.Metric, m.Period, len(m.Series))
 		}
+	}
+	for _, w := range insights.Warnings {
+		_, _ = fmt.Fprintf(&b, "\nwarning: %s", w)
 	}
 
 	return Result{

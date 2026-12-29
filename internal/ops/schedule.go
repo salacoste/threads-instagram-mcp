@@ -120,6 +120,7 @@ func (s *Service) Schedule(
 		domain.FAILED,
 		domain.CANCELLED,
 		domain.EXPIRED,
+		domain.MISSED,
 		domain.OUTCOME_UNKNOWN:
 		return domain.Operation{}, "", errs.New(
 			errs.CodeConflict,

@@ -514,7 +514,8 @@ func (r *Reconciler) reconcileChainOp(ctx context.Context, op domain.Operation, 
 				domain.CONTAINER_READY,
 				domain.PUBLISHING,
 				domain.CANCELLED,
-				domain.EXPIRED:
+				domain.EXPIRED,
+				domain.MISSED:
 				return errs.New(errs.CodeInternal, fmt.Sprintf("unexpected chain reconcile end phase %s", endPhase))
 			default:
 				return errs.New(errs.CodeInternal, fmt.Sprintf("unexpected chain reconcile end phase %s", endPhase))

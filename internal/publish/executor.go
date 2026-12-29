@@ -612,7 +612,8 @@ func (e *Executor) executeChain(ctx context.Context, op domain.Operation, intent
 			domain.CONTAINER_READY,
 			domain.PUBLISHING,
 			domain.CANCELLED,
-			domain.EXPIRED:
+			domain.EXPIRED,
+			domain.MISSED:
 			return errs.New(errs.CodeInternal, fmt.Sprintf("unexpected chain end phase %s", endPhase))
 		default:
 			return errs.New(errs.CodeInternal, fmt.Sprintf("unexpected chain end phase %s", endPhase))
@@ -782,8 +783,10 @@ func pollContainerUntilReady(
 ) (OpError, error) {
 	deadline := clk.Now().Add(pollBudget)
 	backoff := pollInitial
+	var step float64
 
 	for {
+		step++
 		st, err := api.ContainerStatus(ctx, token, containerID)
 		if err != nil {
 			observeUpstreamError(ctx, guard, accountID, kind, err)
@@ -792,6 +795,7 @@ func pollContainerUntilReady(
 				if !now.Before(deadline) {
 					return containerTimeoutOpError(containerID)
 				}
+				ReportProgress(ctx, step, 0, fmt.Sprintf("threads container %s poll retry", containerID))
 				wait := backoff
 				if now.Add(wait).After(deadline) {
 					wait = deadline.Sub(now)
@@ -805,6 +809,7 @@ func pollContainerUntilReady(
 			return opErrorFromErr(err), err
 		}
 
+		ReportProgress(ctx, step, 0, fmt.Sprintf("threads container %s status: %s", containerID, st.Status))
 		switch strings.ToUpper(strings.TrimSpace(st.Status)) {
 		case "FINISHED", "PUBLISHED":
 			return OpError{}, nil

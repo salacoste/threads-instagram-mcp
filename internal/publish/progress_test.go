@@ -11,16 +11,17 @@ import (
 // FR-218
 func TestProgress_NilAndPanicSafe(t *testing.T) {
 	// Nil context and missing callback must be no-ops.
-	publish.ReportProgress(nil, 1, 2, "nil ctx")
+	var nilCtx context.Context
+	publish.ReportProgress(nilCtx, 1, 2, "nil ctx")
 	publish.ReportProgress(context.Background(), 1, 2, "no callback")
 
 	// Nil callback attached via WithProgress must be a no-op.
 	ctxNil := publish.WithProgress(context.Background(), nil)
 	publish.ReportProgress(ctxNil, 1, 2, "nil callback")
 
-	// WithProgress(nil, fn) must produce a valid non-nil context and invoke fn.
+	// WithProgress(nilCtx, fn) must produce a valid non-nil context and invoke fn.
 	var called bool
-	ctxFromNil := publish.WithProgress(nil, func(_ context.Context, progress, total float64, message string) {
+	ctxFromNil := publish.WithProgress(nilCtx, func(_ context.Context, progress, total float64, message string) {
 		called = true
 		if progress != 1 || total != 3 || message != "polling" {
 			t.Errorf("got (%v, %v, %q), want (1, 3, %q)", progress, total, message, "polling")

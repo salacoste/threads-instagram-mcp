@@ -59,6 +59,7 @@ type ClientConfig struct {
 	Clock         clock.Clock
 	Policy        *graph.RetryPolicy
 	DMRateLimiter *DMRateLimiter
+	AppSecret     string
 }
 
 // HTTPClient implements Client on top of *graph.Client.
@@ -96,11 +97,12 @@ func NewClient(cfg ClientConfig) *HTTPClient {
 	}
 	return &HTTPClient{
 		graph: &graph.Client{
-			Doer:    cfg.Doer,
-			BaseURL: baseURL,
-			Version: ver,
-			Clock:   clk,
-			Policy:  cfg.Policy,
+			Doer:      cfg.Doer,
+			BaseURL:   baseURL,
+			Version:   ver,
+			Clock:     clk,
+			Policy:    cfg.Policy,
+			AppSecret: cfg.AppSecret,
 		},
 		profile:   cfg.Profile,
 		token:     cfg.Token,
@@ -584,38 +586,7 @@ func (c *HTTPClient) DeleteComment(ctx context.Context, commentID string) error 
 }
 
 // GetInsights validates req against the metric allowlist and date bounds, then fetches
-// media or account daily insights from Instagram Graph API.
+// media or account insights using the fault-isolated bounded-parallel engine.
 func (c *HTTPClient) GetInsights(ctx context.Context, igUserID string, req InsightsRequest) (Insights, error) {
-	validated, err := req.Validate(c.clk.Now())
-	if err != nil {
-		return Insights{}, err
-	}
-
-	q := url.Values{}
-	q.Set("metric", strings.Join(validated.Metrics, ","))
-
-	var (
-		endpoint string
-		scope    string
-	)
-	if validated.MediaID != "" {
-		endpoint = validated.MediaID + "/insights"
-		scope = "media"
-	} else {
-		seg := strings.TrimSpace(igUserID)
-		if seg == "" {
-			seg = c.userSegment()
-		}
-		endpoint = seg + "/insights"
-		scope = "account"
-		q.Set("period", "day")
-		q.Set("since", validated.Since.UTC().Format("2006-01-02"))
-		q.Set("until", validated.Until.UTC().Format("2006-01-02"))
-	}
-
-	var raw json.RawMessage
-	if err := c.graph.Get(ctx, endpoint, c.token, q, &raw); err != nil {
-		return Insights{}, mapIGScopeError(err, c.insightsScopeName())
-	}
-	return DecodeInsights(raw, scope)
+	return c.FetchInsights(ctx, igUserID, req)
 }

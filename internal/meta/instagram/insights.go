@@ -337,12 +337,10 @@ func isFatalInsightsError(err error) bool {
 	if !ok {
 		return false
 	}
-	switch e.Code {
-	case errs.CodeMissingScope, errs.CodeReauthRequired, errs.CodeAccountIneligible, errs.CodeRateLimited:
-		return true
-	default:
-		return false
-	}
+	return e.Code == errs.CodeMissingScope ||
+		e.Code == errs.CodeReauthRequired ||
+		e.Code == errs.CodeAccountIneligible ||
+		e.Code == errs.CodeRateLimited
 }
 
 func isUnsupportedInsightsMetricError(err error) bool {

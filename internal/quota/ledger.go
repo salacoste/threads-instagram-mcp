@@ -417,7 +417,7 @@ func (l *Ledger) ApplyPhase(ctx context.Context, opID string, phase domain.Phase
 	switch phase {
 	case domain.PUBLISHED:
 		target = stateCommitted
-	case domain.FAILED, domain.CANCELLED, domain.EXPIRED:
+	case domain.FAILED, domain.CANCELLED, domain.EXPIRED, domain.MISSED:
 		target = stateReleased
 	case domain.PREPARED,
 		domain.APPROVED,

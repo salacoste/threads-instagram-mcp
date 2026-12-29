@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.3] - 2026-12-29
 
 ### Fixed
-- **MCP Registry Manifest (`server.json`)**: Removed the disallowed `version` field from the OCI package entry (keeping the tag embedded in `identifier: ghcr.io/salacoste/threads-instagram-mcp:1.0.3`) to satisfy live MCP Registry validation, and aligned `spec/dist` schema tests accordingly.
+- **MCP Registry Publish (`.github/workflows/release.yml`)**: Strip the `version` field from OCI package entries in `server.json` before invoking `mcp-publisher publish` (keeping the version embedded in `identifier`) to satisfy live MCP Registry schema validation.
 
 ## [1.0.2] - 2026-12-29
 

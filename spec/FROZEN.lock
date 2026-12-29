@@ -5,7 +5,7 @@ files:
   sha256:ce11cfc7d3dcc3f896759db9d29253b946a4dddf2cb50e1a21f3eee63a0c4a98  .github/workflows/install-matrix.yml
   sha256:0c26c6e9fc737a54dd45d3a0049e84570aa9b804173c4b2bd3fc004080802123  .github/workflows/nightly.yml
   sha256:4e9f5bcbab799777122927e8d8e0e78e886a01b89f2ad5208053a6e20e288a9d  .github/workflows/pages.yml
-  sha256:0616c1d90c544278ed05c2e3859ce9c6321d2ff26b129f6cb5996b7db4e3a6fa  .github/workflows/release.yml
+  sha256:521638b0c7811d8525ebc69b1efa34a5c625d614551e8f77c17714b276380138  .github/workflows/release.yml
   sha256:fcb00a90b6d27df03f0d64804f94059d71ec85e31e8aa8e1b4bc17f677c7fb80  .golangci.yml
   sha256:5eb29d1920e3f7bc9ffae2315618ff27fd8e3c3dbe555fd66e1018d9d34623db  CODEOWNERS
   sha256:c0bf0c11e2ec806edd4c67d24de63889eed7a811cde8b6b4db45e91d049a7c29  contracts/api/internal_clock.txt
@@ -225,8 +225,8 @@ files:
   sha256:d34229357ce61c9a1ebc6742226d0226f698f70960fa05690b424f93f8f81f1a  spec/cli/testdata/keys_rotate.txtar
   sha256:2e9fe5f0b62cedbb32ee3ff9df78a8019e929abc568d4f88279ba48d9d621752  spec/cli/testdata/serve_unknown_mode.txtar
   sha256:aea0b837cfc14d790e4db9945e2be0beac51d7971ff51760329d025d97ef5ac1  spec/cli/testdata/version.txtar
-  sha256:1fe0e1fa3414e6c99e368a71a3752478a5e0e49f8e80f2331faa4aefe4a00078  spec/dist/dist_test.go
-  sha256:983b822cef73fd7bb9c862feadb7df1bd57ee73a7dd7f9024e42d6e16767c0b7  spec/dist/testdata/server.schema.json
+  sha256:edfb8813167731ed0b6fa3da4af6ce9271ae4e359f7395146735f17f07dd2f66  spec/dist/dist_test.go
+  sha256:e2bf2a943b2cc64cff5c6d2df9982eb1ed7198bd653fd4a6dcb4b40a38346d42  spec/dist/testdata/server.schema.json
   sha256:33ba6f027fe5dc909e1ef7356921148de8a3d8f0a303a92c2ac79d91a76cd182  spec/docs/checklist_test.go
   sha256:a9b7cd785e8a3b0ff8e6a8df32a064bb83eaf26045f72cc72a6f9e47fa7f362c  spec/docs/clients_test.go
   sha256:37d1fafe147dcba35cba358c683d0d1dab7b353900cd5d599ebe9ef268302c5d  spec/docs/confirm_test.go

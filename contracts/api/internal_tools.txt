@@ -4,6 +4,7 @@ const ClassRead Class = "read"
 const ClassWrite Class = "write"
 const CompatConflict CompatKind = "conflict"
 const CompatRequires CompatKind = "requires"
+const DefaultIGAudioSearchLimit untyped int = 10
 const DefaultIGBusinessDiscoveryMediaLimit untyped int = 10
 const DefaultIGDMGetThreadLimit untyped int = 20
 const DefaultIGDMListThreadsLimit untyped int = 10
@@ -15,6 +16,11 @@ const MaxAllowlistedCountryCodes untyped int = 50
 const MaxBatchActions untyped int = 50
 const MaxChainLinks untyped int = 20
 const MaxIGAltTextLen untyped int = 1000
+const MaxIGAudioSearchLimit untyped int = 25
+const MaxIGAutoDMKeywords untyped int = 20
+const MaxIGAutoDMReplyRunes untyped int = 2200
+const MaxIGAutoDMTemplateBytes untyped int = 1000
+const MaxIGAutoDMTemplates untyped int = 5
 const MaxIGBrandedSponsors untyped int = 2
 const MaxIGBusinessDiscoveryMediaLimit untyped int = 50
 const MaxIGCaptionLen untyped int = 2200
@@ -22,9 +28,14 @@ const MaxIGCarouselItems untyped int = 20
 const MaxIGCollaborators untyped int = 3
 const MaxIGCommentReplyLen untyped int = 2200
 const MaxIGDMGetThreadLimit untyped int = 50
+const MaxIGDMIceBreakers untyped int = 4
 const MaxIGDMListThreadsLimit untyped int = 25
+const MaxIGDMPersistentMenuItems untyped int = 3
+const MaxIGDMQuickReplies untyped int = 13
+const MaxIGDMQuickReplyTitleRunes untyped int = 20
 const MaxIGDMTextLen untyped int = 1000
 const MaxIGDiscoveryLimit untyped int = 50
+const MaxIGFirstCommentLen untyped int = 2200
 const MaxIGHashtagRunes untyped int = 100
 const MaxIGHashtags untyped int = 30
 const MaxIGListCollabInvitesLimit untyped int = 50
@@ -46,6 +57,7 @@ const MinIGCarouselItems untyped int = 2
 const MinIGScheduleLead time.Duration = 120000000000
 const MinPollOptions untyped int = 2
 const ToolsetDrafts untyped string = "drafts"
+const ToolsetIGDM untyped string = "ig.dm"
 const ToolsetIGModeration untyped string = "ig.moderation"
 const ToolsetInsights untyped string = "insights"
 const ToolsetThreadsModeration untyped string = "threads.moderation"
@@ -75,6 +87,18 @@ field Entry.OutputSchema map[string]any
 field Entry.Toolset string
 field GIFDTO.ID string "json:\"id,omitempty\""
 field GIFDTO.Provider string "json:\"provider,omitempty\""
+field IGAutoDMRuleListArgs.Account string
+field IGAutoDMRuleSetArgs.Account string
+field IGAutoDMRuleSetArgs.DMTemplates []string
+field IGAutoDMRuleSetArgs.Delete bool
+field IGAutoDMRuleSetArgs.DryRun bool
+field IGAutoDMRuleSetArgs.Enabled bool
+field IGAutoDMRuleSetArgs.Exclude []string
+field IGAutoDMRuleSetArgs.Keywords []string
+field IGAutoDMRuleSetArgs.Match string
+field IGAutoDMRuleSetArgs.MediaID string
+field IGAutoDMRuleSetArgs.PublicReplyTemplates []string
+field IGAutoDMRuleSetArgs.RuleID string
 field IGBusinessDiscoveryArgs.Account string
 field IGBusinessDiscoveryArgs.Cursor string
 field IGBusinessDiscoveryArgs.MediaLimit int
@@ -88,7 +112,11 @@ field IGDMListThreadsArgs.Limit int
 field IGDMSendArgs.Account string
 field IGDMSendArgs.DryRun bool
 field IGDMSendArgs.HumanAgent bool
+field IGDMSendArgs.MediaAttachment *github.com/salacoste/threads-instagram-mcp/internal/domain.IGDMMediaAttachment
+field IGDMSendArgs.QuickReplies []github.com/salacoste/threads-instagram-mcp/internal/domain.IGDMQuickReply
+field IGDMSendArgs.Reaction *github.com/salacoste/threads-instagram-mcp/internal/domain.IGDMReaction
 field IGDMSendArgs.RecipientIGSID string
+field IGDMSendArgs.ReplyToMID string
 field IGDMSendArgs.Text string
 field IGDMSendArgs.ThreadID string
 field IGDeleteMediaArgs.Account string
@@ -138,6 +166,10 @@ field IGRespondCollabInviteArgs.Accept bool
 field IGRespondCollabInviteArgs.Account string
 field IGRespondCollabInviteArgs.DryRun bool
 field IGRespondCollabInviteArgs.MediaID string
+field IGSearchAudioArgs.Account string
+field IGSearchAudioArgs.AudioType string
+field IGSearchAudioArgs.Limit int
+field IGSearchAudioArgs.SearchQuery string
 field IGSearchHashtagArgs.Account string
 field IGSearchHashtagArgs.NormalizedTag string
 field IGSearchHashtagArgs.RawQuery string
@@ -213,21 +245,29 @@ func AnalyticsCatalog() []Entry
 func BatchCatalog() []Entry
 func Catalog() []Entry
 func CompatRules() []CompatRule
+func DMProfileCatalogEntry() Entry
+func DecideIGDMRichSend(w github.com/salacoste/threads-instagram-mcp/internal/meta/instagram/dmwindow.Window, humanAgentRequested bool, humanAgentEnabled bool, text string, hasRichBody bool) (DMDecision, error)
 func DecideIGDMSend(w github.com/salacoste/threads-instagram-mcp/internal/meta/instagram/dmwindow.Window, humanAgentRequested bool, humanAgentEnabled bool, text string) (DMDecision, error)
 func DraftsCatalog() []Entry
 func Enabled(reg []Entry, cfg github.com/salacoste/threads-instagram-mcp/internal/config.Config) ([]Entry, error)
 func EncodeIGCursor(acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID, after string) string
 func FilterDisabled(entries []Entry, disabled []string) (enabled []Entry, blocked map[string]bool)
+func IGAutoDMCatalog() []Entry
 func IGAvailability(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile, scopes []string) map[string]Availability
 func IGAvailabilityForProfile(prof github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Profile, toolNames []string, scopes []string) map[string]Availability
 func IGDMCatalog() []Entry
 func NormalizeIGHashtag(raw string) (string, error)
 func ParseChain(dto ChainDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ChainIntent, error)
+func ParseIGAutoDMRuleList(raw encoding/json.RawMessage) (IGAutoDMRuleListArgs, error)
+func ParseIGAutoDMRuleSet(raw encoding/json.RawMessage) (IGAutoDMRuleSetArgs, error)
 func ParseIGBatchCommentActions(raw map[string]any) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGBatchCommentActionsIntent, error)
 func ParseIGBusinessDiscoveryArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGBusinessDiscoveryArgs, error)
 func ParseIGDMGetThreadArgs(raw encoding/json.RawMessage) (IGDMGetThreadArgs, error)
 func ParseIGDMListThreadsArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGDMListThreadsArgs, error)
+func ParseIGDMRichSend(raw map[string]any) (IGDMSendArgs, error)
 func ParseIGDMSendArgs(raw encoding/json.RawMessage) (IGDMSendArgs, error)
+func ParseIGDMSetProfile(raw map[string]any) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGDMSetProfileIntent, error)
+func ParseIGDMSetProfileArgs(raw encoding/json.RawMessage) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGDMSetProfileIntent, error)
 func ParseIGDeleteMediaArgs(raw encoding/json.RawMessage) (IGDeleteMediaArgs, error)
 func ParseIGGetHashtagMediaArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGGetHashtagMediaArgs, error)
 func ParseIGGetMediaArgs(raw encoding/json.RawMessage) (IGGetMediaArgs, error)
@@ -241,6 +281,7 @@ func ParseIGPublish(raw encoding/json.RawMessage, staged github.com/salacoste/th
 func ParseIGPublishAt(raw encoding/json.RawMessage, staged github.com/salacoste/threads-instagram-mcp/internal/media.Lookup, now time.Time) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGPostIntent, error)
 func ParseIGReplyComment(in IGReplyCommentInput) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGCommentReply, error)
 func ParseIGRespondCollabInviteArgs(raw encoding/json.RawMessage) (IGRespondCollabInviteArgs, error)
+func ParseIGSearchAudio(raw map[string]any) (IGSearchAudioArgs, error)
 func ParseIGSearchHashtagArgs(raw encoding/json.RawMessage) (IGSearchHashtagArgs, error)
 func ParseIGToggleCommentsArgs(raw encoding/json.RawMessage) (IGToggleCommentsArgs, error)
 func ParsePost(dto PostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.PostIntent, error)
@@ -253,6 +294,7 @@ func SubOpToPolicyAction(platform string, op string) string
 func TextLen(s string) int
 func ValidateIGScheduleAt(now time.Time, runAt time.Time) error
 method (*TopicTagField) UnmarshalJSON(data []byte) error
+method (IGDMSendArgs) HasRichFields() bool
 type Annotations struct
 type Availability struct
 type ChainDTO struct
@@ -262,6 +304,8 @@ type CompatRule struct
 type DMDecision struct
 type Entry struct
 type GIFDTO struct
+type IGAutoDMRuleListArgs struct
+type IGAutoDMRuleSetArgs struct
 type IGBusinessDiscoveryArgs struct
 type IGDMGetThreadArgs struct
 type IGDMListThreadsArgs struct
@@ -277,6 +321,7 @@ type IGListMentionsArgs struct
 type IGPrivateReplyArgs struct
 type IGReplyCommentInput struct
 type IGRespondCollabInviteArgs struct
+type IGSearchAudioArgs struct
 type IGSearchHashtagArgs struct
 type IGToggleCommentsArgs struct
 type MediaDTO struct

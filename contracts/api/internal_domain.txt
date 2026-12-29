@@ -38,6 +38,7 @@ const KindIGCommentDelete Kind = "ig_comment_delete"
 const KindIGCommentHide Kind = "ig_comment_hide"
 const KindIGCommentReply Kind = "ig_comment_reply"
 const KindIGDMSend Kind = "ig_dm_send"
+const KindIGDMSetProfile Kind = "ig_dm_set_profile"
 const KindIGDeleteMedia Kind = "ig_delete_media"
 const KindIGPrivateReply Kind = "ig_private_reply"
 const KindIGPublish Kind = "ig_publish"
@@ -90,6 +91,9 @@ field GIFRef.ID string "json:\"id\""
 field GIFRef.Provider string "json:\"provider\""
 field HideReplyIntent.Account string "json:\"account,omitempty\""
 field HideReplyIntent.ReplyID string "json:\"reply_id\""
+field IGAudioConfig.AudioID string "json:\"audio_id\""
+field IGAudioConfig.AudioVolume *int "json:\"audio_volume,omitempty\""
+field IGAudioConfig.VideoVolume *int "json:\"video_volume,omitempty\""
 field IGBatchCommentAction.CommentID string "json:\"comment_id,omitempty\""
 field IGBatchCommentAction.MediaID string "json:\"media_id,omitempty\""
 field IGBatchCommentAction.Op string "json:\"op\""
@@ -108,20 +112,51 @@ field IGCommentHide.Hide bool "json:\"hide\""
 field IGCommentReply.AccountID AccountID "json:\"account_id,omitempty\""
 field IGCommentReply.CommentID string "json:\"comment_id\""
 field IGCommentReply.Text string "json:\"text\""
+field IGDMIceBreaker.Payload string "json:\"payload\""
+field IGDMIceBreaker.Question string "json:\"question\""
+field IGDMMediaAttachment.Type string "json:\"type\""
+field IGDMMediaAttachment.URL string "json:\"url\""
+field IGDMPersistentMenuItem.Payload string "json:\"payload,omitempty\""
+field IGDMPersistentMenuItem.Title string "json:\"title\""
+field IGDMPersistentMenuItem.Type string "json:\"type\""
+field IGDMPersistentMenuItem.URL string "json:\"url,omitempty\""
+field IGDMQuickReply.Payload string "json:\"payload\""
+field IGDMQuickReply.Title string "json:\"title\""
+field IGDMReaction.Action string "json:\"action\""
+field IGDMReaction.Emoji string "json:\"emoji,omitempty\""
+field IGDMReaction.MID string "json:\"mid\""
+field IGDMRichSendIntent.AccountID AccountID "json:\"account_id,omitempty\""
+field IGDMRichSendIntent.DryRun bool "json:\"-\""
+field IGDMRichSendIntent.HumanAgent bool "json:\"human_agent,omitempty\""
+field IGDMRichSendIntent.MediaAttachment *IGDMMediaAttachment "json:\"media_attachment,omitempty\""
+field IGDMRichSendIntent.QuickReplies []IGDMQuickReply "json:\"quick_replies,omitempty\""
+field IGDMRichSendIntent.Reaction *IGDMReaction "json:\"reaction,omitempty\""
+field IGDMRichSendIntent.RecipientIGSID string "json:\"recipient_igsid\""
+field IGDMRichSendIntent.ReplyToMID string "json:\"reply_to_mid,omitempty\""
+field IGDMRichSendIntent.Text string "json:\"text,omitempty\""
+field IGDMRichSendIntent.ThreadID string "json:\"thread_id,omitempty\""
 field IGDMSend.AccountID AccountID "json:\"account_id,omitempty\""
 field IGDMSend.HumanAgent bool "json:\"human_agent,omitempty\""
 field IGDMSend.RecipientIGSID string "json:\"recipient_igsid\""
 field IGDMSend.Text string "json:\"text\""
 field IGDMSend.ThreadID string "json:\"thread_id,omitempty\""
+field IGDMSetProfileIntent.Account string "json:\"account,omitempty\""
+field IGDMSetProfileIntent.AccountID AccountID "json:\"account_id,omitempty\""
+field IGDMSetProfileIntent.Clear []string "json:\"clear,omitempty\""
+field IGDMSetProfileIntent.DryRun bool "json:\"-\""
+field IGDMSetProfileIntent.IceBreakers []IGDMIceBreaker "json:\"ice_breakers,omitempty\""
+field IGDMSetProfileIntent.PersistentMenu []IGDMPersistentMenuItem "json:\"persistent_menu,omitempty\""
 field IGDeleteMedia.AccountID AccountID "json:\"account_id,omitempty\""
 field IGDeleteMedia.MediaID string "json:\"media_id\""
 field IGPostIntent.Account string "json:\"account,omitempty\""
 field IGPostIntent.AltText string "json:\"alt_text,omitempty\""
+field IGPostIntent.AudioConfiguration *IGAudioConfig "json:\"audio_configuration,omitempty\""
 field IGPostIntent.BrandedContentSponsorIDs []string "json:\"branded_content_sponsor_ids,omitempty\""
 field IGPostIntent.Caption string "json:\"caption,omitempty\""
 field IGPostIntent.Collaborators []string "json:\"collaborators,omitempty\""
 field IGPostIntent.Cover *MediaRef "json:\"cover,omitempty\""
 field IGPostIntent.DryRun bool "json:\"-\""
+field IGPostIntent.FirstComment string "json:\"first_comment,omitempty\""
 field IGPostIntent.IGKind IGKind "json:\"ig_kind\""
 field IGPostIntent.IsAIGenerated bool "json:\"is_ai_generated,omitempty\""
 field IGPostIntent.IsPaidPartnership bool "json:\"is_paid_partnership,omitempty\""
@@ -276,8 +311,16 @@ method (IGCommentHide) Digest() [32]byte
 method (IGCommentHide) Kind() Kind
 method (IGCommentReply) Digest() [32]byte
 method (IGCommentReply) Kind() Kind
+method (IGDMRichSendIntent) Digest() [32]byte
+method (IGDMRichSendIntent) HasRichFields() bool
+method (IGDMRichSendIntent) Kind() Kind
+method (IGDMRichSendIntent) PayloadDigest() (string, error)
+method (IGDMRichSendIntent) ToBase() IGDMSend
 method (IGDMSend) Digest() [32]byte
 method (IGDMSend) Kind() Kind
+method (IGDMSetProfileIntent) Digest() [32]byte
+method (IGDMSetProfileIntent) Kind() Kind
+method (IGDMSetProfileIntent) PayloadDigest() (string, error)
 method (IGDeleteMedia) Digest() [32]byte
 method (IGDeleteMedia) Kind() Kind
 method (IGPostIntent) Digest() [32]byte
@@ -310,13 +353,21 @@ type DeletePostIntent struct
 type DisconnectIntent struct
 type GIFRef struct
 type HideReplyIntent struct
+type IGAudioConfig struct
 type IGBatchCommentAction struct
 type IGBatchCommentActionsIntent struct
 type IGCollabRespond struct
 type IGCommentDelete struct
 type IGCommentHide struct
 type IGCommentReply struct
+type IGDMIceBreaker struct
+type IGDMMediaAttachment struct
+type IGDMPersistentMenuItem struct
+type IGDMQuickReply struct
+type IGDMReaction struct
+type IGDMRichSendIntent struct
 type IGDMSend struct
+type IGDMSetProfileIntent struct
 type IGDeleteMedia struct
 type IGKind string
 type IGPostIntent struct

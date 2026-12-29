@@ -15,9 +15,10 @@ import (
 )
 
 const (
-	ClientKindCIMD   = "cimd"
-	ClientKindDCR    = "dcr"
-	ClientKindStatic = "static"
+	ClientKindCIMD         = "cimd"
+	ClientKindDCR          = "dcr"
+	ClientKindStatelessDCR = "stateless_dcr"
+	ClientKindStatic       = "static"
 )
 
 var (
@@ -119,22 +120,53 @@ func ValidateRedirectURI(raw string) error {
 }
 
 type compositeClientResolver struct {
-	cimd *CIMDFetcher
-	db   *store.DB
+	cimd               *CIMDFetcher
+	db                 *store.DB
+	statelessDCRSecret []byte
+	clk                clock.Clock
+}
+
+// ClientResolverOption configures optional ClientResolver capabilities.
+type ClientResolverOption func(*compositeClientResolver)
+
+// WithStatelessDCR enables verification of HMAC-SHA256 stateless DCR client IDs (sdcr1.*).
+func WithStatelessDCR(secret []byte, clk clock.Clock) ClientResolverOption {
+	secretCopy := append([]byte(nil), secret...)
+	return func(r *compositeClientResolver) {
+		r.statelessDCRSecret = secretCopy
+		if clk != nil {
+			r.clk = clk
+		}
+	}
 }
 
 // NewClientResolver returns a ClientResolver that resolves https:// (and rejects http://)
-// URLs via CIMDFetcher, and resolves non-URL client IDs from oauth_clients (dcr/static).
-func NewClientResolver(cimd *CIMDFetcher, db *store.DB) ClientResolver {
-	return &compositeClientResolver{
+// URLs via CIMDFetcher, optionally verifies stateless HMAC-SHA256 DCR client IDs (sdcr1.*),
+// and resolves non-URL client IDs from oauth_clients (dcr/static).
+func NewClientResolver(cimd *CIMDFetcher, db *store.DB, opts ...ClientResolverOption) ClientResolver {
+	r := &compositeClientResolver{
 		cimd: cimd,
 		db:   db,
+		clk:  clock.Real{},
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(r)
+		}
+	}
+	return r
 }
 
 func (r *compositeClientResolver) Resolve(ctx context.Context, clientID string) (Client, error) {
 	if clientID == "" {
 		return Client{}, ErrClientNotFound
+	}
+	if len(r.statelessDCRSecret) > 0 && strings.HasPrefix(clientID, StatelessDCRPrefix) {
+		clk := r.clk
+		if clk == nil {
+			clk = clock.Real{}
+		}
+		return VerifyStatelessDCRClientID(r.statelessDCRSecret, clientID, clk.Now().UTC())
 	}
 	lower := strings.ToLower(clientID)
 	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://") {
@@ -147,6 +179,26 @@ func (r *compositeClientResolver) Resolve(ctx context.Context, clientID string) 
 		return Client{}, ErrClientNotFound
 	}
 	return lookupStoredClient(ctx, r.db, clientID)
+}
+
+type statelessDCRWrapper struct {
+	secret   []byte
+	clk      clock.Clock
+	fallback ClientResolver
+}
+
+func (w *statelessDCRWrapper) Resolve(ctx context.Context, clientID string) (Client, error) {
+	if strings.HasPrefix(clientID, StatelessDCRPrefix) {
+		clk := w.clk
+		if clk == nil {
+			clk = clock.Real{}
+		}
+		return VerifyStatelessDCRClientID(w.secret, clientID, clk.Now().UTC())
+	}
+	if w.fallback == nil {
+		return Client{}, ErrClientNotFound
+	}
+	return w.fallback.Resolve(ctx, clientID)
 }
 
 func lookupStoredClient(ctx context.Context, db *store.DB, clientID string) (Client, error) {

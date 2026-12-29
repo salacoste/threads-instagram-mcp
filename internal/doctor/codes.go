@@ -62,6 +62,12 @@ const (
 
 	// General skip
 	CodeCheckSkipped = "check_skipped"
+
+	// Check: app_review (STORY-30-04 / NFR-30-4 additive codes)
+	CodeAppReviewOK               = "app_review_ok"
+	CodeAppReviewScopeMissing     = "app_review_scope_missing"
+	CodeAppReviewDMPending        = "app_review_dm_pending"
+	CodeAppReviewDiscoveryPending = "app_review_discovery_pending"
 )
 
 var catalog = []CodeInfo{
@@ -298,6 +304,30 @@ var catalog = []CodeInfo{
 		Check:       "all",
 		Severity:    StatusSkip,
 		FixTemplate: "resolve the failing prerequisite check and re-run doctor",
+	},
+	{
+		Code:        CodeAppReviewOK,
+		Check:       "app_review",
+		Severity:    StatusOK,
+		FixTemplate: "no action required",
+	},
+	{
+		Code:        CodeAppReviewScopeMissing,
+		Check:       "app_review",
+		Severity:    StatusWarn,
+		FixTemplate: "request the missing standard publish scopes in Meta App Review and reconnect @<handle>",
+	},
+	{
+		Code:        CodeAppReviewDMPending,
+		Check:       "app_review",
+		Severity:    StatusWarn,
+		FixTemplate: "complete Meta App Review for instagram_manage_messages (and HUMAN_AGENT if enabled) and reconnect @<handle>",
+	},
+	{
+		Code:        CodeAppReviewDiscoveryPending,
+		Check:       "app_review",
+		Severity:    StatusWarn,
+		FixTemplate: "complete Meta App Review for threads_profile_discovery or connect Instagram via fb_login_page/unified for business_discovery and hashtag search",
 	},
 }
 

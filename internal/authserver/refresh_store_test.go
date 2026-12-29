@@ -139,6 +139,17 @@ func TestRefresh_ReuseRevokesFamily(t *testing.T) {
 	var pair2 tokenPair
 	_ = json.Unmarshal(rec1.Body.Bytes(), &pair2)
 
+	// Verify rotated_at was recorded alongside used_at on R1 (STORY-30-04).
+	var rotatedCount int
+	if err := db.SQL().QueryRowContext(context.Background(), `
+		SELECT COUNT(*) FROM oauth_tokens WHERE kind = 'refresh' AND rotated_at != '' AND used_at != ''
+	`).Scan(&rotatedCount); err != nil {
+		t.Fatalf("query rotated_at: %v", err)
+	}
+	if rotatedCount != 1 {
+		t.Fatalf("rotated_at count = %d, want 1", rotatedCount)
+	}
+
 	// Reuse R1 -> 400 invalid_grant + revokes entire family (A1, R1, A2, R2).
 	recReuse := doToken(t, srv, url.Values{
 		"grant_type":    {"refresh_token"},
@@ -177,16 +188,38 @@ func TestRefresh_ReuseRevokesFamily(t *testing.T) {
 		t.Fatalf("R2 after family revocation = %d, want 400", recR2.Code)
 	}
 
-	// Verify audit row oauth.refresh_reuse exists and contains NO token strings (AC6).
+	// Verify ALL tokens in the family are revoked with revoked_reason = 'refresh_replay'.
+	var unrevokedCount, replayReasonCount int
+	if err := db.SQL().QueryRowContext(context.Background(), `
+		SELECT COUNT(*) FROM oauth_tokens WHERE revoked_at = ''
+	`).Scan(&unrevokedCount); err != nil {
+		t.Fatalf("query unrevoked tokens: %v", err)
+	}
+	if unrevokedCount != 0 {
+		t.Fatalf("unrevoked tokens in family = %d, want 0", unrevokedCount)
+	}
+	if err := db.SQL().QueryRowContext(context.Background(), `
+		SELECT COUNT(*) FROM oauth_tokens WHERE revoked_reason = 'refresh_replay'
+	`).Scan(&replayReasonCount); err != nil {
+		t.Fatalf("query revoked_reason: %v", err)
+	}
+	if replayReasonCount < 4 {
+		t.Fatalf("revoked_reason='refresh_replay' count = %d, want >= 4", replayReasonCount)
+	}
+
+	// Verify audit row oauth_refresh_replay exists, hash chain is intact, and contains NO token strings (STORY-30-04).
 	var action, principalID, detailJSON string
 	err := db.SQL().QueryRowContext(context.Background(), `
 		SELECT action, principal_id, detail_json
 		FROM audit_log
-		WHERE action = 'oauth.refresh_reuse'
+		WHERE action = 'oauth_refresh_replay'
 		LIMIT 1
 	`).Scan(&action, &principalID, &detailJSON)
 	if err != nil {
-		t.Fatalf("query oauth.refresh_reuse audit row: %v", err)
+		t.Fatalf("query oauth_refresh_replay audit row: %v", err)
+	}
+	if _, firstBad, vErr := audit.Verify(context.Background(), db.DB); vErr != nil || firstBad != 0 {
+		t.Fatalf("audit.Verify failed: err=%v firstBad=%d", vErr, firstBad)
 	}
 	if principalID != "pr_0001" {
 		t.Errorf("audit principal_id = %q, want pr_0001", principalID)
@@ -329,4 +362,51 @@ func TestRefresh_Rejections(t *testing.T) {
 			t.Errorf("error = %q, want invalid_target", errBody["error"])
 		}
 	})
+}
+
+// T-30-04-1: Replay detection when rotated_at is set (even if used_at is empty).
+func TestRefresh_RotatedAtReplayRevokesFamilyAndWritesAudit(t *testing.T) {
+	srv, db, _, _, _ := setupTestASWithAudit(t)
+	pair := mintInitialPair(t, srv)
+
+	// Simulate rotated_at already recorded on the refresh token.
+	if _, err := db.SQL().ExecContext(context.Background(), `
+		UPDATE oauth_tokens SET rotated_at = ? WHERE kind = 'refresh'
+	`, testkit.T0.Format(time.RFC3339Nano)); err != nil {
+		t.Fatalf("seed rotated_at: %v", err)
+	}
+
+	rec := doToken(t, srv, url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {pair.RefreshToken},
+		"client_id":     {testClientID},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("replay status = %d, want 400", rec.Code)
+	}
+	var errBody map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &errBody)
+	if errBody["error"] != "invalid_grant" {
+		t.Fatalf("error = %q, want invalid_grant", errBody["error"])
+	}
+
+	var revokedWithReason int
+	if err := db.SQL().QueryRowContext(context.Background(), `
+		SELECT COUNT(*) FROM oauth_tokens WHERE revoked_at != '' AND revoked_reason = 'refresh_replay'
+	`).Scan(&revokedWithReason); err != nil {
+		t.Fatalf("query revoked_reason: %v", err)
+	}
+	if revokedWithReason != 2 {
+		t.Fatalf("revoked_with_reason = %d, want 2 (access + refresh)", revokedWithReason)
+	}
+
+	var auditCount int
+	if err := db.SQL().QueryRowContext(context.Background(), `
+		SELECT COUNT(*) FROM audit_log WHERE action = 'oauth_refresh_replay'
+	`).Scan(&auditCount); err != nil {
+		t.Fatalf("query audit_log: %v", err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("oauth_refresh_replay audit rows = %d, want 1", auditCount)
+	}
 }

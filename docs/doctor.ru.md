@@ -34,6 +34,30 @@ threads-instagram-mcp doctor --check=all --json
 - **Значение:** найден хотя бы один активный аккаунт со всеми требуемыми правами для включённых наборов инструментов.
 - **Fix:** Действий не требуется.
 
+## app_review_discovery_pending
+
+- **Check:** `app_review` | **Status:** `warn`
+- **Значение:** у подключённого аккаунта отсутствует одобрение Meta App Review или совместимый профиль авторизации Instagram для функций поиска (`threads_profile_discovery`, либо `fb_login_page`/`unified` с `instagram_basic` для `business_discovery` и поиска по хэштегам).
+- **Fix:** Пройдите Meta App Review для `threads_profile_discovery` (см. [Meta App Review](meta-app-review.ru.md)) или подключите Instagram через профиль `fb_login_page`/`unified` и переподключите `@<handle>`.
+
+## app_review_dm_pending
+
+- **Check:** `app_review` | **Status:** `warn`
+- **Значение:** у подключённого аккаунта Instagram отсутствует разрешение `instagram_manage_messages` (или `HUMAN_AGENT`, если включён `ig_dm.human_agent_enabled`), требующее одобрения в Meta App Review.
+- **Fix:** Пройдите Meta App Review для `instagram_manage_messages` (и `HUMAN_AGENT`, если он включён; см. [Meta App Review](meta-app-review.ru.md)) и переподключите `@<handle>`.
+
+## app_review_ok
+
+- **Check:** `app_review` | **Status:** `ok`
+- **Значение:** все подключённые аккаунты удовлетворяют требованиям Meta App Review для стандартной публикации, поиска Instagram, личных сообщений Instagram (DM) и поиска профилей Threads.
+- **Fix:** Действий не требуется.
+
+## app_review_scope_missing
+
+- **Check:** `app_review` | **Status:** `warn`
+- **Значение:** не найдены подключённые аккаунты или у одного из аккаунтов отсутствуют базовые разрешения для публикации (`threads_basic`/`threads_content_publish` или `instagram_basic`/`instagram_content_publish`).
+- **Fix:** Запросите недостающие базовые разрешения публикации в панели Meta App (см. [Meta App Review](meta-app-review.ru.md)) и переподключите `@<handle>`.
+
 ## audit_chain_broken
 
 - **Check:** `audit_chain` | **Status:** `fail`

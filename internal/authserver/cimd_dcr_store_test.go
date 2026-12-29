@@ -370,6 +370,179 @@ func TestDCR_RegisterAndRejections(t *testing.T) {
 	}
 }
 
+// T-30-04-2: Stateless HMAC-SHA256 DCR (zero DB writes, PKCE S256, tamper/expiry/redirect rejections).
+func TestStatelessDCR_HMACFlowAndRejections(t *testing.T) {
+	ctx := context.Background()
+	db := testkit.NewDB(t)
+	clk := testkit.FixedClock(testkit.T0)
+
+	if _, err := db.SQL().ExecContext(ctx, `
+		INSERT INTO principals (id, kind, subject, created_at)
+		VALUES ('pr_0001', 'oauth_subject', 'threads:1001', ?)
+	`, testkit.T0.Format(time.RFC3339Nano)); err != nil {
+		t.Fatalf("seed principal: %v", err)
+	}
+
+	secret := []byte("0123456789abcdef0123456789abcdef")
+	srv := authserver.New(authserver.Config{
+		PublicURL:          testPublicURL,
+		DB:                 db.DB,
+		Clock:              clk,
+		IDs:                testkit.SeqIDGen(),
+		Auth:               &stubAuthenticator{principal: authserver.Principal{ID: "pr_0001", Subject: "threads:1001"}},
+		StatelessDCR:       true,
+		StatelessDCRSecret: secret,
+		StatelessDCRTTL:    2 * time.Hour,
+	})
+
+	postRegister := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/register", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = "198.51.100.42:5555"
+		rec := httptest.NewRecorder()
+		srv.RegisterHandler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1. Register stateless client -> 201 Created, sdcr1.* token, ZERO rows in oauth_clients.
+	regRec := postRegister(`{"redirect_uris":["http://127.0.0.1:9999/cb","https://app.example/cb"],"client_name":"stateless-cli","token_endpoint_auth_method":"none"}`)
+	if regRec.Code != http.StatusCreated {
+		t.Fatalf("stateless DCR status = %d, want 201 (body: %s)", regRec.Code, regRec.Body.String())
+	}
+	var regResp struct {
+		ClientID          string   `json:"client_id"`
+		ClientIDIssuedAt  int64    `json:"client_id_issued_at"`
+		ClientIDExpiresAt int64    `json:"client_id_expires_at"`
+		RedirectURIs      []string `json:"redirect_uris"`
+	}
+	if err := json.Unmarshal(regRec.Body.Bytes(), &regResp); err != nil {
+		t.Fatalf("decode stateless DCR response: %v", err)
+	}
+	if !strings.HasPrefix(regResp.ClientID, authserver.StatelessDCRPrefix) {
+		t.Fatalf("client_id = %q, want %q prefix", regResp.ClientID, authserver.StatelessDCRPrefix)
+	}
+	if regResp.ClientIDExpiresAt != testkit.T0.Add(2*time.Hour).Unix() {
+		t.Fatalf("client_id_expires_at = %d, want %d", regResp.ClientIDExpiresAt, testkit.T0.Add(2*time.Hour).Unix())
+	}
+
+	var clientRows int
+	if err := db.SQL().QueryRowContext(ctx, `SELECT COUNT(*) FROM oauth_clients`).Scan(&clientRows); err != nil {
+		t.Fatalf("count oauth_clients: %v", err)
+	}
+	if clientRows != 0 {
+		t.Fatalf("oauth_clients rows = %d, want 0 (zero DB writes)", clientRows)
+	}
+
+	// 2. Full PKCE S256 /authorize -> /token -> /token(refresh) succeeds.
+	authRec := doAuthorize(t, srv, url.Values{
+		"client_id":             {regResp.ClientID},
+		"redirect_uri":          {"http://127.0.0.1:9999/cb"},
+		"response_type":         {"code"},
+		"code_challenge":        {testChallenge},
+		"code_challenge_method": {"S256"},
+		"resource":              {testResourceURL},
+		"state":                 {"sdcr-st"},
+	})
+	if authRec.Code != http.StatusFound {
+		t.Fatalf("stateless DCR /authorize status = %d, want 302 (body: %s)", authRec.Code, authRec.Body.String())
+	}
+	loc, _ := url.Parse(authRec.Header().Get("Location"))
+	code := loc.Query().Get("code")
+	if code == "" {
+		t.Fatalf("missing authorization code in redirect %q", authRec.Header().Get("Location"))
+	}
+
+	// Wrong PKCE verifier is rejected.
+	badPKCE := doToken(t, srv, url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {code},
+		"client_id":     {regResp.ClientID},
+		"redirect_uri":  {"http://127.0.0.1:9999/cb"},
+		"code_verifier": {"wrong-verifier-value-that-is-at-least-43-characters-long"},
+		"resource":      {testResourceURL},
+	})
+	if badPKCE.Code != http.StatusBadRequest {
+		t.Fatalf("wrong PKCE status = %d, want 400", badPKCE.Code)
+	}
+
+	// Valid PKCE exchange succeeds.
+	tokRec := doToken(t, srv, url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {code},
+		"client_id":     {regResp.ClientID},
+		"redirect_uri":  {"http://127.0.0.1:9999/cb"},
+		"code_verifier": {testVerifier},
+		"resource":      {testResourceURL},
+	})
+	if tokRec.Code != http.StatusOK {
+		t.Fatalf("stateless DCR /token status = %d, want 200 (body: %s)", tokRec.Code, tokRec.Body.String())
+	}
+	var pair tokenPair
+	_ = json.Unmarshal(tokRec.Body.Bytes(), &pair)
+
+	// 3. Mismatched redirect_uri rejected on /authorize (400, no redirect).
+	badRedir := doAuthorize(t, srv, url.Values{
+		"client_id":             {regResp.ClientID},
+		"redirect_uri":          {"https://evil.example/cb"},
+		"response_type":         {"code"},
+		"code_challenge":        {testChallenge},
+		"code_challenge_method": {"S256"},
+		"resource":              {testResourceURL},
+	})
+	if badRedir.Code != http.StatusBadRequest || badRedir.Header().Get("Location") != "" {
+		t.Fatalf("mismatched redirect_uri status=%d loc=%q, want 400 without redirect", badRedir.Code, badRedir.Header().Get("Location"))
+	}
+
+	// 4. Tampered signature rejected on /authorize and /token.
+	tampered := regResp.ClientID[:len(regResp.ClientID)-1]
+	if regResp.ClientID[len(regResp.ClientID)-1] == 'A' {
+		tampered += "B"
+	} else {
+		tampered += "A"
+	}
+	tamperedAuth := doAuthorize(t, srv, url.Values{
+		"client_id":             {tampered},
+		"redirect_uri":          {"http://127.0.0.1:9999/cb"},
+		"response_type":         {"code"},
+		"code_challenge":        {testChallenge},
+		"code_challenge_method": {"S256"},
+		"resource":              {testResourceURL},
+	})
+	if tamperedAuth.Code != http.StatusBadRequest {
+		t.Fatalf("tampered /authorize status = %d, want 400", tamperedAuth.Code)
+	}
+	tamperedTok := doToken(t, srv, url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {pair.RefreshToken},
+		"client_id":     {tampered},
+	})
+	if tamperedTok.Code != http.StatusBadRequest {
+		t.Fatalf("tampered /token status = %d, want 400", tamperedTok.Code)
+	}
+
+	// 5. Expired stateless client_id rejected on /authorize and /token.
+	clk.Advance(2*time.Hour + time.Second)
+	expAuth := doAuthorize(t, srv, url.Values{
+		"client_id":             {regResp.ClientID},
+		"redirect_uri":          {"http://127.0.0.1:9999/cb"},
+		"response_type":         {"code"},
+		"code_challenge":        {testChallenge},
+		"code_challenge_method": {"S256"},
+		"resource":              {testResourceURL},
+	})
+	if expAuth.Code != http.StatusBadRequest {
+		t.Fatalf("expired stateless client_id /authorize status = %d, want 400", expAuth.Code)
+	}
+	expTok := doToken(t, srv, url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {pair.RefreshToken},
+		"client_id":     {regResp.ClientID},
+	})
+	if expTok.Code != http.StatusBadRequest {
+		t.Fatalf("expired stateless client_id /token status = %d, want 400", expTok.Code)
+	}
+}
+
 // T-11-05-5
 // FR-084 AC1
 func FuzzCIMDDocument(f *testing.F) {

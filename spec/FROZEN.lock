@@ -253,7 +253,7 @@ files:
   sha256:2cb6b7c475f4d90e1e078a168b00c45172ed9128e9f80c82e770eee52849a4cb  spec/e2e/pg_test.go
   sha256:3edcc6155836f762d1401ba4702e1fea4fad71f0cbdf17b96a80837be6bdbaf2  spec/e2e/remote_test.go
   sha256:2e74555764952beabdd9cccc0a2c683f5e4926f12a693b5a4a27dc4551356e42  spec/e2e/stdio_test.go
-  sha256:93910b028542bd99667385fac7cb48a3617a45cbf7fccd2c4a251f1e0baae389  spec/expect-red.exempt
+  sha256:100c1130d668634b55e71451dfe6cb62a059b66a8b40b83407e1fc7586e272fd  spec/expect-red.exempt
   sha256:0747d1d1992c16ad36874b724a6e6f8f0f12c86cf683f1340ce646f43a5891a0  spec/fixtures_test.go
   sha256:63cec030beaff9a2c56a8d7b175b1dfae777230bef89285f201a6205e091564f  spec/frozen.globs
   sha256:31a0fb36f73f35b2df63f3ff21278fee88fd7bb2e3dc672793a1db0256dd5d3b  spec/frozen_globs_test.go

@@ -1,3 +1,6 @@
+const GIFProviderGiphy untyped string = "GIPHY"
+const GIFProviderTenor untyped string = "TENOR"
+const MaxPollOptionRunes untyped int = 25
 field ChildrenEdge.Data []IDRef "json:\"data,omitempty\""
 field Client.Graph *github.com/salacoste/threads-instagram-mcp/internal/meta/graph.Client
 field ContainerStatusResult.ErrorMessage string "json:\"error_message,omitempty\""
@@ -10,6 +13,7 @@ field CreateContainerRequest.CrossreshareToIG bool
 field CreateContainerRequest.CrossreshareToIGDarkMode bool
 field CreateContainerRequest.EnableReplyApprovals bool
 field CreateContainerRequest.GIF *github.com/salacoste/threads-instagram-mcp/internal/domain.GIFRef
+field CreateContainerRequest.GIFAttachment *GIFAttachment
 field CreateContainerRequest.Ghost bool
 field CreateContainerRequest.ImageURL string
 field CreateContainerRequest.IsCarouselItem bool
@@ -18,6 +22,7 @@ field CreateContainerRequest.LinkAttachment string
 field CreateContainerRequest.LocationID string
 field CreateContainerRequest.MediaType string
 field CreateContainerRequest.Poll *github.com/salacoste/threads-instagram-mcp/internal/domain.PollSpec
+field CreateContainerRequest.PollAttachment *PollAttachment
 field CreateContainerRequest.QuotePostID string
 field CreateContainerRequest.ReplyControl string
 field CreateContainerRequest.ReplyToID string
@@ -34,6 +39,8 @@ field ExchangeCodeRequest.ClientSecret string
 field ExchangeCodeRequest.Code string
 field ExchangeCodeRequest.GrantType string
 field ExchangeCodeRequest.RedirectURI string
+field GIFAttachment.GIFID string "json:\"gif_id\""
+field GIFAttachment.Provider string "json:\"provider\""
 field IDRef.ID string "json:\"id\""
 field InsightMetric.Description string "json:\"description,omitempty\""
 field InsightMetric.ID string "json:\"id\""
@@ -77,6 +84,10 @@ field PendingReply.Timestamp string "json:\"timestamp,omitempty\""
 field PendingReply.Username string "json:\"username,omitempty\""
 field PendingReplyPage.NextCursor string
 field PendingReplyPage.Replies []PendingReply
+field PollAttachment.OptionA string "json:\"option_a\""
+field PollAttachment.OptionB string "json:\"option_b\""
+field PollAttachment.OptionC string "json:\"option_c,omitempty\""
+field PollAttachment.OptionD string "json:\"option_d,omitempty\""
 field Post.AltText string "json:\"alt_text,omitempty\""
 field Post.Children *ChildrenEdge "json:\"children,omitempty\""
 field Post.HasReplies bool "json:\"has_replies,omitempty\""
@@ -161,6 +172,7 @@ field UserInsightsOptions.Metrics []string
 field UserInsightsOptions.Since time.Time
 field UserInsightsOptions.Until time.Time
 func New(g *github.com/salacoste/threads-instagram-mcp/internal/meta/graph.Client) *Client
+func ValidateReplyControl(raw string) (string, error)
 method (*Client) ContainerStatus(ctx context.Context, token string, containerID string) (ContainerStatusResult, error)
 method (*Client) Conversation(ctx context.Context, token string, postID string, opts PageOptions) (ReplyPage, error)
 method (*Client) CreateContainer(ctx context.Context, token string, userID string, req CreateContainerRequest) (string, error)
@@ -189,6 +201,10 @@ method (*Client) SearchLocations(ctx context.Context, token string, query string
 method (*Client) UnhideReply(ctx context.Context, token string, replyID string) error
 method (*Client) UserInsights(ctx context.Context, token string, userID string, opts UserInsightsOptions) ([]InsightMetric, error)
 method (*FlexID) UnmarshalJSON(b []byte) error
+method (*GIFAttachment) MarshalMetaJSON() (string, error)
+method (*GIFAttachment) Validate() error
+method (*PollAttachment) MarshalMetaJSON() (string, error)
+method (*PollAttachment) Validate() error
 method (InsightMetric) IntValue() (int, bool)
 method (ThreadsAPI) ContainerStatus(ctx context.Context, token string, containerID string) (ContainerStatusResult, error)
 method (ThreadsAPI) Conversation(ctx context.Context, token string, postID string, opts PageOptions) (ReplyPage, error)
@@ -224,6 +240,7 @@ type CreateContainerRequest struct
 type DeleteResult struct
 type ExchangeCodeRequest struct
 type FlexID string
+type GIFAttachment struct
 type IDRef struct
 type InsightMetric struct
 type InsightValue struct
@@ -233,6 +250,7 @@ type LongLivedToken struct
 type PageOptions struct
 type PendingReply struct
 type PendingReplyPage struct
+type PollAttachment struct
 type Post struct
 type PostPage struct
 type Profile struct
@@ -244,6 +262,7 @@ type ShortLivedToken struct
 type ThreadsAPI interface
 type TokenDebug struct
 type UserInsightsOptions struct
+var AllowedReplyControls map[string]bool
 var DefaultLocationFields []string
 var DefaultPendingReplyFields []string
 var DefaultPostFields []string

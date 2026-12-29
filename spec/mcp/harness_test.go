@@ -991,6 +991,12 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 					MediaProductType: "FEED",
 					Caption:          "redaction sweep media",
 				},
+				{
+					ID:               metafake.IGBusinessStoryID,
+					MediaType:        "IMAGE",
+					MediaProductType: "STORIES",
+					Caption:          "redaction sweep story",
+				},
 			},
 		})
 		secReg.Register(m.MetaToken + "_IG")

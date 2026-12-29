@@ -46,6 +46,7 @@ const (
 	EndpointIGDMSend               = "ig_dm_send"
 	EndpointIGMessengerProfile     = "ig_messenger_profile"
 	EndpointIGAudioSearch          = "ig_audio_search"
+	EndpointIGStoriesList          = "ig_stories_list"
 )
 
 // Fault is one injected failure. Endpoint is a logical endpoint key (me, threads_create, threads_publish, ...).

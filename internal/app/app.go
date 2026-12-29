@@ -211,6 +211,7 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --remote-stateless-dcr       Enable stateless HMAC Dynamic Client Registration in remote mode")
 	_, _ = fmt.Fprintln(w, "  --enable-mcp-ui              Enable experimental sandboxed ui:// preview resources")
 	_, _ = fmt.Fprintln(w, "  --enable-web-ui              Enable opt-in embedded Web Studio (daemon or remote mode only)")
+	_, _ = fmt.Fprintln(w, "  --demo                       Run Web Studio with zero-credential in-memory fixtures (forbidden in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --ffmpeg-path=PATH           Optional ffmpeg binary path (or 'disabled' for pure-Go fallback)")
 	_, _ = fmt.Fprintln(w, "  --ffprobe-path=PATH          Optional ffprobe binary path")
 	_, _ = fmt.Fprintln(w, "  --ffmpeg-hwaccel=none|auto   Optional hardware H.264 encoder mode with libx264 fallback (default: none)")
@@ -232,7 +233,7 @@ func writeRootHelp(w io.Writer) {
 }
 
 func writeConfigHelp(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--tools=PROFILE] [--toolsets=LIST] [--readonly] [--dry-run] [--disabled-actions=LIST] [--precreate-lead-minutes=N] [--enable-ig-dm] [--ig-dm-human-agent] [--enable-ig-autodm] [--remote-stateless-dcr] [--enable-mcp-ui] [--enable-web-ui] [--ffmpeg-path=PATH] [--ffprobe-path=PATH] [--ffmpeg-hwaccel=none|auto] [--media-kit-dir=PATH] [--pdf-renderer=fpdf|typst] [--typst-path=PATH] [--enable-intel-byok] [--intel-byok-ack] [--enrichment-provider-url=URL] [--enrichment-provider-allow-hosts=LIST] [--enrichment-provider-allow-loopback] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--tools=PROFILE] [--toolsets=LIST] [--readonly] [--dry-run] [--demo] [--disabled-actions=LIST] [--precreate-lead-minutes=N] [--enable-ig-dm] [--ig-dm-human-agent] [--enable-ig-autodm] [--remote-stateless-dcr] [--enable-mcp-ui] [--enable-web-ui] [--ffmpeg-path=PATH] [--ffprobe-path=PATH] [--ffmpeg-hwaccel=none|auto] [--media-kit-dir=PATH] [--pdf-renderer=fpdf|typst] [--typst-path=PATH] [--enable-intel-byok] [--intel-byok-ack] [--enrichment-provider-url=URL] [--enrichment-provider-allow-hosts=LIST] [--enrichment-provider-allow-loopback] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
 }
 
 func writeServeHelp(w io.Writer) {
@@ -253,6 +254,7 @@ func writeServeHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --remote-stateless-dcr       Enable stateless HMAC Dynamic Client Registration in remote mode")
 	_, _ = fmt.Fprintln(w, "  --enable-mcp-ui              Enable experimental sandboxed ui:// preview resources")
 	_, _ = fmt.Fprintln(w, "  --enable-web-ui              Enable opt-in embedded Web Studio (daemon or remote mode only)")
+	_, _ = fmt.Fprintln(w, "  --demo                       Run Web Studio with zero-credential in-memory fixtures (forbidden in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --ffmpeg-path=PATH           Optional ffmpeg binary path (or 'disabled' for pure-Go fallback)")
 	_, _ = fmt.Fprintln(w, "  --ffprobe-path=PATH          Optional ffprobe binary path")
 	_, _ = fmt.Fprintln(w, "  --ffmpeg-hwaccel=none|auto   Optional hardware H.264 encoder mode with libx264 fallback (default: none)")
@@ -514,6 +516,11 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 		return 2
 	}
 
+	if err := webui.ValidateDemoMode(cfg.Mode, cfg.Demo); err != nil {
+		_, _ = fmt.Fprintf(stderr, "config error: demo: %v\n", err)
+		return 2
+	}
+
 	// Pre-flight mode-specific startup guards before touching DB or sockets.
 	var kekProvider secrets.KEKProvider
 	switch cfg.Mode {
@@ -523,6 +530,20 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 				_, _ = fmt.Fprintf(stderr, "config error: bind: %v\n", err)
 				return 2
 			}
+		}
+		if cfg.Demo {
+			logger := obs.NewLogger(stderr, parseLogLevel(cfg.LogLevel))
+			exitCode, runErr := serveDemoDaemon(ctx, ver, com, cfg, sf, stderr, logger)
+			if exitCode != 0 {
+				return exitCode
+			}
+			if runErr != nil {
+				logger.Error("demo server stopped with error", "err", runErr)
+				logger.Info("shutdown complete")
+				return 1
+			}
+			logger.Info("shutdown complete")
+			return 0
 		}
 		kp, kErr := resolveKEKProvider(sf.kekFile, secrets.EnvKEKVar, env, true)
 		if kErr != nil {
@@ -1454,6 +1475,132 @@ func serveHTTPMode(
 		<-snapshotDone
 	}
 	<-schedDone
+	return 0, serveErr
+}
+
+func serveDemoDaemon(
+	ctx context.Context,
+	ver, com string,
+	cfg config.Config,
+	sf serveFlags,
+	stderr io.Writer,
+	logger *slog.Logger,
+) (int, error) {
+	if err := webui.ValidateDemoMode(cfg.Mode, cfg.Demo); err != nil {
+		_, _ = fmt.Fprintf(stderr, "config error: demo: %v\n", err)
+		return 2, err
+	}
+
+	clk := clock.Real{}
+	deps, err := webui.NewDemoDeps(clk)
+	if err != nil {
+		logger.Error("init demo mode failed", "err", err)
+		return 1, err
+	}
+	defer func() {
+		if deps.DB != nil {
+			_ = deps.DB.Close()
+		}
+	}()
+
+	bindHost := sf.bind
+	if bindHost == "" {
+		bindHost = "127.0.0.1"
+	}
+	port := sf.port
+	if !sf.portSet {
+		port = transport.DefaultDaemonPort
+	}
+
+	ln, err := net.Listen("tcp", net.JoinHostPort(bindHost, strconv.Itoa(port)))
+	if err != nil {
+		return 1, err
+	}
+	actualPort := port
+	if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok {
+		actualPort = tcpAddr.Port
+	}
+
+	deps.DaemonPort = actualPort
+	deps.ReadOnly = cfg.ReadOnly
+	deps.DryRun = cfg.DryRun
+
+	srv, err := mcpserver.New(mcpserver.Options{
+		Version:         ver,
+		Commit:          com,
+		Config:          cfg,
+		Clock:           clk,
+		DB:              deps.DB,
+		Stderr:          stderr,
+		Logger:          logger,
+		DryRun:          cfg.DryRun,
+		DisabledActions: cfg.Policy.DisabledActions,
+		EnableMCPUI:     cfg.EnableMCPUI,
+		IGAutoDMEnabled: cfg.IGDM.AutoDMEnabled,
+	})
+	if err != nil {
+		_ = ln.Close()
+		var ke *config.KeyError
+		if errors.As(err, &ke) {
+			writeConfigError(stderr, ke)
+			return 2, ke
+		}
+		return 1, err
+	}
+
+	innerMux := http.NewServeMux()
+	mcpHandler := transport.NewHTTP(innerMux, srv)
+
+	mux := http.NewServeMux()
+	guardCfg := transport.DaemonGuardConfig{
+		Port:   actualPort,
+		Bearer: deps.DaemonBearer,
+	}
+	mux.Handle("/mcp", transport.DaemonGuard(guardCfg, mcpHandler))
+	mux.Handle("/metrics", obs.MetricsHandler(cfg.Mode, sf.metricsToken, nil))
+	if cfg.WebUI.Enabled {
+		webui.Mount(mux, deps)
+	}
+
+	schedCtx, cancelSched := context.WithCancel(ctx)
+	var schedDone chan struct{}
+	if deps.Jobs != nil {
+		schedDone = make(chan struct{})
+		go func() {
+			defer close(schedDone)
+			_ = deps.Jobs.Run(schedCtx)
+		}()
+	}
+
+	httpSrv := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("demo server listening", "mode", cfg.Mode, "addr", ln.Addr().String(), "demo", true)
+		if sErr := httpSrv.Serve(ln); sErr != nil && !errors.Is(sErr, http.ErrServerClosed) {
+			errCh <- sErr
+			return
+		}
+		errCh <- nil
+	}()
+
+	var serveErr error
+	select {
+	case serveErr = <-errCh:
+	case <-ctx.Done():
+		shutCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(shutCtx)
+		serveErr = <-errCh
+	}
+
+	cancelSched()
+	if schedDone != nil {
+		<-schedDone
+	}
 	return 0, serveErr
 }
 

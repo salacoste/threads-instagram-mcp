@@ -114,6 +114,7 @@ type Config struct {
 	Toolsets    []string        `json:"toolsets"`                     // enabled toolsets
 	ReadOnly    bool            `json:"readonly"`                     // refuse every write tool
 	DryRun      bool            `json:"dry_run,omitempty" yaml:"dry_run"`
+	Demo        bool            `json:"demo,omitempty" yaml:"demo,omitempty"`
 	EnableMCPUI bool            `json:"enable_mcp_ui,omitempty" yaml:"enable_mcp_ui,omitempty"`
 	PublicURL   string          `json:"public_url"` // required for mode remote
 	DBPath      string          `json:"db_path"`
@@ -190,6 +191,7 @@ func (e *KeyError) Error() string {
 }
 
 type loadState struct {
+	modeSet     bool
 	toolsSet    bool
 	toolsetsSet bool
 }
@@ -230,6 +232,9 @@ func Load(src Sources) (Config, error) {
 	}
 	if cfg.Tools == "read" {
 		cfg.ReadOnly = true
+	}
+	if !st.modeSet && cfg.Demo && cfg.WebUI.Enabled {
+		cfg.Mode = "daemon"
 	}
 	if err := validate(cfg); err != nil {
 		return Config{}, err
@@ -276,6 +281,7 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 				return err
 			}
 			cfg.Mode = s
+			st.modeSet = true
 		case "log_level":
 			s, err := decodeYAMLString(key, valNode)
 			if err != nil {
@@ -312,6 +318,12 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 				return err
 			}
 			cfg.DryRun = b
+		case "demo":
+			b, err := decodeYAMLBool(key, valNode)
+			if err != nil {
+				return err
+			}
+			cfg.Demo = b
 		case "enable_mcp_ui":
 			b, err := decodeYAMLBool(key, valNode)
 			if err != nil {
@@ -370,7 +382,7 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 			return &KeyError{
 				Key:   key,
 				Value: valNode.Value,
-				Hint:  "unknown configuration key; allowed keys: mode, log_level, tools, toolsets, readonly, dry_run, enable_mcp_ui, public_url, db, db_path, config, ig_dm, remote, scheduler, analytics, media, intel_byok, web_ui, policy",
+				Hint:  "unknown configuration key; allowed keys: mode, log_level, tools, toolsets, readonly, dry_run, demo, enable_mcp_ui, public_url, db, db_path, config, ig_dm, remote, scheduler, analytics, media, intel_byok, web_ui, policy",
 			}
 		}
 	}
@@ -760,7 +772,7 @@ func decodeYAMLInt(key string, n *yaml.Node, hint string) (int, error) {
 
 func isKnownKey(key string) bool {
 	switch key {
-	case "mode", "log_level", "tools", "toolsets", "readonly", "dry_run", "enable_mcp_ui", "public_url", "db", "db_path", "config", "ig_dm", "remote", "scheduler", "analytics", "media", "intel_byok", "web_ui", "policy":
+	case "mode", "log_level", "tools", "toolsets", "readonly", "dry_run", "demo", "enable_mcp_ui", "public_url", "db", "db_path", "config", "ig_dm", "remote", "scheduler", "analytics", "media", "intel_byok", "web_ui", "policy":
 		return true
 	default:
 		return false
@@ -826,6 +838,7 @@ func applyEnv(cfg *Config, st *loadState, env map[string]string) error {
 	}
 	if v := env[EnvPrefix+"MODE"]; v != "" {
 		cfg.Mode = v
+		st.modeSet = true
 	}
 	if v := env[EnvPrefix+"LOG_LEVEL"]; v != "" {
 		cfg.LogLevel = v
@@ -886,6 +899,9 @@ func applyEnv(cfg *Config, st *loadState, env map[string]string) error {
 		return err
 	}
 	if err := applyBoolEnv(&cfg.WebUI.Enabled, env, "ENABLE_WEB_UI", "web_ui.enabled"); err != nil {
+		return err
+	}
+	if err := applyBoolEnv(&cfg.Demo, env, "DEMO", "demo"); err != nil {
 		return err
 	}
 	if v := strings.TrimSpace(env[EnvPrefix+"FFMPEG_PATH"]); v != "" {
@@ -1038,6 +1054,12 @@ func applyArgs(cfg *Config, st *loadState, args []string) error {
 			}
 			continue
 		}
+		if key == "demo" {
+			if err := applyBoolFlag(&cfg.Demo, "demo", val, hasEq); err != nil {
+				return err
+			}
+			continue
+		}
 		if key == "enable_intel_byok" {
 			if err := applyBoolFlag(&cfg.IntelBYOK.Enabled, "intel_byok.enabled", val, hasEq); err != nil {
 				return err
@@ -1117,6 +1139,7 @@ func applyArgs(cfg *Config, st *loadState, args []string) error {
 		switch key {
 		case "mode":
 			cfg.Mode = val
+			st.modeSet = true
 		case "log_level":
 			cfg.LogLevel = val
 		case "public_url":
@@ -1196,6 +1219,13 @@ func validate(cfg Config) error {
 			Key:   "web_ui.enabled",
 			Value: "true",
 			Hint:  "Web Studio (--enable-web-ui) cannot run in --mode=local (stdio); use --mode=daemon or --mode=remote",
+		}
+	}
+	if cfg.Demo && cfg.Mode == "remote" {
+		return &KeyError{
+			Key:   "demo",
+			Value: "true",
+			Hint:  "policy_violation: --demo is forbidden in --mode=remote; run with --mode=daemon --enable-web-ui --demo",
 		}
 	}
 

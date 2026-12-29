@@ -958,25 +958,44 @@ func buildChildContainerRequest(ref domain.MediaRef, spoilerMedia bool) threads.
 
 func buildParentContainerRequest(intent domain.PostIntent, resolvedMedia []domain.MediaRef, childIDs []string) threads.CreateContainerRequest {
 	req := threads.CreateContainerRequest{
-		Text:                 intent.Text,
-		AltText:              intent.AltText,
-		ReplyToID:            intent.ReplyTo,
-		QuotePostID:          intent.QuotePostID,
-		LinkAttachment:       intent.LinkAttachment,
-		ReplyControl:         string(intent.ReplyControl),
-		TopicTag:             intent.TopicTag,
-		Poll:                 intent.Poll,
-		GIF:                  intent.GIF,
-		Ghost:                intent.Ghost,
-		SpoilerMedia:         intent.SpoilerMedia,
-		TextSpoilers:         intent.TextSpoilers,
-		TextAttachment:       intent.TextAttachment,
+		Text:                     intent.Text,
+		AltText:                  intent.AltText,
+		ReplyToID:                intent.ReplyTo,
+		QuotePostID:              intent.QuotePostID,
+		LinkAttachment:           intent.LinkAttachment,
+		ReplyControl:             string(intent.ReplyControl),
+		TopicTag:                 intent.TopicTag,
+		Ghost:                    intent.Ghost,
+		SpoilerMedia:             intent.SpoilerMedia,
+		TextSpoilers:             intent.TextSpoilers,
+		TextAttachment:           intent.TextAttachment,
 		IsMadeWithAI:             intent.IsMadeWithAI,
 		LocationID:               intent.LocationID,
 		EnableReplyApprovals:     intent.EnableReplyApprovals,
 		CrossreshareToIG:         intent.CrossreshareToIG,
 		CrossreshareToIGDarkMode: intent.CrossreshareToIGDarkMode,
 		AllowlistedCountryCodes:  intent.AllowlistedCountryCodes,
+	}
+	if intent.Poll != nil && len(intent.Poll.Options) >= 2 {
+		pa := &threads.PollAttachment{
+			OptionA: intent.Poll.Options[0],
+			OptionB: intent.Poll.Options[1],
+		}
+		if len(intent.Poll.Options) > 2 {
+			pa.OptionC = intent.Poll.Options[2]
+		}
+		if len(intent.Poll.Options) > 3 {
+			pa.OptionD = intent.Poll.Options[3]
+		}
+		req.PollAttachment = pa
+	} else {
+		req.Poll = intent.Poll
+	}
+	if intent.GIF != nil {
+		req.GIFAttachment = &threads.GIFAttachment{
+			GIFID:    intent.GIF.ID,
+			Provider: intent.GIF.Provider,
+		}
 	}
 
 	switch {

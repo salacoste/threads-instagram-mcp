@@ -275,6 +275,8 @@ type CreateContainerRequest struct {
 	TopicTag             string
 	Poll                 *domain.PollSpec
 	GIF                  *domain.GIFRef
+	PollAttachment       *PollAttachment
+	GIFAttachment        *GIFAttachment
 	Ghost                bool
 	SpoilerMedia         bool
 	TextSpoilers         []domain.TextSpoiler

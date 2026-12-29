@@ -65,7 +65,7 @@ func TestProfiles_HostTokenAndScopes(t *testing.T) {
 			if p.Refresh != tc.wantRefresh {
 				t.Errorf("Refresh = %q, want %q", p.Refresh, tc.wantRefresh)
 			}
-			for _, tool := range []string{"ig_me", "ig_list_media", "ig_get_quota", "ig_publish"} {
+			for _, tool := range []string{"ig_me", "ig_list_media", "ig_list_stories", "ig_get_quota", "ig_publish", "ig_get_story_insights"} {
 				if len(p.ToolScopes[tool]) == 0 {
 					t.Errorf("ToolScopes[%q] is empty", tool)
 				}
@@ -73,9 +73,21 @@ func TestProfiles_HostTokenAndScopes(t *testing.T) {
 			if !slices.Equal(p.ToolScopes["ig_me"], tc.wantMeScopes) {
 				t.Errorf("ToolScopes[ig_me] = %v, want %v", p.ToolScopes["ig_me"], tc.wantMeScopes)
 			}
+			if !slices.Equal(p.ToolScopes["ig_list_stories"], tc.wantMeScopes) {
+				t.Errorf("ToolScopes[ig_list_stories] = %v, want %v", p.ToolScopes["ig_list_stories"], tc.wantMeScopes)
+			}
+			if !slices.Equal(p.ToolScopes["ig_get_story_insights"], p.ToolScopes["ig_get_insights"]) {
+				t.Errorf("ToolScopes[ig_get_story_insights] = %v, want %v", p.ToolScopes["ig_get_story_insights"], p.ToolScopes["ig_get_insights"])
+			}
 			if !slices.Contains(p.ToolScopes["ig_publish"], tc.wantPubScope) {
 				t.Errorf("ToolScopes[ig_publish] = %v, want to contain %q", p.ToolScopes["ig_publish"], tc.wantPubScope)
 			}
 		})
+	}
+
+	for _, tool := range []string{"ig_list_stories", "ig_get_story_insights"} {
+		if !slices.Contains(instagram.AllTools, tool) {
+			t.Errorf("AllTools missing %q", tool)
+		}
 	}
 }

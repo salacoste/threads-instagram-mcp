@@ -135,6 +135,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   font-weight: var(--tk-text-body-s-bold-weight);
 }
 
+.studio-demo-banner {
+  background: var(--tk-color-yellow-100);
+  color: var(--tk-color-ink-400);
+  border-bottom: 1px solid var(--tk-color-yellow-300);
+  padding: var(--tk-space-8) var(--tk-space-24);
+  text-align: center;
+  font-size: var(--tk-text-body-s-size);
+  font-weight: 700;
+}
+
 .card {
   background: var(--tk-color-surface-base);
   border: 1px solid var(--tk-color-border-default);

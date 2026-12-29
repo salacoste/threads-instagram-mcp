@@ -12,6 +12,7 @@ const DefaultIGDiscoveryLimit untyped int = 25
 const DefaultIGListCollabInvitesLimit untyped int = 20
 const DefaultIGListCommentsLimit untyped int = 20
 const DefaultIGListMediaLimit untyped int = 25
+const DefaultIGListStoriesLimit untyped int = 25
 const MaxAllowlistedCountryCodes untyped int = 50
 const MaxBatchActions untyped int = 50
 const MaxChainLinks untyped int = 20
@@ -41,6 +42,7 @@ const MaxIGHashtags untyped int = 30
 const MaxIGListCollabInvitesLimit untyped int = 50
 const MaxIGListCommentsLimit untyped int = 50
 const MaxIGListMediaLimit untyped int = 100
+const MaxIGListStoriesLimit untyped int = 50
 const MaxIGMentions untyped int = 20
 const MaxIGPrivateReplyBytes untyped int = 1000
 const MaxIGScheduleHorizon time.Duration = 7776000000000000
@@ -59,6 +61,7 @@ const MinPollOptions untyped int = 2
 const ToolsetDrafts untyped string = "drafts"
 const ToolsetIGDM untyped string = "ig.dm"
 const ToolsetIGModeration untyped string = "ig.moderation"
+const ToolsetIGRead untyped string = "ig.read"
 const ToolsetInsights untyped string = "insights"
 const ToolsetIntel untyped string = "intel"
 const ToolsetIntelBYOK untyped string = "intel.byok"
@@ -161,6 +164,10 @@ field IGGetHashtagMediaArgs.Kind string
 field IGGetHashtagMediaArgs.Limit int
 field IGGetMediaArgs.Account string
 field IGGetMediaArgs.MediaID string
+field IGGetStoryInsightsArgs.Account string
+field IGGetStoryInsightsArgs.Format string
+field IGGetStoryInsightsArgs.Metrics []string
+field IGGetStoryInsightsArgs.StoryID string
 field IGInsightsArgs.Account string
 field IGInsightsArgs.Request github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.InsightsRequest
 field IGListCollabInvitesArgs.Account string
@@ -185,6 +192,10 @@ field IGListMentionsArgs.MediaType string
 field IGListMentionsArgs.Mode string
 field IGListMentionsArgs.Since *time.Time
 field IGListMentionsArgs.Until *time.Time
+field IGListStoriesArgs.Account string
+field IGListStoriesArgs.Cursor string
+field IGListStoriesArgs.Format string
+field IGListStoriesArgs.Limit int
 field IGPrivateReplyArgs.Account string
 field IGPrivateReplyArgs.CommentID string
 field IGPrivateReplyArgs.DryRun bool
@@ -312,6 +323,7 @@ field PostDTO.CrossreshareToIGDarkMode bool "json:\"crossreshare_to_ig_dark_mode
 field PostDTO.DryRun bool "json:\"dry_run,omitempty\""
 field PostDTO.EnableReplyApprovals bool "json:\"enable_reply_approvals,omitempty\""
 field PostDTO.GIF *GIFDTO "json:\"gif,omitempty\""
+field PostDTO.GIFAttachment encoding/json.RawMessage "json:\"gif_attachment,omitempty\""
 field PostDTO.GeoGating encoding/json.RawMessage "json:\"geo_gating,omitempty\""
 field PostDTO.Ghost bool "json:\"ghost,omitempty\""
 field PostDTO.IsMadeWithAI bool "json:\"is_made_with_ai,omitempty\""
@@ -319,6 +331,7 @@ field PostDTO.LinkAttachment string "json:\"link_attachment,omitempty\""
 field PostDTO.LocationID string "json:\"location_id,omitempty\""
 field PostDTO.Media []MediaDTO "json:\"media,omitempty\""
 field PostDTO.Poll *PollDTO "json:\"poll,omitempty\""
+field PostDTO.PollAttachment encoding/json.RawMessage "json:\"poll_attachment,omitempty\""
 field PostDTO.QuotePostID string "json:\"quote_post_id,omitempty\""
 field PostDTO.ReplyControl string "json:\"reply_control,omitempty\""
 field PostDTO.ReplyTo string "json:\"reply_to,omitempty\""
@@ -377,6 +390,7 @@ func IGAutoDMCatalog() []Entry
 func IGAvailability(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile, scopes []string) map[string]Availability
 func IGAvailabilityForProfile(prof github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Profile, toolNames []string, scopes []string) map[string]Availability
 func IGDMCatalog() []Entry
+func IGStoriesTools() []Entry
 func IntelBYOKTools() []Entry
 func IntelCatalog() []Entry
 func IntelV15Tools() []Entry
@@ -385,6 +399,7 @@ func NormalizeIGHashtag(raw string) (string, error)
 func ParseCRMLeadDelete(raw encoding/json.RawMessage) (CRMLeadDeleteArgs, error)
 func ParseCRMLeadsList(raw encoding/json.RawMessage) (CRMLeadsListArgs, error)
 func ParseChain(dto ChainDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ChainIntent, error)
+func ParseGIFAttachment(raw any) (*github.com/salacoste/threads-instagram-mcp/internal/meta/threads.GIFAttachment, error)
 func ParseIGAutoDMRuleList(raw encoding/json.RawMessage) (IGAutoDMRuleListArgs, error)
 func ParseIGAutoDMRuleSet(raw encoding/json.RawMessage) (IGAutoDMRuleSetArgs, error)
 func ParseIGBatchCommentActions(raw map[string]any) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGBatchCommentActionsIntent, error)
@@ -402,11 +417,13 @@ func ParseIGDMSetProfileArgs(raw encoding/json.RawMessage) (github.com/salacoste
 func ParseIGDeleteMediaArgs(raw encoding/json.RawMessage) (IGDeleteMediaArgs, error)
 func ParseIGGetHashtagMediaArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGGetHashtagMediaArgs, error)
 func ParseIGGetMediaArgs(raw encoding/json.RawMessage) (IGGetMediaArgs, error)
+func ParseIGGetStoryInsightsArgs(raw encoding/json.RawMessage) (IGGetStoryInsightsArgs, error)
 func ParseIGInsightsArgs(raw encoding/json.RawMessage, now time.Time) (IGInsightsArgs, error)
 func ParseIGListCollabInvitesArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGListCollabInvitesArgs, error)
 func ParseIGListCommentsArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGListCommentsArgs, error)
 func ParseIGListMediaArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGListMediaArgs, error)
 func ParseIGListMentionsArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGListMentionsArgs, error)
+func ParseIGListStoriesArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGListStoriesArgs, error)
 func ParseIGPrivateReplyArgs(raw encoding/json.RawMessage) (IGPrivateReplyArgs, error)
 func ParseIGPublish(raw encoding/json.RawMessage, staged github.com/salacoste/threads-instagram-mcp/internal/media.Lookup) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGPostIntent, error)
 func ParseIGPublishAt(raw encoding/json.RawMessage, staged github.com/salacoste/threads-instagram-mcp/internal/media.Lookup, now time.Time) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGPostIntent, error)
@@ -428,6 +445,7 @@ func ParseIntelWatchlistSyncArgs(raw encoding/json.RawMessage) (IntelWatchlistSy
 func ParseMediaExtractCoverArgs(raw encoding/json.RawMessage, remoteMode bool) (MediaExtractCoverArgs, error)
 func ParseMediaPrepareVideoArgs(raw encoding/json.RawMessage, remoteMode bool) (MediaPrepareVideoArgs, error)
 func ParseMetaAdLibrarySearchArgs(raw encoding/json.RawMessage) (MetaAdLibrarySearchArgs, error)
+func ParsePollAttachment(raw any) (*github.com/salacoste/threads-instagram-mcp/internal/meta/threads.PollAttachment, error)
 func ParsePost(dto PostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.PostIntent, error)
 func ParseReply(dto ReplyDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ReplyIntent, error)
 func ParseRepost(dto RepostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.RepostIntent, error)
@@ -437,6 +455,7 @@ func ResolveToolsProfile(profile string, igDMEnabled bool) ([]string, error)
 func SubOpToPolicyAction(platform string, op string) string
 func TextLen(s string) int
 func ValidateIGScheduleAt(now time.Time, runAt time.Time) error
+func ValidateThreadsReplyControl(raw string) (string, error)
 method (*TopicTagField) UnmarshalJSON(data []byte) error
 method (IGDMSendArgs) HasRichFields() bool
 type Annotations struct
@@ -463,11 +482,13 @@ type IGDMSendArgs struct
 type IGDeleteMediaArgs struct
 type IGGetHashtagMediaArgs struct
 type IGGetMediaArgs struct
+type IGGetStoryInsightsArgs struct
 type IGInsightsArgs struct
 type IGListCollabInvitesArgs struct
 type IGListCommentsArgs struct
 type IGListMediaArgs struct
 type IGListMentionsArgs struct
+type IGListStoriesArgs struct
 type IGPrivateReplyArgs struct
 type IGReplyCommentInput struct
 type IGRespondCollabInviteArgs struct

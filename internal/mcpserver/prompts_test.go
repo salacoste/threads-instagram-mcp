@@ -69,6 +69,9 @@ func TestPrompts_AllSixRegisteredAndRender(t *testing.T) {
 		PromptAnalyticsReport:      false,
 		PromptTrialReelIdeation:    false,
 	}
+	for _, name := range PromptV2Names() {
+		wantNames[name] = false
+	}
 	if len(listRes.Prompts) != len(wantNames) {
 		t.Fatalf("len(Prompts) = %d, want %d", len(listRes.Prompts), len(wantNames))
 	}

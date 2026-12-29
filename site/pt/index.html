@@ -49,7 +49,7 @@
       "url": "https://salacoste.github.io/threads-instagram-mcp/pt/",
       "codeRepository": "https://github.com/salacoste/threads-instagram-mcp",
       "downloadUrl": "https://github.com/salacoste/threads-instagram-mcp/releases",
-      "softwareVersion": "1.6.1",
+      "softwareVersion": "1.7.0",
       "operatingSystem": "macOS, Linux, Windows",
       "applicationCategory": "DeveloperApplication",
       "programmingLanguage": "Go",
@@ -102,20 +102,22 @@
     <section class="hero">
       <div class="site-container hero__grid">
         <div>
-          <p class="hero__eyebrow">v1.6.1 · MIT · Go 1.27 · MCP 2026-07-28 &amp; 2025-11-25</p>
+          <p class="hero__eyebrow">v1.7.0 · MIT · Go 1.27 · MCP 2026-07-28 &amp; 2025-11-25</p>
           <h1 class="hero__title">Publicação segura com IA para Threads e Instagram.</h1>
           <p class="hero__sub">
             Um servidor Model Context Protocol local-first para as APIs do Meta Threads e Instagram
-            com 89 ferramentas MCP em 19 conjuntos, 6 prompts MCP e 9 recursos (+ 2 prévias opt-in <code>ui://</code>).
-            Inclui enriquecimento externo BYOK <code>/v1</code> (<code>intel.byok</code>), links remotos de revisão para clientes de agência,
+            com 91 ferramentas MCP em 19 conjuntos, 12 prompts MCP (6 principais + 6 fluxos Wave 10–12) e 9 recursos (+ 2 prévias opt-in <code>ui://</code>).
+            Inclui enquetes (<code>poll_attachment</code>) e GIFs (<code>gif_attachment</code>) no Threads, Instagram Stories (<code>ig_list_stories</code>, <code>ig_get_story_insights</code>),
+            Web Studio sem credenciais <code>--demo</code> + tema escuro (<code>studio_dark.css</code>),
+            enriquecimento externo BYOK <code>/v1</code> (<code>intel.byok</code>), links remotos de revisão para clientes de agência,
             autovinculação Calendário-para-Fluxo + 3 templates de DM conformes, fluxos de DM em múltiplas etapas e CRM criptografado,
             Meta Ad Library oficial e Trend Radars, encoders HW <code>ffmpeg</code>, folhas de contato e PDFs <code>media-kit.yaml</code> / Typst,
-            Web Studio embutido (<code>--enable-web-ui</code>), inteligência competitiva e swipe-file oEmbed (<code>intel</code>),
+            inteligência competitiva e swipe-file oEmbed (<code>intel</code>),
             áudio de Reels e <code>first_comment</code> atômico, Drafts OS + linter, caixa de entrada unificada, perfis <code>--tools</code>, <code>format: "compact"</code> e CLI <code>install</code> / <code>call</code>.
           </p>
           <div class="hero__ctas">
             <a class="tk-btn tk-btn--inverse" href="#install">Início Rápido</a>
-            <a class="tk-btn tk-btn--light" href="#tools">Explorar 89 Ferramentas</a>
+            <a class="tk-btn tk-btn--light" href="#tools">Explorar 91 Ferramentas</a>
             <a class="hero__link" href="https://github.com/salacoste/threads-instagram-mcp" target="_blank" rel="noopener noreferrer">GitHub &rarr;</a>
           </div>
         </div>
@@ -154,7 +156,7 @@
             <pre class="hero-sim__pre"><code>{
   "op_id": "op_01J9X7M4K2P8Q",
   "account": "@acme_dev",
-  "text": "Shipping v1.6.1 with zero-dup FSM.",
+  "text": "Lançando v1.7.0 com FSM sem duplicatas.",
   "payload_digest": "sha256:9f4b...c81e",
   "meta_api_touched": false
 }</code></pre>
@@ -221,11 +223,11 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
       <dl class="stats">
         <div class="stat">
           <dt class="stat__label">ferramentas MCP em 19 conjuntos</dt>
-          <dd class="stat__value">89</dd>
+          <dd class="stat__value">91</dd>
         </div>
         <div class="stat">
-          <dt class="stat__label">prompts MCP e 9 recursos MCP</dt>
-          <dd class="stat__value">6</dd>
+          <dt class="stat__label">prompts MCP (6 base + 6 fluxos) e 9 recursos</dt>
+          <dd class="stat__value">12</dd>
         </div>
         <div class="stat">
           <dt class="stat__label">verificações integradas no doctor</dt>
@@ -252,7 +254,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         <h2 class="section__title">Quatro superfícies, um servidor fail-closed</h2>
         <p class="section__lead">
           Ative a suíte completa ou restrinja com <code>--readonly</code> ou conjuntos de ferramentas individuais.
-          Inclui <strong>6 prompts MCP</strong> e o recurso <code>threads-instagram-mcp://platform-limits</code>,
+          Inclui <strong>12 prompts MCP</strong> (6 base + 6 fluxos Wave 10–12: <code>competitor_benchmark_audit</code>, <code>dm_lead_funnel_blueprint</code>, <code>ad_library_creative_teardown</code>, <code>sponsor_media_kit_pitch</code>, <code>reels_cover_and_hook_review</code>, <code>agency_client_approval_batch</code>) e o recurso <code>threads-instagram-mcp://platform-limits</code>,
           compartilhando o mesmo gate de confirmação, cofre, FSM durável e cadeia de auditoria.
         </p>
 
@@ -261,20 +263,20 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <p class="family-card__tag">API do Threads · 21 ferramentas</p>
             <h3 class="family-card__name">Publicação e Moderação no Threads</h3>
             <p class="family-card__desc">
-              Posts, carrosséis, sequências, enquetes, GIFs, spoilers, cross-reshare para IG,
+              Posts, carrosséis, sequências, enquetes (<code>poll_attachment</code>), GIFs (<code>gif_attachment</code>), spoilers, cross-reshare para IG,
               geo-gating, moderação em lote, <code>inbox_list</code> unificado e saídas <code>compact</code>.
             </p>
             <span class="family-card__go">Filtrar 21 ferramentas &rarr;</span>
           </a>
 
           <a class="family-card family-card--ig" href="#tools" data-jump-surface="instagram">
-            <p class="family-card__tag">API do Instagram · 20 ferramentas</p>
+            <p class="family-card__tag">API do Instagram · 22 ferramentas</p>
             <h3 class="family-card__name">Mídia e Descoberta no Instagram</h3>
             <p class="family-card__desc">
-              3 perfis de autenticação, Trial Reels, busca e mixagem de áudio, <code>first_comment</code> atômico, upload local via <code>rupload</code>,
+              3 perfis de autenticação, Stories ativos 24h e insights de Stories, Trial Reels, busca e mixagem de áudio, <code>first_comment</code> atômico, upload local via <code>rupload</code>,
               pré-criação em 3 fases, collabs, hashtags 30/7d e insights paralelos.
             </p>
-            <span class="family-card__go">Filtrar 20 ferramentas &rarr;</span>
+            <span class="family-card__go">Filtrar 22 ferramentas &rarr;</span>
           </a>
 
           <a class="family-card family-card--dm" href="#tools" data-jump-surface="ig-dm">
@@ -300,15 +302,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
 
         <figure class="visual-showcase">
           <img src="../assets/img/creator-os-showcase.png" alt="Visão geral do Creator OS: calendário drag-and-drop no Web Studio, caixa de aprovação humana, Media Kit PDF de análise e construtor de fluxos DM em DAG" width="1600" height="900" loading="lazy" decoding="async">
-          <figcaption>Web Studio integrado (<code>--enable-web-ui</code>): calendário visual, caixa de aprovação R5, exportação de Media Kit em PDF e construtor de fluxos DM com 7 primitivas.</figcaption>
+          <figcaption>Web Studio integrado (<code>--enable-web-ui</code>): modo <code>--demo</code> sem credenciais, tema escuro (<code>studio_dark.css</code>), calendário visual, caixa de aprovação R5, exportação de Media Kit em PDF e construtor de fluxos DM com 7 primitivas.</figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- 4 · Interactive 89-Tool Catalog Explorer -->
+    <!-- 4 · Interactive 91-Tool Catalog Explorer -->
     <section class="section section--muted" id="tools">
       <div class="site-container" data-tool-catalog>
-        <h2 class="section__title">Catálogo interativo de 89 ferramentas</h2>
+        <h2 class="section__title">Catálogo interativo de 91 ferramentas</h2>
         <p class="section__lead">
           Cada ferramenta MCP possui uma classe de segurança explícita (<code>read</code>, <code>local</code>,
           <code>write</code> ou <code>destructive</code>) e pertence a um conjunto alternável (ou perfil <code>--tools</code>).
@@ -323,15 +325,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         <div class="catalog-controls">
           <div class="catalog-row">
             <div class="pill-group" role="group" aria-label="Filtrar por superfície do produto">
-              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Todas (89)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Todas (91)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="threads" aria-pressed="false">Threads (21)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (20)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (22)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="ig-dm" aria-pressed="false">DMs do IG (13)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="ops" aria-pressed="false">Rascunhos, Mídia, Intel e Ops (35)</button>
             </div>
 
             <div class="catalog-search-wrap">
-              <input type="search" class="tk-input" data-tool-search placeholder="Buscar ferramentas, conjuntos ou ações..." aria-label="Buscar entre as 89 ferramentas MCP">
+              <input type="search" class="tk-input" data-tool-search placeholder="Buscar ferramentas, conjuntos ou ações..." aria-label="Buscar entre as 91 ferramentas MCP">
             </div>
           </div>
 
@@ -344,7 +346,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <button type="button" class="tk-pill-btn tk-pill-btn--subtle" data-filter-class="destructive" aria-pressed="false">destructive</button>
             </div>
 
-            <span class="catalog-count" data-tool-count data-count-template="Exibindo {shown} de {total} ferramentas" aria-live="polite">Exibindo 89 de 89 ferramentas</span>
+            <span class="catalog-count" data-tool-count data-count-template="Exibindo {shown} de {total} ferramentas" aria-live="polite">Exibindo 91 de 91 ferramentas</span>
           </div>
         </div>
 
@@ -449,21 +451,21 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">insights</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="threads" data-class="write" data-search="threads_post threads.write write publish carousel poll gif spoiler quote crossreshare geo-gating publicar carrossel enquete citação agendado">
+          <article class="tool-card" data-tool-card data-surface="threads" data-class="write" data-search="threads_post threads.write write publish carousel poll poll_attachment gif gif_attachment tenor giphy reply_control spoiler quote crossreshare geo-gating publicar carrossel enquete citação agendado">
             <div class="tool-card__top">
               <span class="tool-card__name">threads_post</span>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
-            <p class="tool-card__desc">Publica no Threads com confirmação humana: texto, carrossel, citação, enquete, GIF, spoiler, cross-reshare para IG ou geo-gating.</p>
+            <p class="tool-card__desc">Publica no Threads com confirmação humana: texto, carrossel, citação, enquetes (<code>poll_attachment</code>), GIFs (<code>gif_attachment</code>), spoiler, cross-reshare para IG ou geo-gating.</p>
             <span class="tool-card__set">threads.write</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="threads" data-class="write" data-search="threads_post_chain threads.write write multi-post thread sequence cadeia sequência múltiplos posts">
+          <article class="tool-card" data-tool-card data-surface="threads" data-class="write" data-search="threads_post_chain threads.write write multi-post thread sequence poll_attachment gif_attachment cadeia sequência múltiplos posts">
             <div class="tool-card__top">
               <span class="tool-card__name">threads_post_chain</span>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
-            <p class="tool-card__desc">Publica uma sequência ordenada de múltiplos posts no Threads com checkpoints duráveis entre cada post.</p>
+            <p class="tool-card__desc">Publica uma sequência ordenada no Threads (com <code>poll_attachment</code> / <code>gif_attachment</code> por item) e checkpoints duráveis.</p>
             <span class="tool-card__set">threads.write</span>
           </article>
 
@@ -567,6 +569,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ig.read</span>
           </article>
 
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_list_stories ig.read read stories 24h active cursor compact untrusted">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_list_stories</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Lista Stories ativos (24h) do Instagram com paginação por cursor opaco e marcação não confiável nas legendas.</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
           <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_business_discovery ig.read read competitor public profile lookup concorrente perfil">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_business_discovery</span>
@@ -646,6 +657,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             </div>
             <p class="tool-card__desc">Obtém insights paralelos isolados contra falhas no Instagram (Reels, demografia de audiência, segmentações, views, alcance).</p>
             <span class="tool-card__set">ig.insights</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_story_insights insights read analytics story views reach replies shares navigation métricas">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_get_story_insights</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Obtém métricas oficiais de um Story ativo (24h): <code>views</code>, <code>reach</code>, <code>replies</code>, <code>shares</code> e <code>navigation</code> (rejeita métricas obsoletas).</p>
+            <span class="tool-card__set">insights</span>
           </article>
 
           <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_publish ig.write write image carousel video reels stories trial collaborators audio_configuration first_comment schedule_at dry_run publicar">
@@ -1156,7 +1176,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         </div>
 
         <p class="catalog-empty" data-tool-empty hidden>
-          Nenhuma ferramenta corresponde aos filtros atuais. Limpe a busca ou volte para Todas (89).
+          Nenhuma ferramenta corresponde aos filtros atuais. Limpe a busca ou volte para Todas (91).
         </p>
       </div>
     </section>
@@ -1399,7 +1419,7 @@ threads-instagram-mcp --version</code></pre>
                   <span>sh · Docker</span>
                   <button type="button" class="copy-btn" data-copy-label="Copiar" data-copied-label="Copiado!">Copiar</button>
                 </div>
-                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.6.1 serve --mode=local</code></pre>
+                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.7.0 serve --mode=local</code></pre>
               </div>
             </div>
 
@@ -1698,7 +1718,7 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
 
           <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/web-studio.md" target="_blank" rel="noopener noreferrer">
             <h3>Web Studio Embutido</h3>
-            <p>SPA opt-in <code>--enable-web-ui</code>, links remotos de revisão para clientes, autovinculação no calendário + 3 templates DM, R5, <code>Flows</code>, <code>Leads</code> e CSP.</p>
+            <p>SPA opt-in <code>--enable-web-ui</code>, modo <code>--demo</code> sem credenciais, tema escuro (<code>studio_dark.css</code>), links remotos de revisão para clientes, autovinculação no calendário + 3 templates DM, R5, <code>Flows</code>, <code>Leads</code> e CSP.</p>
             <span class="doc-card__meta">docs/web-studio.md &rarr;</span>
           </a>
 
@@ -1739,7 +1759,7 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
         </p>
         <div class="cta-band__actions">
           <a class="tk-btn tk-btn--inverse" href="#install">Começar com npx ou Homebrew</a>
-          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Baixar Releases v1.6.1 &rarr;</a>
+          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Baixar Releases v1.7.0 &rarr;</a>
         </div>
       </div>
     </section>

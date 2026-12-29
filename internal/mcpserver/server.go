@@ -468,6 +468,7 @@ func New(opts Options) (*Server, error) {
 		s.registerUIResources()
 	}
 	s.registerPrompts()
+	RegisterPromptsV2(s.sdk)
 
 	return s, nil
 }
@@ -524,6 +525,9 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	m["ig_search_audio"] = s.handleIGSearchAudio
 	m["ig_search_hashtag"] = s.handleIGSearchHashtag
 	m["ig_toggle_comments"] = s.handleIGToggleComments
+	for name, h := range s.IGStoriesHandlers() {
+		m[name] = h
+	}
 	m["operation_cancel"] = s.handleOperationCancel
 	m["operation_confirm"] = s.handleOperationConfirm
 	m["operation_get"] = s.handleOperationGet

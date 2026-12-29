@@ -103,6 +103,7 @@ func Catalog() []Entry {
 	out = append(out, MediaPrepCatalog()...)
 	out = append(out, IntelCatalog()...)
 	out = append(out, IntelV15Tools()...)
+	out = append(out, IGStoriesTools()...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
@@ -1124,6 +1125,35 @@ func gifInputSchema() map[string]any {
 	}
 }
 
+func pollAttachmentInputSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"option_a": map[string]any{"type": "string"},
+			"option_b": map[string]any{"type": "string"},
+			"option_c": map[string]any{"type": "string"},
+			"option_d": map[string]any{"type": "string"},
+			"options": map[string]any{
+				"type":  "array",
+				"items": map[string]any{"type": "string"},
+			},
+		},
+		"additionalProperties": false,
+	}
+}
+
+func gifAttachmentInputSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"gif_id":   map[string]any{"type": "string"},
+			"id":       map[string]any{"type": "string"},
+			"provider": map[string]any{"type": "string"},
+		},
+		"additionalProperties": false,
+	}
+}
+
 func textSpoilerInputSchema() map[string]any {
 	return map[string]any{
 		"type": "object",
@@ -1732,6 +1762,8 @@ func threadsListPendingRepliesEntry() Entry {
 
 func threadsPostEntry() Entry {
 	props := postPropertiesSchema()
+	props["poll_attachment"] = pollAttachmentInputSchema()
+	props["gif_attachment"] = gifAttachmentInputSchema()
 	props["schedule_at"] = map[string]any{"type": "string", "format": "date-time"}
 	props["crossreshare_to_ig"] = map[string]any{"type": "boolean"}
 	props["crossreshare_to_ig_dark_mode"] = map[string]any{"type": "boolean"}

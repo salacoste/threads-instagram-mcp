@@ -25,6 +25,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
+	"github.com/salacoste/threads-instagram-mcp/internal/analytics/pdf"
 	"github.com/salacoste/threads-instagram-mcp/internal/audit"
 	"github.com/salacoste/threads-instagram-mcp/internal/authserver"
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
@@ -128,6 +129,14 @@ type serverSpec struct {
 
 	// Wave 11 fields.
 	enableVault bool
+
+	// Wave 12 fields.
+	intelBYOKCfg  config.IntelBYOKConfig
+	intelBYOKProv intel.EnrichmentProvider
+	configDir     string
+	pdfRenderer   pdf.Renderer
+	ffmpegHWAccel string
+	onPublished   publish.OnPublishedHook
 }
 
 type extraTool struct {
@@ -172,6 +181,31 @@ func withVault() serverOpt {
 		s.wave1 = true
 		s.enableVault = true
 	}
+}
+
+func withIntelBYOK(cfg config.IntelBYOKConfig, prov intel.EnrichmentProvider) serverOpt {
+	return func(s *serverSpec) {
+		s.wave1 = true
+		s.enableVault = true
+		s.intelBYOKCfg = cfg
+		s.intelBYOKProv = prov
+	}
+}
+
+func withConfigDir(dir string) serverOpt {
+	return func(s *serverSpec) { s.configDir = dir }
+}
+
+func withPDFRenderer(r pdf.Renderer) serverOpt {
+	return func(s *serverSpec) { s.pdfRenderer = r }
+}
+
+func withFFmpegHWAccel(mode string) serverOpt {
+	return func(s *serverSpec) { s.ffmpegHWAccel = mode }
+}
+
+func withOnPublishedHook(h publish.OnPublishedHook) serverOpt {
+	return func(s *serverSpec) { s.onPublished = h }
 }
 
 func withToolsProfile(profile string) serverOpt {
@@ -851,6 +885,8 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 			EnableMCPUI: spec.enableMCPUI,
 			IGDM:        config.IGDM{Enabled: spec.enableIGDM, HumanAgentEnabled: spec.igDMHumanAgent, AutoDMEnabled: spec.enableIGAutoDM},
 			Analytics:   config.Analytics{MediaKitDir: spec.mediaKitDir},
+			Media:       config.MediaConfig{FFmpegHWAccel: spec.ffmpegHWAccel},
+			IntelBYOK:   spec.intelBYOKCfg,
 			Policy:      config.PolicyConfig{DisabledActions: spec.disabledActions},
 		},
 		Clock:            clk,
@@ -888,6 +924,9 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		AdLibrary:        adLibClient,
 		Vault:            optVault,
 		IntelUsage:       optIntelUsage,
+		IntelBYOK:        spec.intelBYOKProv,
+		ConfigDir:        spec.configDir,
+		PDFRenderer:      spec.pdfRenderer,
 	})
 	if err != nil {
 		t.Fatalf("mcpserver.New: %v", err)
@@ -897,15 +936,16 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 
 	if sched != nil {
 		sched.Register(jobs.KindPublishScheduled, publish.NewScheduledHandler(publish.ScheduledDeps{
-			DB:        db.DB,
-			Exec:      executor,
-			Guard:     guard,
-			Accounts:  acctReg,
-			Codec:     stateCodec,
-			Enqueuer:  sched,
-			Notifier:  notifAdapter,
-			AuditHook: auditAdapter,
-			Clock:     clk,
+			DB:          db.DB,
+			Exec:        executor,
+			Guard:       guard,
+			Accounts:    acctReg,
+			Codec:       stateCodec,
+			Enqueuer:    sched,
+			Notifier:    notifAdapter,
+			AuditHook:   auditAdapter,
+			Clock:       clk,
+			OnPublished: spec.onPublished,
 		}))
 		sched.Register(jobs.KindExecuteApproved, publish.NewApprovedHandler(publish.ApprovedDeps{
 			DB:        db.DB,

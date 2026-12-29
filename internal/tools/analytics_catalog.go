@@ -262,8 +262,9 @@ func analyticsMediaKitEntry() Entry {
 						"contact_email": map[string]any{"type": "string"},
 						"website_url":   map[string]any{"type": "string"},
 						"logo_path":     map[string]any{"type": "string"},
-						"page_size":     map[string]any{"type": "string", "enum": []string{"A4", "Letter"}},
-						"font_path":     map[string]any{"type": "string"},
+						"page_size":          map[string]any{"type": "string", "enum": []string{"A4", "Letter"}},
+						"font_path":          map[string]any{"type": "string"},
+						"font_override_path": map[string]any{"type": "string"},
 						"rate_card": map[string]any{
 							"type":     "array",
 							"maxItems": 10,

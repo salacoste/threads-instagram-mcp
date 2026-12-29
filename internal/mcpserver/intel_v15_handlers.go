@@ -48,6 +48,7 @@ func (s *Server) IntelStatusDiagnostics(ctx context.Context, deps IntelV15Deps) 
 		Usage:            deps.Usage,
 		Vault:            deps.Vault,
 		OEmbedReady:      s.opts.OEmbed != nil,
+		BYOKEnabled:      s.opts.Config.IntelBYOK.Active(),
 		Now:              s.now(),
 	})
 }
@@ -508,6 +509,7 @@ func (h *intelV15HandlerSet) handleQuotaStatus(ctx context.Context, call Call) (
 		Usage:            h.deps.Usage,
 		Vault:            h.deps.Vault,
 		OEmbedReady:      h.srv.opts.OEmbed != nil,
+		BYOKEnabled:      h.srv.opts.Config.IntelBYOK.Active(),
 		Now:              h.srv.now(),
 	})
 	if err != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
+	"github.com/salacoste/threads-instagram-mcp/internal/analytics/pdf"
 	"github.com/salacoste/threads-instagram-mcp/internal/audit"
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/config"
@@ -165,6 +166,11 @@ type Options struct {
 	AdLibrary  adlibrary.Client
 	Vault      *secrets.Vault
 	IntelUsage *intel.UsageTracker
+
+	// Optional Wave 12 dependencies (BYOK enrichment, media-kit.yaml config dir, PDF renderer).
+	IntelBYOK   intel.EnrichmentProvider
+	ConfigDir   string
+	PDFRenderer pdf.Renderer
 }
 
 // Stats is a snapshot of server-wide counters.
@@ -434,6 +440,27 @@ func New(opts Options) (*Server, error) {
 	// Register Wave 11 CRM DM flow & lead tools behind the same DOUBLE OPT-IN (--enable-ig-dm AND --enable-ig-autodm).
 	if err := s.RegisterCRMTools(opts.CRM); err != nil {
 		return nil, err
+	}
+
+	// Register Wave 12 BYOK external enrichment tool behind DOUBLE OPT-IN
+	// (--enable-intel-byok + --intel-byok-ack + --enrichment-provider-url + --enrichment-provider-allow-hosts).
+	byokHandlers := s.IntelBYOKHandlers(IntelBYOKDeps{Provider: opts.IntelBYOK})
+	for _, entry := range tools.IntelBYOKTools() {
+		if !opts.Config.IntelBYOK.Active() {
+			s.mu.Lock()
+			s.disabled[entry.Name] = disabledTool{
+				entry:  entry,
+				reason: "flag_disabled",
+				hint:   "start the server with --enable-intel-byok, --intel-byok-ack, --enrichment-provider-url, and --enrichment-provider-allow-hosts",
+			}
+			s.mu.Unlock()
+			continue
+		}
+		if h, ok := byokHandlers[entry.Name]; ok {
+			if err := s.AddTool(entry, h); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	s.registerResources()
@@ -1028,11 +1055,17 @@ func computeEffectiveToolsets(cfg config.Config) ([]string, error) {
 		if ts == "ig.dm" && !cfg.IGDM.Enabled {
 			continue
 		}
+		if ts == tools.ToolsetIntelBYOK && !cfg.IntelBYOK.Active() {
+			continue
+		}
 		seen[ts] = true
 		out = append(out, ts)
 	}
 	if profile == "" && cfg.IGDM.Enabled && !seen["ig.dm"] {
 		out = append(out, "ig.dm")
+	}
+	if (profile == "" || profile == "all") && cfg.IntelBYOK.Active() && !seen[tools.ToolsetIntelBYOK] {
+		out = append(out, tools.ToolsetIntelBYOK)
 	}
 	sort.Strings(out)
 	return out, nil
@@ -1288,7 +1321,7 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 	}
 
 	var intelStatus map[string]any
-	if s.hasToolset(tools.ToolsetIntel) || s.opts.Vault != nil || s.opts.IntelUsage != nil {
+	if s.hasToolset(tools.ToolsetIntel) || s.hasToolset(tools.ToolsetIntelBYOK) || s.opts.Config.IntelBYOK.Active() || s.opts.Vault != nil || s.opts.IntelUsage != nil {
 		intelStatus = s.IntelStatusDiagnostics(ctx, s.intelV15Deps())
 	}
 

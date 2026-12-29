@@ -13,7 +13,9 @@ import (
 
 // Tables of architecture section 8.1 (phase 1) plus Wave 8A tables (drafts, inbox_handled, analytics_snapshots),
 // Wave 9 tables (ig_autodm_rules, ig_autodm_deliveries), Wave 10 tables (competitor_watchlists, competitor_snapshots, inspiration_items),
-// and Wave 11 tables (8 CRM DM flow/lead/outbox tables in 0018 + trend_radars in 0019).
+// Wave 10 tables (competitor_watchlists, competitor_snapshots, inspiration_items),
+// Wave 11 tables (8 CRM DM flow/lead/outbox tables in 0018 + trend_radars in 0019),
+// and Wave 12 tables (studio_review_links in 0020).
 var section81Tables = []string{
 	"accounts", "analytics_snapshots", "approval_codes", "approval_links", "audit_log",
 	"competitor_snapshots", "competitor_watchlists",
@@ -23,7 +25,7 @@ var section81Tables = []string{
 	"ig_autodm_deliveries", "ig_autodm_rules", "inbox_handled", "inbox_items", "inspiration_items",
 	"jobs", "meta_apps",
 	"oauth_clients", "oauth_codes", "oauth_tokens", "operation_events", "operations", "principals",
-	"quota_ledger", "quota_snapshots", "staged_media", "tokens", "trend_radars", "webhook_events",
+	"quota_ledger", "quota_snapshots", "staged_media", "studio_review_links", "tokens", "trend_radars", "webhook_events",
 }
 
 func userTables(t *testing.T, db *sql.DB) []string {
@@ -163,6 +165,18 @@ func TestMigrate_EmptyDBAndIdempotent(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("wave12-studio-review-links-table", func(t *testing.T) {
+		got := columns(t, db.SQL(), "studio_review_links")
+		for _, want := range []string{
+			"id", "principal_id", "token_hash", "op_ids_json", "label",
+			"allow_approve", "allow_request_changes", "expires_at", "revoked_at", "created_at",
+		} {
+			if !slices.Contains(got, want) {
+				t.Errorf("studio_review_links missing expected column %q; columns: %v", want, got)
+			}
+		}
+	})
 }
 
 func userTablesForDialect(t *testing.T, db *store.DB) []string {
@@ -232,7 +246,7 @@ func TestMigrate_AllTablesAndIdempotent(t *testing.T) {
 		}
 	}
 
-	const expectedGooseVersion = 19
+	const expectedGooseVersion = 20
 	ver1 := gooseVersion(t, db)
 	if ver1 != expectedGooseVersion {
 		t.Fatalf("goose version (%s) = %d, want %d", db.Dialect(), ver1, expectedGooseVersion)

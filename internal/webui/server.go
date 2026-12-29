@@ -81,6 +81,8 @@ type Deps struct {
 	CRMLeads       CRMLeadService
 	EnableIGDM     bool
 	EnableIGAutoDM bool
+	ReviewLinks    *ReviewLinkStore
+	ReviewOps      ReviewOpService
 }
 
 // Server serves the embedded Web Studio SPA, REST endpoints, and live SSE stream.
@@ -258,6 +260,15 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	if s.deps.CRMLeads != nil {
 		s.RegisterCRMLeadRoutes(mux, s.deps.CRMLeads, crmCfg)
 	}
+
+	// Wave 12 Remote Agency Client Review Links (remote mode only; 404 in daemon mode).
+	if s.deps.ReviewLinks != nil || s.deps.ReviewOps != nil {
+		s.RegisterReviewLinkRoutes(mux, ReviewLinkRouteConfig{
+			Store:    s.deps.ReviewLinks,
+			Ops:      s.deps.ReviewOps,
+			ReadOnly: s.deps.ReadOnly,
+		})
+	}
 }
 
 func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
@@ -348,13 +359,14 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	features := map[string]bool{
-		"calendar":  true,
-		"approvals": s.deps.StudioDecider != nil,
-		"drafts":    s.draftsStore() != nil,
-		"analytics": s.analyticsStore() != nil,
-		"pdf":       s.deps.PDFRenderer != nil,
-		"sse":       s.sse != nil,
-		"crm_flows": s.deps.EnableIGDM && s.deps.EnableIGAutoDM && s.deps.CRMFlows != nil,
+		"calendar":     true,
+		"approvals":    s.deps.StudioDecider != nil,
+		"drafts":       s.draftsStore() != nil,
+		"analytics":    s.analyticsStore() != nil,
+		"pdf":          s.deps.PDFRenderer != nil,
+		"sse":          s.sse != nil,
+		"crm_flows":    s.deps.EnableIGDM && s.deps.EnableIGAutoDM && s.deps.CRMFlows != nil,
+		"review_links": s.isRemoteMode() && s.deps.ReviewLinks != nil,
 	}
 	for k, v := range s.deps.Features {
 		features[k] = v

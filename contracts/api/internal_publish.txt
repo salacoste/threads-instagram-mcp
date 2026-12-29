@@ -117,8 +117,10 @@ field ScheduledDeps.DB *github.com/salacoste/threads-instagram-mcp/internal/stor
 field ScheduledDeps.Enqueuer github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer
 field ScheduledDeps.Exec *Executor
 field ScheduledDeps.Guard *github.com/salacoste/threads-instagram-mcp/internal/quota.Guard
+field ScheduledDeps.Logger *log/slog.Logger
 field ScheduledDeps.MissedGrace time.Duration
 field ScheduledDeps.Notifier github.com/salacoste/threads-instagram-mcp/internal/domain.Notifier
+field ScheduledDeps.OnPublished OnPublishedHook
 field ScheduledDeps.PrecreateLead time.Duration
 field ThreadsBatchExecOptions.Breaker BreakerChecker
 field ThreadsBatchExecOptions.IsActionDisabled func(toolName string) bool
@@ -184,6 +186,8 @@ method (BreakerChecker) Check(ctx context.Context, accountID string, bucket gith
 method (IGMediaCommenter) CreateComment(ctx context.Context, mediaID string, text string) (string, error)
 method (MediaResolver) Get(ctx context.Context, principalID string, id string) (github.com/salacoste/threads-instagram-mcp/internal/media.StagedMedia, error)
 method (MediaResolver) MarkPublished(ctx context.Context, id string, at time.Time) error
+method (OnPublishedFunc) OnOperationPublished(ctx context.Context, principalID string, opID string, mediaID string) error
+method (OnPublishedHook) OnOperationPublished(ctx context.Context, principalID string, opID string, mediaID string) error
 method (QuotaApplier) ApplyPhase(ctx context.Context, opID string, phase github.com/salacoste/threads-instagram-mcp/internal/domain.Phase) error
 method (QuotaUsageReader) Usage(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket) (github.com/salacoste/threads-instagram-mcp/internal/quota.Usage, error)
 method (UpstreamObserver) ObserveUpstream(ctx context.Context, accountID string, bucket github.com/salacoste/threads-instagram-mcp/internal/domain.Bucket, upstreamErr error) error
@@ -203,6 +207,8 @@ type IGDeleteMediaResult struct
 type IGMediaCommenter interface
 type IGPublishResult struct
 type MediaResolver interface
+type OnPublishedFunc func(ctx context.Context, principalID string, opID string, mediaID string) error
+type OnPublishedHook interface
 type OpError struct
 type OpUpstreamError struct
 type ProgressFunc func(ctx context.Context, progress float64, total float64, message string)

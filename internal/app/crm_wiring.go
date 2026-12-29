@@ -168,6 +168,7 @@ func (a appWebUICRMFlowService) toWebUIFlow(ctx context.Context, principalID str
 		HourlyCap:      f.HourlyCap,
 		CurrentVersion: f.CurrentVersion,
 		EntryNodeID:    f.EntryNodeID,
+		PendingOpID:    f.PendingOpID,
 		DAG:            dagRaw,
 		StatsStarted:   f.StatsStarted,
 		StatsCompleted: f.StatsCompleted,
@@ -251,6 +252,7 @@ func (a appWebUICRMFlowService) upsertFlow(ctx context.Context, principalID, flo
 		TriggerKind:   crm.TriggerKind(strings.TrimSpace(in.TriggerKind)),
 		TriggerConfig: trigCfg,
 		EntryNodeID:   entryNodeID,
+		PendingOpID:   strings.TrimSpace(in.PendingOpID),
 		HourlyCap:     in.HourlyCap,
 		Enabled:       false,
 	}, dag)

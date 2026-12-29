@@ -52,9 +52,10 @@ func (s *Server) transcoder() transcode.Transcoder {
 		return tc
 	}
 	tc := transcode.NewTranscoder(transcode.Config{
-		Mode:        s.opts.Config.Mode,
-		FFmpegPath:  s.opts.Config.Media.FFmpegPath,
-		FFprobePath: s.opts.Config.Media.FFprobePath,
+		Mode:         s.opts.Config.Mode,
+		FFmpegPath:   s.opts.Config.Media.FFmpegPath,
+		FFprobePath:  s.opts.Config.Media.FFprobePath,
+		AllowHWAccel: strings.EqualFold(strings.TrimSpace(s.opts.Config.Media.FFmpegHWAccel), "auto"),
 	})
 	serverTranscoders[s] = tc
 	return tc
@@ -105,7 +106,7 @@ func (s *Server) handleMediaPrepareVideo(ctx context.Context, call Call) (Reply,
 	}
 
 	hwMode := transcode.HWAccelNone
-	if args.AllowHWAccel {
+	if args.AllowHWAccel || strings.EqualFold(strings.TrimSpace(s.opts.Config.Media.FFmpegHWAccel), "auto") {
 		hwMode = transcode.HWAccelAuto
 	}
 	res, err := transcode.RunNormalizeWithHWFallback(ctx, tc, transcode.NormalizeOptions{

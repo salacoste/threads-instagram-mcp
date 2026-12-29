@@ -16,6 +16,7 @@ import { DraftsView } from "./views/drafts.mjs";
 import { AnalyticsView } from "./views/analytics.mjs";
 import { FlowsView } from "./views/flows.mjs";
 import { LeadsView } from "./views/leads.mjs";
+import { ClientReviewView } from "./views/review.mjs";
 
 const html = htm.bind(h);
 
@@ -266,5 +267,11 @@ function StudioApp() {
 
 const mountEl = document.getElementById("studio-root");
 if (mountEl) {
-  render(html`<${StudioApp} />`, mountEl);
+  const isClientReviewRoute =
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/studio/review/");
+  render(
+    isClientReviewRoute ? html`<${ClientReviewView} />` : html`<${StudioApp} />`,
+    mountEl
+  );
 }

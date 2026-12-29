@@ -20,6 +20,7 @@ type QuotaStatusInput struct {
 	Vault            *secrets.Vault
 	AdLibraryReady   *bool // optional override when Vault is not injected
 	OEmbedReady      bool
+	BYOKEnabled      bool
 	Now              time.Time
 }
 
@@ -108,7 +109,7 @@ func ComputeQuotaStatus(ctx context.Context, in QuotaStatusInput) (QuotaStatusRe
 			Window:         "24h",
 		},
 		OEmbedReady: in.OEmbedReady,
-		BYOKEnabled: false,
+		BYOKEnabled: in.BYOKEnabled,
 		GeneratedAt: now.Format(time.RFC3339),
 	}
 

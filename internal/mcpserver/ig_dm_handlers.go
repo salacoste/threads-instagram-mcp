@@ -15,6 +15,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram/dmwindow"
 	"github.com/salacoste/threads-instagram-mcp/internal/ops"
+	"github.com/salacoste/threads-instagram-mcp/internal/publish"
 	"github.com/salacoste/threads-instagram-mcp/internal/tools"
 	"github.com/salacoste/threads-instagram-mcp/internal/webhook"
 )
@@ -639,6 +640,24 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 			preview = fmt.Sprintf("Send Instagram DM to %s as @%s", resolvedRecipient, acct.Handle)
 		}
 
+		if parsed.DryRun {
+			digest, dErr := domain.PayloadDigest(intent)
+			if dErr != nil {
+				return nil, errs.InvalidArgument("arguments", dErr.Error())
+			}
+			return Result{
+				Text: fmt.Sprintf("DRY_RUN (ig_dm_send): %s", preview),
+				Structured: igDryRunOutput{
+					Kind:          string(domain.KindIGDMSend),
+					Account:       acct.Handle,
+					Phase:         "DRY_RUN",
+					PreviewText:   preview,
+					PayloadDigest: digest,
+					PlannedCalls:  []string{fmt.Sprintf("POST /%s/messages", acct.MetaUserID)},
+				},
+			}, nil
+		}
+
 		op, prepErr := s.opts.Ops.Prepare(ctx, ops.PrepareInput{
 			Principal: principal,
 			AccountID: acct.ID,
@@ -826,6 +845,300 @@ func (s *Server) finishIGDMSend(ctx context.Context, acct accounts.Account, appr
 			ThreadID:       threadID,
 			RecipientIGSID: recipientIGSID,
 			Tag:            tag,
+		},
+	}, nil
+}
+
+// ---- ig_private_reply (STORY-23-01) --------------------------------------------------
+
+type igPrivateReplyPreview struct {
+	Platform      string                  `json:"platform"`
+	Action        string                  `json:"action"`
+	Account       string                  `json:"account"`
+	CommentID     string                  `json:"comment_id"`
+	TargetComment *igCommentPreviewTarget `json:"target_comment,omitempty"`
+	DMText        string                  `json:"dm_text"`
+}
+
+type igPrivateReplyOutput struct {
+	OpID           string `json:"op_id"`
+	Kind           string `json:"kind,omitempty"`
+	Account        string `json:"account,omitempty"`
+	Phase          string `json:"phase"`
+	ConfirmChannel string `json:"confirm_channel,omitempty"`
+	MessageID      string `json:"message_id,omitempty"`
+	CommentID      string `json:"comment_id,omitempty"`
+	ApprovalURL    string `json:"approval_url,omitempty"`
+	ExpiresAt      string `json:"expires_at,omitempty"`
+}
+
+func (s *Server) handleIGPrivateReply(ctx context.Context, call Call) (Reply, error) {
+	if !s.opts.Config.IGDM.Enabled {
+		return nil, errs.New(
+			errs.CodeToolDisabled,
+			"ig_private_reply is disabled; start the server with --enable-ig-dm",
+			errs.WithHint("Enable Instagram DM tools with --enable-ig-dm or ig_dm.enabled: true."),
+		)
+	}
+
+	parsed, err := tools.ParseIGPrivateReplyArgs(call.Args)
+	if err != nil {
+		return nil, err
+	}
+
+	acct, client, _, err := s.resolveIGClient(ctx, "ig_private_reply", parsed.Account)
+	if err != nil {
+		return nil, err
+	}
+
+	if s.opts.Ops == nil || s.opts.Gate == nil {
+		return nil, errs.New(errs.CodeUnavailable, "confirmation services are not configured")
+	}
+
+	intent := domain.IGPrivateReply{
+		AccountID: domain.AccountID(acct.ID),
+		CommentID: parsed.CommentID,
+		Text:      parsed.Text,
+	}
+	digest, err := domain.PayloadDigest(intent)
+	if err != nil {
+		return nil, errs.InvalidArgument("arguments", err.Error())
+	}
+
+	meta := callMetaFrom(ctx)
+	principal := meta.principal
+	isRoundTwo := call.Responses != nil || call.State != ""
+	now := s.now()
+	gateIn := confirm.GateInput{
+		Class:           confirm.ClassWrite,
+		Caps:            meta.caps,
+		Era:             confirm.ParseEra(meta.era),
+		Transport:       meta.transport,
+		Mode:            confirm.Mode(s.opts.Config.Mode),
+		ToolCodeEnabled: s.opts.ToolCodeEnabled,
+		Source:          confirm.SourceInteractive,
+		Now:             now,
+	}
+
+	buildResult := func(op domain.Operation, approvalURL, expiresAt string) igPrivateReplyOutput {
+		return igPrivateReplyOutput{
+			OpID:           op.ID,
+			Kind:           string(domain.KindIGPrivateReply),
+			Account:        acct.Handle,
+			Phase:          string(op.Phase),
+			ConfirmChannel: op.ConfirmChannel,
+			MessageID:      op.MediaID,
+			CommentID:      parsed.CommentID,
+			ApprovalURL:    approvalURL,
+			ExpiresAt:      expiresAt,
+		}
+	}
+
+	if !isRoundTwo {
+		if s.opts.Breaker != nil {
+			if err := s.opts.Breaker.Check(ctx, acct.ID, domain.BucketIGPosts); err != nil {
+				return nil, err
+			}
+		}
+
+		// Pre-flight GET /{v}/{comment_id} to verify existence, preview comment, and enforce 7-day window.
+		target, getErr := client.GetComment(ctx, parsed.CommentID)
+		if getErr != nil {
+			return nil, s.handleIGCallError(ctx, acct, getErr)
+		}
+		if winErr := publish.CheckPrivateReplyWindow(target.Timestamp, now); winErr != nil {
+			return nil, winErr
+		}
+
+		prevBytes, mErr := json.Marshal(igPrivateReplyPreview{
+			Platform:  "instagram",
+			Action:    "private_reply",
+			Account:   acct.Handle,
+			CommentID: parsed.CommentID,
+			TargetComment: &igCommentPreviewTarget{
+				ID:       target.ID,
+				Username: makeIGUntrustedText(target.Username),
+				Text:     makeIGUntrustedText(target.Text),
+				Hidden:   target.Hidden,
+			},
+			DMText: parsed.Text,
+		})
+		preview := string(prevBytes)
+		if mErr != nil {
+			preview = fmt.Sprintf("Send private reply DM to comment %s as @%s", parsed.CommentID, acct.Handle)
+		}
+
+		if parsed.DryRun {
+			return Result{
+				Text: fmt.Sprintf("DRY_RUN (ig_private_reply): %s", preview),
+				Structured: igDryRunOutput{
+					Kind:          string(domain.KindIGPrivateReply),
+					Account:       acct.Handle,
+					Phase:         "DRY_RUN",
+					PreviewText:   preview,
+					PayloadDigest: digest,
+					PlannedCalls:  []string{fmt.Sprintf("POST /%s/messages", acct.MetaUserID)},
+				},
+			}, nil
+		}
+
+		op, prepErr := s.opts.Ops.Prepare(ctx, ops.PrepareInput{
+			Principal: principal,
+			AccountID: acct.ID,
+			Intent:    intent,
+			Preview:   preview,
+			Actor:     ops.ActorAgent,
+		})
+		if prepErr != nil {
+			return nil, prepErr
+		}
+		s.notifyResourceUpdated(ctx, ops.OperationResourceURI(op.ID))
+
+		gateIn.Op = confirm.OpMeta{
+			ID:        op.ID,
+			Digest:    op.PayloadDigest,
+			Principal: op.PrincipalID,
+			Preview:   op.PreviewText,
+			ExpiresAt: op.ExpiresAt,
+		}
+		gateDec := s.opts.Gate.Decide(gateIn)
+		s.recordIGGateAudit(ctx, principal, ops.ActorAgent, op.ID, confirm.ClassWrite, gateDec)
+
+		switch d := gateDec.(type) {
+		case confirm.NeedInput:
+			return NeedInput{
+				Form: Form{
+					Message: d.Form.Message,
+					Schema:  d.Form.Schema,
+				},
+				State: d.RequestState,
+			}, nil
+		case confirm.Pending:
+			if d.Channel == confirm.ChannelApprovalLink && s.opts.LinkIssuer != nil {
+				_, approvalURL, expiresAt, linkErr := s.opts.LinkIssuer.Issue(ctx, op)
+				if linkErr != nil {
+					_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "approval_link_failed")
+					return nil, linkErr
+				}
+				expStr := expiresAt.UTC().Format(time.RFC3339)
+				op.ConfirmChannel = string(confirm.ChannelApprovalLink)
+				return Result{
+					Text:       fmt.Sprintf("Human approval required. Open this link to review and approve operation %s (expires %s): %s", op.ID, expStr, approvalURL),
+					Structured: buildResult(op, approvalURL, expStr),
+				}, nil
+			}
+			if d.Channel == confirm.ChannelToolCode {
+				s.rememberOpMeta(op)
+				reqRes, codeErr := s.opts.Ops.RequestCode(ctx, principal, op.ID, confirm.Mode(s.opts.Config.Mode), s.opts.ToolCodeEnabled)
+				if codeErr != nil {
+					s.forgetOpMeta(op.ID)
+					_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "tool_code_failed")
+					return nil, codeErr
+				}
+				op.ConfirmChannel = reqRes.Channel
+				return Result{
+					Text:       reqRes.Instruction,
+					Structured: buildResult(op, "", ""),
+				}, nil
+			}
+			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "confirmation_channel_unavailable")
+			return nil, errs.New(
+				errs.CodeConfirmationDenied,
+				"no_confirmation_channel",
+				errs.WithDetails{"reason": "no_confirmation_channel"},
+				errs.WithHint("approval_link is not configured; use an MCP client with MRTR or elicitation form support"),
+			)
+		case confirm.Deny:
+			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, d.Reason)
+			return nil, d.Err()
+		case confirm.Proceed:
+			return s.finishIGPrivateReply(ctx, acct, d.Approval, parsed.CommentID)
+		default:
+			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "unexpected_gate_decision")
+			return nil, errs.New(errs.CodeInternal, "unexpected confirmation gate decision")
+		}
+	}
+
+	// Round two: verify single-use PREPARED state and confirm.Gate cryptographic state.
+	opID, ok := peekStateOpID(call.State)
+	if !ok {
+		return nil, errs.New(errs.CodeConfirmationMismatch, "confirmation state is invalid")
+	}
+
+	opView, err := s.opts.Ops.Get(ctx, principal, opID)
+	if err != nil {
+		return nil, errs.New(errs.CodeConfirmationMismatch, "confirmation state does not match an active operation")
+	}
+	if opView.Phase != domain.PREPARED {
+		return nil, errs.New(
+			errs.CodeConfirmationMismatch,
+			fmt.Sprintf("operation %s is no longer PREPARED (phase %s)", opID, opView.Phase),
+		)
+	}
+
+	gateIn.Op = confirm.OpMeta{
+		ID:        opID,
+		Digest:    digest,
+		Principal: principal,
+		Preview:   opView.PreviewText,
+	}
+	if opView.ExpiresAt != nil {
+		gateIn.Op.ExpiresAt = opView.ExpiresAt.UTC()
+	}
+	gateIn.RequestState = call.State
+	gateIn.Responses = mapElicitResponse(call.Responses)
+
+	gateDec := s.opts.Gate.Decide(gateIn)
+	s.recordIGGateAudit(ctx, principal, ops.HumanActor(principal), opID, confirm.ClassWrite, gateDec)
+
+	switch d := gateDec.(type) {
+	case confirm.Proceed:
+		return s.finishIGPrivateReply(ctx, acct, d.Approval, parsed.CommentID)
+	case confirm.Deny:
+		if d.Reason == "rejected_by_human" {
+			rejOp, rejErr := s.opts.Ops.Reject(ctx, opID, principal)
+			if rejErr != nil {
+				return nil, rejErr
+			}
+			s.notifyResourceUpdated(ctx, ops.OperationResourceURI(rejOp.ID))
+			return Result{
+				Structured: buildResult(rejOp, "", ""),
+			}, nil
+		}
+		return nil, d.Err()
+	case confirm.NeedInput, confirm.Pending:
+		return nil, errs.New(errs.CodeConfirmationMismatch, "confirmation round two did not produce a final decision")
+	default:
+		return nil, errs.New(errs.CodeInternal, "unexpected confirmation gate decision")
+	}
+}
+
+func (s *Server) finishIGPrivateReply(ctx context.Context, acct accounts.Account, approval confirm.Approval, commentID string) (Reply, error) {
+	approvedOp, err := s.opts.Ops.Approve(ctx, approval)
+	if err != nil {
+		return nil, err
+	}
+	s.notifyResourceUpdated(ctx, ops.OperationResourceURI(approvedOp.ID))
+
+	if s.opts.Executor == nil {
+		return nil, errs.New(errs.CodeUnavailable, "publish executor is not configured")
+	}
+
+	finalOp, execErr := s.opts.Executor.ExecuteIGEngagement(ctx, approval)
+	s.notifyResourceUpdated(ctx, ops.OperationResourceURI(approvedOp.ID))
+	if execErr != nil {
+		return nil, execErr
+	}
+
+	return Result{
+		Structured: igPrivateReplyOutput{
+			OpID:           finalOp.ID,
+			Kind:           string(domain.KindIGPrivateReply),
+			Account:        acct.Handle,
+			Phase:          string(finalOp.Phase),
+			ConfirmChannel: finalOp.ConfirmChannel,
+			MessageID:      finalOp.MediaID,
+			CommentID:      commentID,
 		},
 	}, nil
 }

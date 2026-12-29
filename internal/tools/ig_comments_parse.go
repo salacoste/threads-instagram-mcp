@@ -20,12 +20,13 @@ const (
 	MaxIGCommentReplyLen = 2200
 )
 
-// IGReplyCommentInput is the DTO parsed by ParseIGReplyComment (STORY-17-02).
+// IGReplyCommentInput is the DTO parsed by ParseIGReplyComment (STORY-17-02, STORY-21-04).
 type IGReplyCommentInput struct {
 	Account   string `json:"account,omitempty"`
 	AccountID string `json:"account_id,omitempty"`
 	CommentID string `json:"comment_id"`
 	Text      string `json:"text"`
+	DryRun    bool   `json:"dry_run,omitempty"`
 }
 
 // ParseIGReplyComment validates in and produces a domain.IGCommentReply intent.
@@ -136,5 +137,193 @@ func ParseIGListCommentsArgs(raw json.RawMessage, acct domain.AccountID) (IGList
 		Limit:         limit,
 		Cursor:        after,
 		IncludeHidden: includeHidden,
+	}, nil
+}
+
+// IGToggleCommentsArgs holds validated arguments for ig_toggle_comments (STORY-23-02).
+type IGToggleCommentsArgs struct {
+	Account        string
+	MediaID        string
+	CommentEnabled bool
+	DryRun         bool
+}
+
+// ParseIGToggleCommentsArgs validates raw JSON arguments for ig_toggle_comments:
+//   - media_id: required non-empty string
+//   - comment_enabled: required boolean
+//   - dry_run: optional boolean
+func ParseIGToggleCommentsArgs(raw json.RawMessage) (IGToggleCommentsArgs, error) {
+	var in struct {
+		Account        string `json:"account"`
+		MediaID        string `json:"media_id"`
+		CommentEnabled *bool  `json:"comment_enabled"`
+		DryRun         bool   `json:"dry_run"`
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return IGToggleCommentsArgs{}, errs.InvalidArgument("media_id", "media_id is required")
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return IGToggleCommentsArgs{}, errs.InvalidArgument("arguments", fmt.Sprintf("invalid ig_toggle_comments arguments: %v", err))
+	}
+	mediaID := strings.TrimSpace(in.MediaID)
+	if mediaID == "" {
+		return IGToggleCommentsArgs{}, errs.InvalidArgument("media_id", "media_id is required")
+	}
+	if in.CommentEnabled == nil {
+		return IGToggleCommentsArgs{}, errs.InvalidArgument("comment_enabled", "comment_enabled boolean is required")
+	}
+	return IGToggleCommentsArgs{
+		Account:        strings.TrimSpace(in.Account),
+		MediaID:        mediaID,
+		CommentEnabled: *in.CommentEnabled,
+		DryRun:         in.DryRun,
+	}, nil
+}
+
+// IGDeleteMediaArgs holds validated arguments for ig_delete_media (STORY-23-02).
+type IGDeleteMediaArgs struct {
+	Account string
+	MediaID string
+	DryRun  bool
+}
+
+// ParseIGDeleteMediaArgs validates raw JSON arguments for ig_delete_media:
+//   - media_id: required non-empty string
+//   - dry_run: optional boolean
+func ParseIGDeleteMediaArgs(raw json.RawMessage) (IGDeleteMediaArgs, error) {
+	var in struct {
+		Account string `json:"account"`
+		MediaID string `json:"media_id"`
+		DryRun  bool   `json:"dry_run"`
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return IGDeleteMediaArgs{}, errs.InvalidArgument("media_id", "media_id is required")
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return IGDeleteMediaArgs{}, errs.InvalidArgument("arguments", fmt.Sprintf("invalid ig_delete_media arguments: %v", err))
+	}
+	mediaID := strings.TrimSpace(in.MediaID)
+	if mediaID == "" {
+		return IGDeleteMediaArgs{}, errs.InvalidArgument("media_id", "media_id is required")
+	}
+	return IGDeleteMediaArgs{
+		Account: strings.TrimSpace(in.Account),
+		MediaID: mediaID,
+		DryRun:  in.DryRun,
+	}, nil
+}
+
+const (
+	// DefaultIGListCollabInvitesLimit is the default page size for ig_list_collab_invites (STORY-23-03).
+	DefaultIGListCollabInvitesLimit = 20
+	// MaxIGListCollabInvitesLimit is the maximum page size for ig_list_collab_invites (STORY-23-03).
+	MaxIGListCollabInvitesLimit = 50
+)
+
+// IGListCollabInvitesArgs holds validated arguments for ig_list_collab_invites (STORY-23-03).
+type IGListCollabInvitesArgs struct {
+	Account string
+	Limit   int
+	Cursor  string
+}
+
+// ParseIGListCollabInvitesArgs validates raw JSON arguments for ig_list_collab_invites:
+//   - limit: 1..50, default 20
+//   - cursor: optional opaque base64url bound to acct
+func ParseIGListCollabInvitesArgs(raw json.RawMessage, acct domain.AccountID) (IGListCollabInvitesArgs, error) {
+	var in struct {
+		Account string `json:"account"`
+		Limit   *int   `json:"limit"`
+		Cursor  string `json:"cursor"`
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		dec := json.NewDecoder(bytes.NewReader(trimmed))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			return IGListCollabInvitesArgs{}, errs.InvalidArgument("arguments", fmt.Sprintf("invalid ig_list_collab_invites arguments: %v", err))
+		}
+	}
+
+	limit := DefaultIGListCollabInvitesLimit
+	if in.Limit != nil {
+		if *in.Limit < 1 || *in.Limit > MaxIGListCollabInvitesLimit {
+			return IGListCollabInvitesArgs{}, errs.InvalidArgument("limit", fmt.Sprintf("limit must be between 1 and %d", MaxIGListCollabInvitesLimit))
+		}
+		limit = *in.Limit
+	}
+
+	after := ""
+	if cur := strings.TrimSpace(in.Cursor); cur != "" {
+		decoded, err := base64.RawURLEncoding.DecodeString(cur)
+		if err != nil {
+			return IGListCollabInvitesArgs{}, errs.InvalidArgument("cursor", "malformed cursor")
+		}
+		var payload igCursorPayload
+		if err := json.Unmarshal(decoded, &payload); err != nil {
+			return IGListCollabInvitesArgs{}, errs.InvalidArgument("cursor", "malformed cursor")
+		}
+		if strings.TrimSpace(payload.AccountID) == "" || strings.TrimSpace(payload.After) == "" {
+			return IGListCollabInvitesArgs{}, errs.InvalidArgument("cursor", "malformed cursor")
+		}
+		if acct != "" && payload.AccountID != string(acct) {
+			return IGListCollabInvitesArgs{}, errs.InvalidArgument("cursor", "cursor belongs to a different account")
+		}
+		after = payload.After
+	}
+
+	return IGListCollabInvitesArgs{
+		Account: strings.TrimSpace(in.Account),
+		Limit:   limit,
+		Cursor:  after,
+	}, nil
+}
+
+// IGRespondCollabInviteArgs holds validated arguments for ig_respond_collab_invite (STORY-23-03).
+type IGRespondCollabInviteArgs struct {
+	Account string
+	MediaID string
+	Accept  bool
+	DryRun  bool
+}
+
+// ParseIGRespondCollabInviteArgs validates raw JSON arguments for ig_respond_collab_invite:
+//   - media_id: required non-empty string
+//   - accept: required boolean
+//   - dry_run: optional boolean
+func ParseIGRespondCollabInviteArgs(raw json.RawMessage) (IGRespondCollabInviteArgs, error) {
+	var in struct {
+		Account string `json:"account"`
+		MediaID string `json:"media_id"`
+		Accept  *bool  `json:"accept"`
+		DryRun  bool   `json:"dry_run"`
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return IGRespondCollabInviteArgs{}, errs.InvalidArgument("media_id", "media_id is required")
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return IGRespondCollabInviteArgs{}, errs.InvalidArgument("arguments", fmt.Sprintf("invalid ig_respond_collab_invite arguments: %v", err))
+	}
+	mediaID := strings.TrimSpace(in.MediaID)
+	if mediaID == "" {
+		return IGRespondCollabInviteArgs{}, errs.InvalidArgument("media_id", "media_id is required")
+	}
+	if in.Accept == nil {
+		return IGRespondCollabInviteArgs{}, errs.InvalidArgument("accept", "accept boolean is required")
+	}
+	return IGRespondCollabInviteArgs{
+		Account: strings.TrimSpace(in.Account),
+		MediaID: mediaID,
+		Accept:  *in.Accept,
+		DryRun:  in.DryRun,
 	}, nil
 }

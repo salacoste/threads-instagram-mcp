@@ -23,6 +23,8 @@ const (
 	MaxIGDMGetThreadLimit = 50
 	// MaxIGDMTextLen is the maximum Instagram DM message length under TextLen (STORY-20-05).
 	MaxIGDMTextLen = 1000
+	// MaxIGPrivateReplyBytes is the maximum UTF-8 byte length for ig_private_reply text (STORY-23-01).
+	MaxIGPrivateReplyBytes = 1000
 )
 
 // IGDMListThreadsArgs holds validated arguments for ig_dm_list_threads.
@@ -200,19 +202,21 @@ func DecideIGDMSend(w dmwindow.Window, humanAgentRequested, humanAgentEnabled bo
 	)
 }
 
-// IGDMSendArgs holds validated arguments for ig_dm_send (STORY-20-05).
+// IGDMSendArgs holds validated arguments for ig_dm_send (STORY-20-05, STORY-21-04).
 type IGDMSendArgs struct {
 	Account        string
 	ThreadID       string
 	RecipientIGSID string
 	Text           string
 	HumanAgent     bool
+	DryRun         bool
 }
 
 // ParseIGDMSendArgs validates raw JSON arguments for ig_dm_send:
 //   - schedule_at is explicitly rejected with invalid_argument
 //   - at least one of thread_id or recipient_igsid is required
 //   - text must be non-empty and 1..1000 characters (via TextLen)
+//   - dry_run: optional boolean
 func ParseIGDMSendArgs(raw json.RawMessage) (IGDMSendArgs, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
@@ -232,6 +236,7 @@ func ParseIGDMSendArgs(raw json.RawMessage) (IGDMSendArgs, error) {
 		RecipientIGSID string `json:"recipient_igsid"`
 		Text           string `json:"text"`
 		HumanAgent     bool   `json:"human_agent"`
+		DryRun         bool   `json:"dry_run"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(trimmed))
 	dec.DisallowUnknownFields()
@@ -266,5 +271,63 @@ func ParseIGDMSendArgs(raw json.RawMessage) (IGDMSendArgs, error) {
 		RecipientIGSID: recipient,
 		Text:           in.Text,
 		HumanAgent:     in.HumanAgent,
+		DryRun:         in.DryRun,
+	}, nil
+}
+
+// IGPrivateReplyArgs holds validated arguments for ig_private_reply (STORY-23-01).
+type IGPrivateReplyArgs struct {
+	Account   string
+	CommentID string
+	Text      string
+	DryRun    bool
+}
+
+// ParseIGPrivateReplyArgs validates raw JSON arguments for ig_private_reply:
+//   - comment_id: required non-empty string
+//   - text: required non-empty string, 1..1000 UTF-8 bytes
+//   - dry_run: optional boolean
+func ParseIGPrivateReplyArgs(raw json.RawMessage) (IGPrivateReplyArgs, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return IGPrivateReplyArgs{}, errs.InvalidArgument("comment_id", "comment_id is required")
+	}
+
+	var in struct {
+		Account   string `json:"account"`
+		CommentID string `json:"comment_id"`
+		Text      string `json:"text"`
+		DryRun    bool   `json:"dry_run"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return IGPrivateReplyArgs{}, errs.InvalidArgument("arguments", fmt.Sprintf("invalid ig_private_reply arguments: %v", err))
+	}
+
+	commentID := strings.TrimSpace(in.CommentID)
+	if commentID == "" {
+		return IGPrivateReplyArgs{}, errs.InvalidArgument("comment_id", "comment_id is required")
+	}
+	if strings.TrimSpace(in.Text) == "" {
+		return IGPrivateReplyArgs{}, errs.InvalidArgument("text", "private reply text must not be empty")
+	}
+	if n := len(in.Text); n > MaxIGPrivateReplyBytes {
+		return IGPrivateReplyArgs{}, errs.New(
+			errs.CodeInvalidArgument,
+			fmt.Sprintf("private reply text exceeds %d UTF-8 bytes", MaxIGPrivateReplyBytes),
+			errs.WithDetails{
+				"field":  "text",
+				"limit":  MaxIGPrivateReplyBytes,
+				"actual": n,
+			},
+		)
+	}
+
+	return IGPrivateReplyArgs{
+		Account:   strings.TrimSpace(in.Account),
+		CommentID: commentID,
+		Text:      in.Text,
+		DryRun:    in.DryRun,
 	}, nil
 }

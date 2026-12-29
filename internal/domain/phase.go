@@ -133,10 +133,14 @@ const (
 	KindReviewReply Kind = "review_reply"
 	KindDisconnect      Kind = "disconnect"
 	KindIGPublish       Kind = "ig_publish"
-	KindIGCommentReply  Kind = "ig_comment_reply"
-	KindIGCommentHide   Kind = "ig_comment_hide"
-	KindIGCommentDelete Kind = "ig_comment_delete"
-	KindIGDMSend        Kind = "ig_dm_send"
+	KindIGCommentReply   Kind = "ig_comment_reply"
+	KindIGCommentHide    Kind = "ig_comment_hide"
+	KindIGCommentDelete  Kind = "ig_comment_delete"
+	KindIGDMSend         Kind = "ig_dm_send"
+	KindIGPrivateReply   Kind = "ig_private_reply"
+	KindIGToggleComments Kind = "ig_toggle_comments"
+	KindIGDeleteMedia    Kind = "ig_delete_media"
+	KindIGCollabRespond  Kind = "ig_collab_respond"
 )
 
 // String returns the kind identifier.
@@ -174,7 +178,11 @@ func (k Kind) isKnown() bool {
 		KindIGCommentReply,
 		KindIGCommentHide,
 		KindIGCommentDelete,
-		KindIGDMSend:
+		KindIGDMSend,
+		KindIGPrivateReply,
+		KindIGToggleComments,
+		KindIGDeleteMedia,
+		KindIGCollabRespond:
 		return true
 	default:
 		return false
@@ -187,7 +195,8 @@ func (k Kind) NeedsContainer() bool {
 	case KindPost, KindReply, KindQuote, KindChain, KindIGPublish:
 		return true
 	case KindRepost, KindHideReply, KindUnhideReply, KindDeletePost, KindReviewReply, KindDisconnect,
-		KindIGCommentReply, KindIGCommentHide, KindIGCommentDelete, KindIGDMSend:
+		KindIGCommentReply, KindIGCommentHide, KindIGCommentDelete, KindIGDMSend,
+		KindIGPrivateReply, KindIGToggleComments, KindIGDeleteMedia, KindIGCollabRespond:
 		return false
 	default:
 		return false

@@ -1,0 +1,31 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-23-03 / EPIC-23 (2026-12-29); https://developers.facebook.com/docs/instagram-platform/reference/ig-user/collaboration_invites",
+  "_redacted": true,
+  "_endpoint": "ig_collab_invites",
+  "_status": 200,
+  "_note": "Synthesized IG GET /{ig-user-id}/collaboration_invites response (NEEDS-LIVE-FIXTURE).",
+  "body": {
+    "data": [
+      {
+        "media_id": "igm_collab_001",
+        "media_owner_username": "brand_partner",
+        "caption": "Excited to launch our summer capsule together!",
+        "media_url": "https://scontent.cdninstagram.com/v/collab_001.jpg"
+      },
+      {
+        "media_id": "igm_collab_002",
+        "media_owner_username": "creator_friend",
+        "caption": "Behind the scenes reel",
+        "media_url": "https://scontent.cdninstagram.com/v/collab_002.mp4"
+      }
+    ],
+    "paging": {
+      "cursors": {
+        "before": "CUR_COLLAB_BEFORE",
+        "after": "CUR_COLLAB_NEXT_1"
+      },
+      "next": "https://graph.facebook.com/v22.0/17841400000000001/collaboration_invites?after=CUR_COLLAB_NEXT_1&access_token=REDACTED"
+    }
+  }
+}

@@ -145,14 +145,25 @@ type igCommentActionPreview struct {
 	Destructive   bool                    `json:"destructive,omitempty"`
 }
 
+type igDryRunOutput struct {
+	Kind          string   `json:"kind"`
+	Account       string   `json:"account"`
+	Phase         string   `json:"phase"`
+	PreviewText   string   `json:"preview_text"`
+	PayloadDigest string   `json:"payload_digest"`
+	PlannedCalls  []string `json:"planned_calls"`
+}
+
 type igCommentOpSpec struct {
-	toolName    string
-	class       confirm.Class
-	accountArg  string
-	commentID   string
-	intent      domain.Intent
-	buildResult func(acct accounts.Account, op domain.Operation, approvalURL, expiresAt string) any
-	buildPrev   func(acct accounts.Account, target instagram.Comment) string
+	toolName     string
+	class        confirm.Class
+	accountArg   string
+	commentID    string
+	dryRun       bool
+	plannedCalls []string
+	intent       domain.Intent
+	buildResult  func(acct accounts.Account, op domain.Operation, approvalURL, expiresAt string) any
+	buildPrev    func(acct accounts.Account, target instagram.Comment) string
 }
 
 func (s *Server) runIGCommentOp(ctx context.Context, call Call, spec igCommentOpSpec) (Reply, error) {
@@ -201,6 +212,20 @@ func (s *Server) runIGCommentOp(ctx context.Context, call Call, spec igCommentOp
 		}
 
 		preview := spec.buildPrev(acct, target)
+		if spec.dryRun {
+			return Result{
+				Text: fmt.Sprintf("DRY_RUN (%s): %s", spec.toolName, preview),
+				Structured: igDryRunOutput{
+					Kind:          string(intent.Kind()),
+					Account:       acct.Handle,
+					Phase:         "DRY_RUN",
+					PreviewText:   preview,
+					PayloadDigest: digest,
+					PlannedCalls:  spec.plannedCalls,
+				},
+			}, nil
+		}
+
 		op, prepErr := s.opts.Ops.Prepare(ctx, ops.PrepareInput{
 			Principal: principal,
 			AccountID: acct.ID,
@@ -404,7 +429,8 @@ func bindIGCommentAccount(intent domain.Intent, acctID domain.AccountID) domain.
 	case domain.PostIntent, domain.ReplyIntent, domain.RepostIntent, domain.ChainIntent,
 		domain.DisconnectIntent, domain.HideReplyIntent, domain.UnhideReplyIntent,
 		domain.DeletePostIntent, domain.ReviewReplyIntent, domain.IGPostIntent,
-		domain.IGDMSend:
+		domain.IGDMSend, domain.IGPrivateReply, domain.IGToggleComments,
+		domain.IGDeleteMedia, domain.IGCollabRespond:
 		return intent
 	default:
 		return intent
@@ -417,6 +443,7 @@ type igReplyCommentArgs struct {
 	Account   string `json:"account"`
 	CommentID string `json:"comment_id"`
 	Text      string `json:"text"`
+	DryRun    bool   `json:"dry_run,omitempty"`
 }
 
 type igReplyCommentOutput struct {
@@ -445,11 +472,13 @@ func (s *Server) handleIGReplyComment(ctx context.Context, call Call) (Reply, er
 	}
 
 	return s.runIGCommentOp(ctx, call, igCommentOpSpec{
-		toolName:   "ig_reply_comment",
-		class:      confirm.ClassWrite,
-		accountArg: args.Account,
-		commentID:  intent.CommentID,
-		intent:     intent,
+		toolName:     "ig_reply_comment",
+		class:        confirm.ClassWrite,
+		accountArg:   args.Account,
+		commentID:    intent.CommentID,
+		dryRun:       args.DryRun,
+		plannedCalls: []string{fmt.Sprintf("POST /%s/replies", intent.CommentID)},
+		intent:       intent,
 		buildPrev: func(acct accounts.Account, target instagram.Comment) string {
 			b, mErr := json.Marshal(igCommentActionPreview{
 				Platform:  "instagram",
@@ -490,6 +519,7 @@ type igHideCommentArgs struct {
 	Account   string `json:"account"`
 	CommentID string `json:"comment_id"`
 	Hide      *bool  `json:"hide"`
+	DryRun    bool   `json:"dry_run,omitempty"`
 }
 
 type igHideCommentOutput struct {
@@ -528,11 +558,13 @@ func (s *Server) handleIGHideComment(ctx context.Context, call Call) (Reply, err
 	}
 
 	return s.runIGCommentOp(ctx, call, igCommentOpSpec{
-		toolName:   "ig_hide_comment",
-		class:      confirm.ClassWrite,
-		accountArg: args.Account,
-		commentID:  commentID,
-		intent:     intent,
+		toolName:     "ig_hide_comment",
+		class:        confirm.ClassWrite,
+		accountArg:   args.Account,
+		commentID:    commentID,
+		dryRun:       args.DryRun,
+		plannedCalls: []string{fmt.Sprintf("POST /%s?hide=%t", commentID, hideVal)},
+		intent:       intent,
 		buildPrev: func(acct accounts.Account, target instagram.Comment) string {
 			h := hideVal
 			b, mErr := json.Marshal(igCommentActionPreview{
@@ -574,6 +606,7 @@ func (s *Server) handleIGHideComment(ctx context.Context, call Call) (Reply, err
 type igDeleteCommentArgs struct {
 	Account   string `json:"account"`
 	CommentID string `json:"comment_id"`
+	DryRun    bool   `json:"dry_run,omitempty"`
 }
 
 type igDeleteCommentOutput struct {
@@ -602,11 +635,13 @@ func (s *Server) handleIGDeleteComment(ctx context.Context, call Call) (Reply, e
 	}
 
 	return s.runIGCommentOp(ctx, call, igCommentOpSpec{
-		toolName:   "ig_delete_comment",
-		class:      confirm.ClassDestructive,
-		accountArg: args.Account,
-		commentID:  commentID,
-		intent:     intent,
+		toolName:     "ig_delete_comment",
+		class:        confirm.ClassDestructive,
+		accountArg:   args.Account,
+		commentID:    commentID,
+		dryRun:       args.DryRun,
+		plannedCalls: []string{fmt.Sprintf("DELETE /%s", commentID)},
+		intent:       intent,
 		buildPrev: func(acct accounts.Account, target instagram.Comment) string {
 			b, mErr := json.Marshal(igCommentActionPreview{
 				Platform:  "instagram",

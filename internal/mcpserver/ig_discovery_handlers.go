@@ -1,7 +1,9 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -700,4 +702,131 @@ func (s *Server) handleIGListMentions(ctx context.Context, call Call) (Reply, er
 	default:
 		return nil, errs.InvalidArgument("mode", "unsupported mode")
 	}
+}
+
+// ---- ig_search_audio (STORY-30-03) ---------------------------------------------------
+
+type igAudioTrackUntrusted struct {
+	Untrusted  bool   `json:"untrusted"`
+	Source     string `json:"source"`
+	Notice     string `json:"notice"`
+	Title      string `json:"title,omitempty"`
+	ArtistName string `json:"artist_name,omitempty"`
+}
+
+type igAudioTrackView struct {
+	ID         string                `json:"id"`
+	AudioType  string                `json:"audio_type,omitempty"`
+	DurationMs int                   `json:"duration_ms,omitempty"`
+	IsTrending bool                  `json:"is_trending,omitempty"`
+	Explicit   bool                  `json:"explicit,omitempty"`
+	PreviewURL string                `json:"preview_url,omitempty"`
+	Untrusted  igAudioTrackUntrusted `json:"untrusted"`
+}
+
+type igSearchAudioOutput struct {
+	AudioType   string             `json:"audio_type"`
+	SearchQuery string             `json:"search_query,omitempty"`
+	Tracks      []igAudioTrackView `json:"tracks"`
+	NextCursor  string             `json:"next_cursor,omitempty"`
+}
+
+func (s *Server) handleIGSearchAudio(ctx context.Context, call Call) (Reply, error) {
+	rawMap := map[string]any{}
+	trimmed := bytes.TrimSpace(call.Args)
+	if len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		if err := json.Unmarshal(trimmed, &rawMap); err != nil {
+			return nil, errs.InvalidArgument("arguments", fmt.Sprintf("invalid ig_search_audio arguments: %v", err))
+		}
+	}
+
+	parsed, err := tools.ParseIGSearchAudio(rawMap)
+	if err != nil {
+		return nil, err
+	}
+
+	acct, client, _, err := s.resolveIGClient(ctx, "ig_search_audio", parsed.Account)
+	if err != nil {
+		return nil, err
+	}
+
+	if domain.AuthProfile(acct.AuthProfile) == domain.AuthIGLogin {
+		return nil, errs.New(
+			errs.CodeUnsupportedProfile,
+			"tool ig_search_audio is not supported on Instagram Login (ig_login) accounts",
+			errs.WithDetails{
+				"tool":         "ig_search_audio",
+				"account":      acct.Handle,
+				"auth_profile": acct.AuthProfile,
+			},
+			errs.WithHint("connect this Instagram account via Facebook Login (fb_login_page) or Unified (unified) auth profile to use this endpoint"),
+		)
+	}
+
+	ac, ok := client.(instagram.AudioSearchClient)
+	if !ok {
+		return nil, errs.New(errs.CodeUnavailable, "instagram audio search client is not available")
+	}
+
+	res, err := ac.SearchAudio(ctx, "", parsed.AudioType, parsed.SearchQuery, parsed.Limit)
+	if err != nil {
+		return nil, s.handleIGCallError(ctx, acct, err)
+	}
+
+	tracks := make([]igAudioTrackView, 0, len(res.Tracks))
+	for _, tr := range res.Tracks {
+		tracks = append(tracks, igAudioTrackView{
+			ID:         tr.ID,
+			AudioType:  tr.AudioType,
+			DurationMs: tr.DurationMs,
+			IsTrending: tr.IsTrending,
+			Explicit:   tr.Explicit,
+			PreviewURL: tr.PreviewURL,
+			Untrusted: igAudioTrackUntrusted{
+				Untrusted:  true,
+				Source:     untrustedSource,
+				Notice:     untrustedNotice,
+				Title:      tr.Title,
+				ArtistName: tr.ArtistName,
+			},
+		})
+	}
+
+	nextCursor := ""
+	if res.NextCursor != "" {
+		nextCursor = tools.EncodeIGCursor(domain.AccountID(acct.ID), res.NextCursor)
+	}
+
+	out := igSearchAudioOutput{
+		AudioType:   parsed.AudioType,
+		SearchQuery: parsed.SearchQuery,
+		Tracks:      tracks,
+		NextCursor:  nextCursor,
+	}
+
+	var b strings.Builder
+	_, _ = fmt.Fprintf(&b, "Instagram Reels audio (%s, %d tracks):", parsed.AudioType, len(tracks))
+	for _, tr := range tracks {
+		_, _ = fmt.Fprintf(&b, "\n- id=%s", tr.ID)
+		if tr.Untrusted.Title != "" {
+			_, _ = fmt.Fprintf(&b, " title=%s", wrapUntrustedText(tr.Untrusted.Title))
+		}
+		if tr.Untrusted.ArtistName != "" {
+			_, _ = fmt.Fprintf(&b, " artist=%s", wrapUntrustedText(tr.Untrusted.ArtistName))
+		}
+		if tr.DurationMs > 0 {
+			_, _ = fmt.Fprintf(&b, " duration_ms=%d", tr.DurationMs)
+		}
+		if tr.IsTrending {
+			b.WriteString(" trending=true")
+		}
+		if tr.Explicit {
+			b.WriteString(" explicit=true")
+		}
+	}
+	if nextCursor != "" {
+		_, _ = fmt.Fprintf(&b, "\nnext_cursor=%s", nextCursor)
+	}
+
+	return Result{Text: b.String(), Structured: out}, nil
 }

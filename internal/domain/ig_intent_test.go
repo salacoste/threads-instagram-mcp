@@ -183,6 +183,8 @@ func TestIGPostIntent_CreatorParityDigest(t *testing.T) {
 		"is_ai_generated",
 		"is_paid_partnership",
 		"branded_content_sponsor_ids",
+		"audio_configuration",
+		"first_comment",
 		"schedule_at",
 		"dry_run",
 	} {
@@ -199,6 +201,8 @@ func TestIGPostIntent_CreatorParityDigest(t *testing.T) {
 	}
 
 	offset := 1000
+	audioVol := 80
+	videoVol := 20
 	schedAt := time.Date(2026, 7, 1, 15, 0, 0, 0, time.UTC)
 	variants := []struct {
 		name   string
@@ -216,6 +220,13 @@ func TestIGPostIntent_CreatorParityDigest(t *testing.T) {
 		{"is_ai_generated", func(i *domain.IGPostIntent) { i.IsAIGenerated = true }},
 		{"is_paid_partnership", func(i *domain.IGPostIntent) { i.IsPaidPartnership = true }},
 		{"branded_content_sponsor_ids", func(i *domain.IGPostIntent) { i.BrandedContentSponsorIDs = []string{"999"} }},
+		{"audio_configuration_id_only", func(i *domain.IGPostIntent) {
+			i.AudioConfiguration = &domain.IGAudioConfig{AudioID: "audio_123"}
+		}},
+		{"audio_configuration_with_volumes", func(i *domain.IGPostIntent) {
+			i.AudioConfiguration = &domain.IGAudioConfig{AudioID: "audio_123", AudioVolume: &audioVol, VideoVolume: &videoVol}
+		}},
+		{"first_comment", func(i *domain.IGPostIntent) { i.FirstComment = "Link in bio!" }},
 		{"schedule_at", func(i *domain.IGPostIntent) { i.ScheduleAt = &schedAt }},
 	}
 

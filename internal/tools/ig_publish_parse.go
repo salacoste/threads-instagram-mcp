@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
@@ -38,6 +39,12 @@ const (
 	MinIGScheduleLead = 2 * time.Minute
 	// MaxIGScheduleHorizon is the maximum future horizon for scheduled Instagram publishes (STORY-21-02 / FR-203).
 	MaxIGScheduleHorizon = 90 * 24 * time.Hour
+	// MaxIGFirstCommentLen is the maximum rune length for an atomic first comment on ig_publish (STORY-30-03).
+	MaxIGFirstCommentLen = 2200
+	// DefaultIGAudioSearchLimit is the default limit for ig_search_audio (STORY-30-03).
+	DefaultIGAudioSearchLimit = 10
+	// MaxIGAudioSearchLimit is the maximum limit for ig_search_audio (STORY-30-03).
+	MaxIGAudioSearchLimit = 25
 )
 
 var (
@@ -49,6 +56,12 @@ var (
 
 type igTrialParamsWire struct {
 	GraduationStrategy string `json:"graduation_strategy"`
+}
+
+type igAudioConfigWire struct {
+	AudioID     string `json:"audio_id"`
+	AudioVolume *int   `json:"audio_volume,omitempty"`
+	VideoVolume *int   `json:"video_volume,omitempty"`
 }
 
 type igUserTagWire struct {
@@ -84,6 +97,8 @@ type igPublishWireArgs struct {
 	IsAIGenerated            bool                 `json:"is_ai_generated,omitempty"`
 	IsPaidPartnership        bool                 `json:"is_paid_partnership,omitempty"`
 	BrandedContentSponsorIDs []string             `json:"branded_content_sponsor_ids,omitempty"`
+	AudioConfiguration       *igAudioConfigWire   `json:"audio_configuration,omitempty"`
+	FirstComment             string               `json:"first_comment,omitempty"`
 	ScheduleAt               string               `json:"schedule_at,omitempty"`
 	DryRun                   bool                 `json:"dry_run,omitempty"`
 }
@@ -164,6 +179,16 @@ func ParseIGPublish(raw json.RawMessage, staged media.Lookup) (domain.IGPostInte
 		return domain.IGPostIntent{}, err
 	}
 
+	audioConfig, err := parseIGAudioConfig(igKind, args.AudioConfiguration)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
+	firstComment, err := parseIGFirstComment(igKind, args.FirstComment)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
 	scheduleAt, err := parseIGScheduleAtFormat(args.ScheduleAt)
 	if err != nil {
 		return domain.IGPostIntent{}, err
@@ -224,6 +249,8 @@ func ParseIGPublish(raw json.RawMessage, staged media.Lookup) (domain.IGPostInte
 		IsAIGenerated:            args.IsAIGenerated,
 		IsPaidPartnership:        args.IsPaidPartnership,
 		BrandedContentSponsorIDs: sponsorIDs,
+		AudioConfiguration:       audioConfig,
+		FirstComment:             firstComment,
 		ScheduleAt:               scheduleAt,
 		DryRun:                   args.DryRun,
 	}, nil
@@ -838,5 +865,171 @@ func looksLikeVideoInfo(info media.LookupInfo) bool {
 		return false
 	default:
 		return true
+	}
+}
+
+func parseIGAudioConfig(igKind domain.IGKind, raw *igAudioConfigWire) (*domain.IGAudioConfig, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	if igKind != domain.IGKindReel {
+		return nil, errs.InvalidArgument(
+			"audio_configuration",
+			fmt.Sprintf("audio_configuration is only supported for reel publishing, not %s", igKind),
+		)
+	}
+	audioID := strings.TrimSpace(raw.AudioID)
+	if audioID == "" {
+		return nil, errs.InvalidArgument("audio_configuration.audio_id", "audio_configuration.audio_id is required")
+	}
+	var audioVol *int
+	if raw.AudioVolume != nil {
+		v := *raw.AudioVolume
+		if v < 0 || v > 100 {
+			return nil, errs.New(
+				errs.CodeInvalidArgument,
+				fmt.Sprintf("audio_configuration.audio_volume must be between 0 and 100, got %d", v),
+				errs.WithDetails{"field": "audio_configuration.audio_volume", "min": 0, "max": 100, "actual": v},
+			)
+		}
+		audioVol = &v
+	}
+	var videoVol *int
+	if raw.VideoVolume != nil {
+		v := *raw.VideoVolume
+		if v < 0 || v > 100 {
+			return nil, errs.New(
+				errs.CodeInvalidArgument,
+				fmt.Sprintf("audio_configuration.video_volume must be between 0 and 100, got %d", v),
+				errs.WithDetails{"field": "audio_configuration.video_volume", "min": 0, "max": 100, "actual": v},
+			)
+		}
+		videoVol = &v
+	}
+	return &domain.IGAudioConfig{
+		AudioID:     audioID,
+		AudioVolume: audioVol,
+		VideoVolume: videoVol,
+	}, nil
+}
+
+func parseIGFirstComment(igKind domain.IGKind, raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	if igKind == domain.IGKindStory {
+		return "", errs.InvalidArgument("first_comment", "first_comment is not supported on stories")
+	}
+	if strings.TrimSpace(raw) == "" {
+		return "", errs.InvalidArgument("first_comment", "first_comment must not be blank")
+	}
+	if n := utf8.RuneCountInString(raw); n > MaxIGFirstCommentLen {
+		return "", errs.New(
+			errs.CodeInvalidArgument,
+			fmt.Sprintf("first_comment exceeds %d characters", MaxIGFirstCommentLen),
+			errs.WithDetails{"field": "first_comment", "limit": MaxIGFirstCommentLen, "actual": n},
+		)
+	}
+	return raw, nil
+}
+
+// IGSearchAudioArgs holds validated arguments for ig_search_audio (STORY-30-03).
+type IGSearchAudioArgs struct {
+	Account     string
+	AudioType   string
+	SearchQuery string
+	Limit       int
+}
+
+// ParseIGSearchAudio parses and validates ig_search_audio arguments from a decoded map (STORY-30-03).
+func ParseIGSearchAudio(raw map[string]any) (IGSearchAudioArgs, error) {
+	out := IGSearchAudioArgs{
+		AudioType: "music",
+		Limit:     DefaultIGAudioSearchLimit,
+	}
+	for k, v := range raw {
+		switch k {
+		case "account":
+			if v == nil {
+				continue
+			}
+			s, ok := v.(string)
+			if !ok {
+				return IGSearchAudioArgs{}, errs.InvalidArgument("account", "account must be a string")
+			}
+			out.Account = strings.TrimSpace(s)
+		case "audio_type":
+			if v == nil {
+				continue
+			}
+			s, ok := v.(string)
+			if !ok {
+				return IGSearchAudioArgs{}, errs.InvalidArgument("audio_type", "audio_type must be a string")
+			}
+			at := strings.ToLower(strings.TrimSpace(s))
+			if at != "" {
+				out.AudioType = at
+			}
+		case "search_query":
+			if v == nil {
+				continue
+			}
+			s, ok := v.(string)
+			if !ok {
+				return IGSearchAudioArgs{}, errs.InvalidArgument("search_query", "search_query must be a string")
+			}
+			out.SearchQuery = strings.TrimSpace(s)
+		case "limit":
+			if v == nil {
+				continue
+			}
+			lim, err := parseStrictIntArg("limit", v)
+			if err != nil {
+				return IGSearchAudioArgs{}, err
+			}
+			out.Limit = lim
+		default:
+			return IGSearchAudioArgs{}, errs.InvalidArgument("arguments", fmt.Sprintf("unknown field %q in ig_search_audio arguments", k))
+		}
+	}
+
+	switch out.AudioType {
+	case "music", "original_sound":
+	default:
+		return IGSearchAudioArgs{}, errs.InvalidArgument(
+			"audio_type",
+			fmt.Sprintf("invalid audio_type %q (expected music or original_sound)", out.AudioType),
+		)
+	}
+
+	if out.Limit < 1 || out.Limit > MaxIGAudioSearchLimit {
+		return IGSearchAudioArgs{}, errs.New(
+			errs.CodeInvalidArgument,
+			fmt.Sprintf("limit must be between 1 and %d, got %d", MaxIGAudioSearchLimit, out.Limit),
+			errs.WithDetails{"field": "limit", "min": 1, "max": MaxIGAudioSearchLimit, "actual": out.Limit},
+		)
+	}
+	return out, nil
+}
+
+func parseStrictIntArg(field string, v any) (int, error) {
+	switch n := v.(type) {
+	case int:
+		return n, nil
+	case int64:
+		return int(n), nil
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n {
+			return 0, errs.InvalidArgument(field, fmt.Sprintf("%s must be an integer", field))
+		}
+		return int(n), nil
+	case json.Number:
+		i, err := n.Int64()
+		if err != nil {
+			return 0, errs.InvalidArgument(field, fmt.Sprintf("%s must be an integer", field))
+		}
+		return int(i), nil
+	default:
+		return 0, errs.InvalidArgument(field, fmt.Sprintf("%s must be an integer", field))
 	}
 }

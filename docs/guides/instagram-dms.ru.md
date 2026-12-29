@@ -2,7 +2,7 @@
 
 Статус проверки: Ожидает проверки политики владельцем (черновик 2026-12-28)
 
-Это руководство объясняет, как настроить Instagram Direct Messaging (набор инструментов `ig.dm`: `ig_dm_list_threads`, `ig_dm_get_thread`, `ig_dm_send`) и соблюдать политику Meta Instagram Messaging API.
+Это руководство объясняет, как настроить Instagram Direct Messaging (набор инструментов `ig.dm`: `ig_dm_list_threads`, `ig_dm_get_thread`, `ig_dm_send` и `ig_private_reply`) и соблюдать политику Meta Instagram Messaging API.
 
 Instagram Direct Messaging отключён по умолчанию и включается явно при запуске сервера:
 
@@ -18,7 +18,7 @@ threads-instagram-mcp serve --enable-ig-dm
 - **Instagram Login (`ig_login`)**: `instagram_business_manage_messages`
 - **Facebook Login for Business (`fb_login_page`) и Unified System User (`unified`)**: `instagram_manage_messages`
 
-Пока приложение находится в режиме разработки (Development Mode) или имеет только Standard Access, вызовы сообщений доступны только ролям приложения (Admins, Developers, Testers). См. [Meta Instagram Messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api) и [Meta App Review](https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/app-review).
+Пока приложение находится в режиме разработки (Development Mode) или имеет только Standard Access, вызовы сообщений доступны только ролям приложения (Admins, Developers, Testers). Используйте подробное руководство [Meta App Review и запуск в Live Mode](../meta-app-review.ru.md) (а также [шаблон политики конфиденциальности](../legal/privacy-policy-template.md) и [шаблон удаления данных](../legal/data-deletion-template.md)) для подготовки заявки и скринкаста. См. также [Meta Instagram Messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api) и [Meta App Review](https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/app-review).
 
 Unverified: Уточните, требуется ли дополнительная проверка бизнеса (Business Verification) для вашей категории приложения перед получением Advanced Access к `instagram_business_manage_messages`.
 
@@ -46,6 +46,14 @@ Meta применяет **24-часовое стандартное окно от
 См. [Meta Messaging Policy & 24-Hour Window](https://developers.facebook.com/docs/messenger-platform/instagram/features/send-message).
 
 Unverified: Сервер применяет ограничение 1 000 символов на текст DM (`invalid_argument` для `details.field = "text"`); проверьте актуальный лимит UTF-8 у Meta на живом API.
+
+### Private Reply (Comment-to-DM, окно 7 дней)
+
+`ig_private_reply` отправляет личный DM напрямую автору публичного комментария в Instagram (`POST /{dmBase}/messages` с `{ recipient: { comment_id }, message: { text } }`):
+
+- **Включается через `--enable-ig-dm`**: `ig_private_reply` скрыт в `tools/list`, если не передан `--enable-ig-dm`.
+- **7-дневное окно от комментария**: перед запросом подтверждения сервер получает комментарий и проверяет `now - comment.Timestamp <= 7 дней`. Более старые комментарии отклоняются с `policy_violation` (`details.reason = "private_reply_window_closed"`).
+- **Лимит текста, `dry_run` и частота отправки**: действует лимит 1 000 байт UTF-8, поддерживается `dry_run: true`, требуется подтверждение человеком (`ClassWrite`), а отправка проходит через общий ограничитель 2 сообщения/с на аккаунт.
 
 <a id="human-agent"></a>
 ## Тег HUMAN_AGENT
@@ -97,5 +105,6 @@ Unverified: Уточните, применяет ли Meta дополнител�
 | `no_user_message` (`policy_violation`) | Получатель ещё не отправлял входящее сообщение вашему аккаунту, либо в треде нет входящих сообщений от пользователя. | Не начинайте холодные переписки. Дождитесь входящего сообщения от пользователя, затем отправьте ответ. |
 | `outside_24h_window` (`policy_violation`) | Прошло более 24 часов с последнего входящего сообщения пользователя, а `human_agent: true` не запрошен. | Дождитесь нового сообщения пользователя либо (если у приложения есть одобрение Human Agent и включён `--ig-dm-human-agent`) повторите с `human_agent: true` в пределах 7 дней. |
 | `outside_human_agent_window` (`policy_violation`) | Прошло более 7 дней с последнего входящего сообщения пользователя — окно `HUMAN_AGENT` также закрыто. | Дождитесь нового сообщения от пользователя перед отправкой ответа. |
+| `private_reply_window_closed` (`policy_violation`) | Целевой комментарий для `ig_private_reply` старше 7-дневного окна Meta. | Используйте `ig_reply_comment` для публичного ответа на комментарий. |
 | `human_agent_not_enabled` (`policy_violation`) | В запросе передано `human_agent: true`, но `ig_dm.human_agent_enabled` имеет значение `false`. | Получите одобрение Human Agent у Meta, затем перезапустите сервер с `--ig-dm-human-agent` (или задайте `ig_dm.human_agent_enabled: true`). |
 | `ig_messages_access_disabled` (`missing_scope`) | В мобильном приложении Instagram отключён переключатель **Allow access to messages**. | Включите **Allow access to messages** в настройках Instagram (**Настройки -> Сообщения и ответы на истории -> Управление сообщениями**) и повторите запрос. |

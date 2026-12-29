@@ -2,7 +2,7 @@
 
 Review status: Pending owner policy review (draft 2026-12-28)
 
-This guide explains how to configure Instagram Direct Messaging (`ig.dm` toolset: `ig_dm_list_threads`, `ig_dm_get_thread`, `ig_dm_send`) and stay compliant with Meta's Instagram Messaging API policies.
+This guide explains how to configure Instagram Direct Messaging (`ig.dm` toolset: `ig_dm_list_threads`, `ig_dm_get_thread`, `ig_dm_send`, and `ig_private_reply`) and stay compliant with Meta's Instagram Messaging API policies.
 
 Instagram Direct Messaging is opt-in and disabled by default. Enable it explicitly when starting the server:
 
@@ -18,7 +18,7 @@ Before non-tester Instagram Business or Creator accounts can read or send Direct
 - **Instagram Login (`ig_login`)**: `instagram_business_manage_messages`
 - **Facebook Login for Business (`fb_login_page`) and Unified System User (`unified`)**: `instagram_manage_messages`
 
-While the app is in Development Mode or holds only Standard Access, messaging calls are restricted to app roles (Admins, Developers, and Testers). See [Meta Instagram Messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api) and [Meta App Review](https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/app-review).
+While the app is in Development Mode or holds only Standard Access, messaging calls are restricted to app roles (Admins, Developers, and Testers). Follow the turnkey [Meta App Review & Go-Live Playbook](../meta-app-review.md) (plus the [Privacy Policy Template](../legal/privacy-policy-template.md) and [Data Deletion Template](../legal/data-deletion-template.md)) to submit your permissions and screencast. See also [Meta Instagram Messaging API](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api) and [Meta App Review](https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/app-review).
 
 Unverified: Confirm whether Meta requires an additional Business Verification step for your app category before granting Advanced Access to `instagram_business_manage_messages`.
 
@@ -46,6 +46,14 @@ Meta enforces a customer-initiated **24-hour standard messaging window** for Ins
 See [Meta Messaging Policy & 24-Hour Window](https://developers.facebook.com/docs/messenger-platform/instagram/features/send-message).
 
 Unverified: The server enforces a 1,000-character limit per DM text (`invalid_argument` on `details.field = "text"`); verify Meta's current UTF-8 character limit in live testing.
+
+### Private Reply (Comment-to-DM, 7-day window)
+
+`ig_private_reply` sends a private DM directly to the author of a public Instagram comment (`POST /{dmBase}/messages` with `{ recipient: { comment_id }, message: { text } }`):
+
+- **Gated by `--enable-ig-dm`**: `ig_private_reply` is hidden from `tools/list` unless `--enable-ig-dm` is active.
+- **7-day comment window**: Before asking for human confirmation, the server fetches the target comment and verifies `now - comment.Timestamp <= 7 days`. Older comments fail fast with `policy_violation` (`details.reason = "private_reply_window_closed"`).
+- **Text limit, `dry_run`, and rate limits**: Enforces a 1,000 UTF-8 byte message limit, supports `dry_run: true`, requires human confirmation (`ClassWrite`), and shares the per-account 2 sends/s DM rate limiter.
 
 <a id="human-agent"></a>
 ## HUMAN_AGENT tag
@@ -97,5 +105,6 @@ Unverified: Confirm whether Meta applies additional per-recipient or daily messa
 | `no_user_message` (`policy_violation`) | The recipient has not sent an inbound message to your account, or no prior user message exists in the thread. | Do not initiate cold DMs. Wait until the user sends a message to your Instagram account, then reply. |
 | `outside_24h_window` (`policy_violation`) | More than 24 hours have passed since the user's last inbound message and `human_agent: true` was not requested. | Wait for the user to send a new message, or (if your app has Meta Human Agent approval and `--ig-dm-human-agent` is enabled) retry with `human_agent: true` within 7 days. |
 | `outside_human_agent_window` (`policy_violation`) | More than 7 days have passed since the user's last inbound message, so even the `HUMAN_AGENT` window is closed. | Wait for the user to send a new message before replying. |
+| `private_reply_window_closed` (`policy_violation`) | The target comment for `ig_private_reply` is older than Meta's 7-day private reply window. | Use `ig_reply_comment` to post a public comment reply instead. |
 | `human_agent_not_enabled` (`policy_violation`) | The request passed `human_agent: true`, but `ig_dm.human_agent_enabled` is `false`. | Obtain Meta Human Agent approval first, then restart with `--ig-dm-human-agent` (or set `ig_dm.human_agent_enabled: true`). |
 | `ig_messages_access_disabled` (`missing_scope`) | The Instagram account has **Allow access to messages** turned off in the Instagram mobile app. | Enable **Allow access to messages** under Instagram **Settings -> Messages and story replies -> Message controls** and retry. |

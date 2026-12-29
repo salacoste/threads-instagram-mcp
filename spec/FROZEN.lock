@@ -119,7 +119,7 @@ files:
   sha256:1dd3590b866551b5739701ef8113130f71ca9b9a1e3aa3d7f2b71c21377549e3  internal/jobs/scheduler_flow_test.go
   sha256:c318834272a01a23cbfc889b0c9e0c83525490eec46c4ceb036490b342b61fa5  internal/mcpserver/compact_test.go
   sha256:0a78536c70e9e31918b6c72922b568623e91050cca65e50290128f7820842f6a  internal/mcpserver/prompts_test.go
-  sha256:835ee964bab694e075abebfe728abc4a5c11cd2534b96fdc741bb32ef0ff057c  internal/mcpserver/prompts_v2_test.go
+  sha256:95cbc3f0975ef11e289a7c2f203979e437e764acc9f06bf098364711735a4c25  internal/mcpserver/prompts_v2_test.go
   sha256:962834f7f3839672f1c2f81b85637be11e958c7300ef496040bf24be9f65b2fa  internal/mcpserver/ui_resources_test.go
   sha256:9653cfb03767d539e40c9bedfd154556a224adfc61d1a56c5328a9bbd740d265  internal/mcpserver/wave1_test.go
   sha256:677f662c19b944e0d596c6ab0a1e7c82cc08126e34b371e0a9536be8fbc7ad7b  internal/media/autorelease_store_test.go

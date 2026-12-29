@@ -49,6 +49,9 @@ func allKnownToolNames() map[string]bool {
 
 func TestPromptsV2_NilServerNoPanic(t *testing.T) {
 	RegisterPromptsV2(nil)
+	if got := len(PromptV2Names()); got != 6 {
+		t.Fatalf("PromptV2Names() len = %d, want 6", got)
+	}
 }
 
 func TestPromptsV2_ListAllSixAndCoexistWithV1(t *testing.T) {

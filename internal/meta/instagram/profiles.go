@@ -73,13 +73,15 @@ var AllTools = []string{
 }
 
 // Profile describes one Instagram Graph API authentication profile: its host,
-// token type, refresh strategy, and required scopes per IG tool.
+// token type, refresh strategy, required scopes per IG tool, and any tools
+// explicitly unsupported on this profile (mapped to an actionable hint).
 type Profile struct {
-	Name       domain.AuthProfile
-	Host       string
-	TokenType  TokenType
-	Refresh    RefreshStrategy
-	ToolScopes map[string][]string
+	Name             domain.AuthProfile
+	Host             string
+	TokenType        TokenType
+	Refresh          RefreshStrategy
+	ToolScopes       map[string][]string
+	UnsupportedTools map[string]string
 }
 
 // Profiles returns a fresh copy of the Instagram auth profile table keyed by AuthProfile.

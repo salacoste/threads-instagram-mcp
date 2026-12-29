@@ -39,6 +39,7 @@ func TestCodes_WellFormed(t *testing.T) {
 		"reauth_required",
 		"tool_disabled",
 		"unavailable",
+		"unsupported_profile",
 		"upstream_error",
 		"url_blocked",
 	}

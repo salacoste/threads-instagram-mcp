@@ -510,3 +510,76 @@ func TestFlow_DigestMismatch_None(t *testing.T) {
 		}
 	})
 }
+
+// STORY-24-02: Safe container-create retry on transient subcode 2207032 (5s backoff, max 3 attempts).
+func TestFlow_ContainerCreate_2207032_RetriesUpTo3AndSucceeds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var createAttempts atomic.Int32
+		body2207032 := []byte(`{"error":{"message":"Transient container error","type":"OAuthException","code":9007,"error_subcode":2207032,"fbtrace_id":"T_2207032"}}`)
+		e := newTestEnv(t, envOpts{
+			rtWrap: func(base http.RoundTripper) http.RoundTripper {
+				return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/threads") {
+						if createAttempts.Add(1) <= 2 {
+							return jsonHTTPResponse(req, http.StatusBadRequest, body2207032), nil
+						}
+					}
+					return base.RoundTrip(req)
+				})
+			},
+		})
+
+		_, approval := prepareAndApprove(t, e, domain.PostIntent{Text: "retry container 2207032"})
+		op, err := e.exec.Execute(context.Background(), approval)
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if op.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED", op.Phase)
+		}
+		if got := createAttempts.Load(); got != 3 {
+			t.Errorf("create attempts = %d, want 3", got)
+		}
+		if n := countCalls(e.mf.Inspect().Calls(), "threads_publish"); n != 1 {
+			t.Errorf("threads_publish calls = %d, want 1", n)
+		}
+	})
+}
+
+// STORY-24-02: Post-publish permalink lookup failure succeeds as PUBLISHED with empty permalink and warning.
+func TestFlow_PermalinkLookupFailure_SucceedsAsPublishedWithWarning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newTestEnv(t, envOpts{
+			rtWrap: func(base http.RoundTripper) http.RoundTripper {
+				return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method == http.MethodGet && strings.Contains(req.URL.Query().Get("fields"), "permalink") {
+						return jsonHTTPResponse(req, http.StatusInternalServerError, []byte(`{"error":{"message":"Internal error","code":2}}`)), nil
+					}
+					return base.RoundTrip(req)
+				})
+			},
+		})
+
+		_, approval := prepareAndApprove(t, e, domain.PostIntent{Text: "permalink 500 fallback"})
+		op, err := e.exec.Execute(context.Background(), approval)
+		if err != nil {
+			t.Fatalf("Execute: unexpected error on permalink failure: %v", err)
+		}
+		if op.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED", op.Phase)
+		}
+		if op.MediaID == "" {
+			t.Errorf("expected non-empty MediaID")
+		}
+		if op.Permalink != "" {
+			t.Errorf("Permalink = %q, want empty string on lookup failure", op.Permalink)
+		}
+
+		// Verify PUBLISHED transition event recorded the non-fatal warning reason.
+		var detailJSON string
+		if err := e.db.SQL().QueryRow(`SELECT detail_json FROM operation_events WHERE op_id = ? AND to_phase = 'PUBLISHED' ORDER BY id DESC LIMIT 1`, op.ID).Scan(&detailJSON); err != nil {
+			t.Fatalf("query operation_events: %v", err)
+		}
+		assertContains(t, detailJSON, "permalink_fetch_failed")
+	})
+}

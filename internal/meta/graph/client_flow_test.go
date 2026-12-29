@@ -1,11 +1,18 @@
 package graph_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -343,4 +350,215 @@ func TestFlow_GraphContainerStatus_RetriedAsRead(t *testing.T) {
 			t.Errorf("container_status calls = %d, want 3", statusCalls)
 		}
 	})
+}
+
+type funcDoer func(req *http.Request) (*http.Response, error)
+
+func (f funcDoer) Do(req *http.Request) (*http.Response, error) { return f(req) }
+
+func expectedProof(secret, token string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write([]byte(token))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// STORY-24-01: appsecret_proof HMAC-SHA256 signing across GET/POST/DELETE and redaction.
+func TestFlow_GraphAppSecretProof_AttachedAndRedacted(t *testing.T) {
+	const (
+		secret = "test_meta_app_secret_987654321"
+		token  = "test_bearer_token_abcdef"
+	)
+	wantProof := expectedProof(secret, token)
+
+	t.Run("static_app_secret_all_methods", func(t *testing.T) {
+		var seen []*http.Request
+		c := &graph.Client{
+			Doer: funcDoer(func(req *http.Request) (*http.Response, error) {
+				seen = append(seen, req.Clone(req.Context()))
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": {"application/json"}},
+					Body:       io.NopCloser(bytes.NewBufferString(`{"ok":true}`)),
+				}, nil
+			}),
+			AppSecret: secret,
+			Clock:     clock.Real{},
+		}
+
+		var out map[string]any
+		if err := c.Get(context.Background(), "me", token, url.Values{"fields": {"id"}}, &out); err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		if err := c.Post(context.Background(), "123/media", token, nil, url.Values{"media_type": {"IMAGE"}}, &out); err != nil {
+			t.Fatalf("Post: %v", err)
+		}
+		if err := c.Delete(context.Background(), "456", token, nil, &out); err != nil {
+			t.Fatalf("Delete: %v", err)
+		}
+
+		if len(seen) != 3 {
+			t.Fatalf("seen = %d, want 3", len(seen))
+		}
+		for i, req := range seen {
+			got := req.URL.Query().Get("appsecret_proof")
+			if got != wantProof {
+				t.Errorf("req[%d] (%s) appsecret_proof = %q, want %q", i, req.Method, got, wantProof)
+			}
+		}
+	})
+
+	t.Run("dynamic_app_secret_func", func(t *testing.T) {
+		var gotProof string
+		c := &graph.Client{
+			Doer: funcDoer(func(req *http.Request) (*http.Response, error) {
+				gotProof = req.URL.Query().Get("appsecret_proof")
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": {"application/json"}},
+					Body:       io.NopCloser(bytes.NewBufferString(`{"ok":true}`)),
+				}, nil
+			}),
+			AppSecretFunc: func() string { return secret },
+			Clock:         clock.Real{},
+		}
+		if err := c.Get(context.Background(), "me", token, nil, nil); err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		if gotProof != wantProof {
+			t.Errorf("appsecret_proof = %q, want %q", gotProof, wantProof)
+		}
+	})
+
+	t.Run("omitted_without_secret_or_token", func(t *testing.T) {
+		var gotQuery url.Values
+		doer := funcDoer(func(req *http.Request) (*http.Response, error) {
+			gotQuery = req.URL.Query()
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": {"application/json"}},
+				Body:       io.NopCloser(bytes.NewBufferString(`{"ok":true}`)),
+			}, nil
+		})
+
+		cNoSecret := &graph.Client{Doer: doer, Clock: clock.Real{}}
+		if err := cNoSecret.Get(context.Background(), "me", token, nil, nil); err != nil {
+			t.Fatalf("Get no secret: %v", err)
+		}
+		if gotQuery.Has("appsecret_proof") {
+			t.Errorf("expected no appsecret_proof without secret, got %v", gotQuery)
+		}
+
+		cNoToken := &graph.Client{Doer: doer, AppSecret: secret, Clock: clock.Real{}}
+		if err := cNoToken.Get(context.Background(), "me", "", nil, nil); err != nil {
+			t.Fatalf("Get no token: %v", err)
+		}
+		if gotQuery.Has("appsecret_proof") {
+			t.Errorf("expected no appsecret_proof without token, got %v", gotQuery)
+		}
+	})
+
+	t.Run("transport_error_redacts_proof_and_secret", func(t *testing.T) {
+		c := &graph.Client{
+			Doer: funcDoer(func(req *http.Request) (*http.Response, error) {
+				return nil, &url.Error{Op: "Get", URL: req.URL.String(), Err: errors.New("dial tcp: refused")}
+			}),
+			AppSecret: secret,
+			Policy:    &graph.RetryPolicy{AllowedMethods: []string{http.MethodGet}, MaxAttempts: 1},
+			Clock:     clock.Real{},
+		}
+		err := c.Get(context.Background(), "me", token, nil, nil)
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		msg := err.Error()
+		if strings.Contains(msg, wantProof) {
+			t.Errorf("error leaked appsecret_proof: %s", msg)
+		}
+		if strings.Contains(msg, secret) {
+			t.Errorf("error leaked app_secret: %s", msg)
+		}
+	})
+}
+
+// STORY-24-02: Safe container-create retry for transient subcode 2207032 (5s backoff, max 3 attempts).
+func TestFlow_GraphContainerCreate_Subcode2207032_SafeRetry(t *testing.T) {
+	body2207032 := `{"error":{"message":"Failed to create container transiently","type":"OAuthException","code":9007,"error_subcode":2207032,"fbtrace_id":"T_2207032"}}`
+
+	for _, endpoint := range []string{"17841400000000001/media", "17841400000000001/threads"} {
+		t.Run("retry_succeeds_on_3rd_"+endpoint, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls atomic.Int32
+				var timestamps []time.Time
+				c := &graph.Client{
+					Doer: funcDoer(func(req *http.Request) (*http.Response, error) {
+						n := calls.Add(1)
+						timestamps = append(timestamps, time.Now())
+						if n < 3 {
+							return &http.Response{
+								StatusCode: http.StatusBadRequest,
+								Header:     http.Header{"Content-Type": {"application/json"}},
+								Body:       io.NopCloser(bytes.NewBufferString(body2207032)),
+							}, nil
+						}
+						return &http.Response{
+							StatusCode: http.StatusOK,
+							Header:     http.Header{"Content-Type": {"application/json"}},
+							Body:       io.NopCloser(bytes.NewBufferString(`{"id":"cid_ok_3"}`)),
+						}, nil
+					}),
+					Clock: clock.Real{},
+				}
+
+				var out struct {
+					ID string `json:"id"`
+				}
+				if err := c.Post(context.Background(), endpoint, "tok", nil, url.Values{"media_type": {"IMAGE"}}, &out); err != nil {
+					t.Fatalf("Post(%s) expected success on 3rd attempt, got: %v", endpoint, err)
+				}
+				if out.ID != "cid_ok_3" {
+					t.Errorf("ID = %q, want cid_ok_3", out.ID)
+				}
+				if got := calls.Load(); got != 3 {
+					t.Fatalf("calls = %d, want 3", got)
+				}
+				if d1 := timestamps[1].Sub(timestamps[0]); d1 != 5*time.Second {
+					t.Errorf("backoff[0] = %v, want 5s", d1)
+				}
+				if d2 := timestamps[2].Sub(timestamps[1]); d2 != 5*time.Second {
+					t.Errorf("backoff[1] = %v, want 5s", d2)
+				}
+			})
+		})
+	}
+
+	for _, endpoint := range []string{"17841400000000001/media_publish", "17841400000000001/threads_publish"} {
+		t.Run("never_retries_publish_"+endpoint, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls atomic.Int32
+				c := &graph.Client{
+					Doer: funcDoer(func(req *http.Request) (*http.Response, error) {
+						calls.Add(1)
+						return &http.Response{
+							StatusCode: http.StatusBadRequest,
+							Header:     http.Header{"Content-Type": {"application/json"}},
+							Body:       io.NopCloser(bytes.NewBufferString(body2207032)),
+						}, nil
+					}),
+					Clock: clock.Real{},
+				}
+
+				err := c.Post(context.Background(), endpoint, "tok", nil, url.Values{"creation_id": {"cid_1"}}, nil)
+				if err == nil {
+					t.Fatalf("Post(%s) expected error, got nil", endpoint)
+				}
+				de, ok := errs.As(err)
+				if !ok || de.Code != errs.CodeUnavailable {
+					t.Fatalf("err = %v, want errs.CodeUnavailable", err)
+				}
+				if got := calls.Load(); got != 1 {
+					t.Errorf("Post(%s) calls = %d, want 1 (NEVER retry publish)", endpoint, got)
+				}
+			})
+		})
+	}
 }

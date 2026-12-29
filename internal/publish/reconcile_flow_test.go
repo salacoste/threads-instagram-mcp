@@ -508,3 +508,116 @@ func TestReconciler_StartupSelectsOnlyStuck(t *testing.T) {
 		t.Errorf("recent PUBLISHING op was mutated: phase=%s version=%d", gotRecent.Phase, gotRecent.Version)
 	}
 }
+
+// STORY-24-02: Silent-publish probe for IG media_publish subcodes 2207051 and 2207032.
+func TestFlow_IGMediaPublish_SilentPublish2207051And2207032_ReconcilesWithoutDuplicate(t *testing.T) {
+	for _, subcode := range []int{2207051, 2207032} {
+		t.Run("subcode_"+strings.TrimSpace(time.Duration(subcode).String()), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var publishCalls atomic.Int32
+				var body []byte
+				if subcode == 2207051 {
+					body = []byte(`{"error":{"message":"Silent publish error","type":"OAuthException","code":9007,"error_subcode":2207051,"fbtrace_id":"T_2207051"}}`)
+				} else {
+					body = []byte(`{"error":{"message":"Transient publish error","type":"OAuthException","code":9007,"error_subcode":2207032,"fbtrace_id":"T_2207032"}}`)
+				}
+
+				e := newIGTestEnv(t, igEnvOpts{
+					rtWrap: func(base http.RoundTripper) http.RoundTripper {
+						return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+							if req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/media_publish") {
+								publishCalls.Add(1)
+								// Let metafake commit the post so ContainerStatus=PUBLISHED and ListMedia has it,
+								// then return the Meta silent-publish error subcode to the caller.
+								resp, err := base.RoundTrip(req)
+								if err == nil && resp != nil {
+									_ = resp.Body.Close()
+								}
+								return jsonHTTPResponse(req, http.StatusBadRequest, body), nil
+							}
+							return base.RoundTrip(req)
+						})
+					},
+				})
+
+				_, approval := prepareAndApproveIG(t, e, domain.IGPostIntent{
+					IGKind:  domain.IGKindImage,
+					Caption: "silent publish test",
+					Items:   []domain.MediaRef{{URL: "https://media.example.invalid/pic.jpg", Kind: domain.MediaKindImage}},
+				})
+
+				op, err := e.exec.Execute(context.Background(), approval)
+				if err != nil {
+					t.Fatalf("Execute: unexpected error %v", err)
+				}
+				if op.Phase != domain.OUTCOME_UNKNOWN {
+					t.Fatalf("phase after execute = %s, want OUTCOME_UNKNOWN", op.Phase)
+				}
+				if got := publishCalls.Load(); got != 1 {
+					t.Fatalf("media_publish calls after execute = %d, want 1 (never retried)", got)
+				}
+
+				reconciled, err := e.rec.ReconcileOne(context.Background(), op.ID)
+				if err != nil {
+					t.Fatalf("ReconcileOne: %v", err)
+				}
+				if reconciled.Phase != domain.PUBLISHED {
+					t.Fatalf("reconciled phase = %s, want PUBLISHED", reconciled.Phase)
+				}
+				if reconciled.MediaID == "" {
+					t.Errorf("expected non-empty reconciled MediaID")
+				}
+				if got := publishCalls.Load(); got != 1 {
+					t.Errorf("total media_publish calls = %d, want 1 (zero duplicate publish)", got)
+				}
+			})
+		})
+	}
+}
+
+// STORY-24-02: IG container-create 2207032 retry + post-publish permalink 500 fallback.
+func TestFlow_IGContainerCreate_2207032_AndPermalinkFallback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var createCalls atomic.Int32
+		body2207032 := []byte(`{"error":{"message":"Transient container error","type":"OAuthException","code":9007,"error_subcode":2207032,"fbtrace_id":"T_IG_2207032"}}`)
+
+		e := newIGTestEnv(t, igEnvOpts{
+			rtWrap: func(base http.RoundTripper) http.RoundTripper {
+				return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/media") {
+						if createCalls.Add(1) <= 2 {
+							return jsonHTTPResponse(req, http.StatusBadRequest, body2207032), nil
+						}
+					}
+					if req.Method == http.MethodGet && strings.Contains(req.URL.Query().Get("fields"), "permalink") {
+						return jsonHTTPResponse(req, http.StatusInternalServerError, []byte(`{"error":{"message":"Internal error","code":2}}`)), nil
+					}
+					return base.RoundTrip(req)
+				})
+			},
+		})
+
+		_, approval := prepareAndApproveIG(t, e, domain.IGPostIntent{
+			IGKind:  domain.IGKindImage,
+			Caption: "ig retry and permalink fallback",
+			Items:   []domain.MediaRef{{URL: "https://media.example.invalid/ig.jpg", Kind: domain.MediaKindImage}},
+		})
+
+		op, err := e.exec.Execute(context.Background(), approval)
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if op.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED", op.Phase)
+		}
+		if op.MediaID == "" {
+			t.Errorf("expected non-empty MediaID")
+		}
+		if op.Permalink != "" {
+			t.Errorf("Permalink = %q, want empty on permalink 500 fallback", op.Permalink)
+		}
+		if got := createCalls.Load(); got != 3 {
+			t.Errorf("IG container create calls = %d, want 3", got)
+		}
+	})
+}

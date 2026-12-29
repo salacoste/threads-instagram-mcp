@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -318,11 +319,11 @@ func (e *Executor) executeSingleContainer(ctx context.Context, op domain.Operati
 			return nil
 		}
 
-		permalink := fetchPermalinkBestEffort(ctx, e.api, token, mediaID)
+		permalink, warnReason := fetchPermalinkWithWarning(ctx, e.api, token, mediaID)
 		if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
 			domain.PUBLISHING, domain.PUBLISHED,
 			store.OpPatch{MediaID: mediaID, Permalink: permalink},
-			ops.EventDetail{ContainerID: parentID, MediaID: mediaID},
+			ops.EventDetail{ContainerID: parentID, MediaID: mediaID, Reason: warnReason},
 		); err != nil {
 			return err
 		}
@@ -1016,12 +1017,21 @@ func replyToPostIntent(r domain.ReplyIntent) domain.PostIntent {
 }
 
 func fetchPermalinkBestEffort(ctx context.Context, api threads.ThreadsAPI, token, mediaID string) string {
+	p, _ := fetchPermalinkWithWarning(ctx, api, token, mediaID)
+	return p
+}
+
+func fetchPermalinkWithWarning(ctx context.Context, api threads.ThreadsAPI, token, mediaID string) (string, string) {
 	if mediaID == "" {
-		return ""
+		return "", ""
 	}
 	post, err := api.GetPost(ctx, token, mediaID, []string{"id", "permalink"})
 	if err != nil {
-		return ""
+		slog.WarnContext(ctx, "post-publish permalink lookup failed; continuing as PUBLISHED",
+			slog.String("media_id", mediaID),
+			slog.String("warning", "permalink_fetch_failed"),
+		)
+		return "", "permalink_fetch_failed"
 	}
-	return post.Permalink
+	return post.Permalink, ""
 }

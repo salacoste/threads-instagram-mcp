@@ -6,6 +6,7 @@ import (
 
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
 	"github.com/salacoste/threads-instagram-mcp/internal/tools"
 )
 
@@ -69,6 +70,41 @@ func TestIGAvailability_ByProfileAndScopes(t *testing.T) {
 			if got.Available || got.Reason != errs.CodeInvalidArgument {
 				t.Errorf("%s = %+v, want unavailable invalid_argument", tool, got)
 			}
+		}
+	})
+
+	t.Run("unsupported-tools-checked-before-scopes", func(t *testing.T) {
+		prof := instagram.Profile{
+			Name: domain.AuthIGLogin,
+			ToolScopes: map[string][]string{
+				"ig_me":                 {"instagram_business_basic"},
+				"ig_business_discovery": {"instagram_business_basic"}, // even if listed in ToolScopes, UnsupportedTools wins
+			},
+			UnsupportedTools: map[string]string{
+				"ig_business_discovery": "Business Discovery requires fb_login_page or unified profile",
+				"ig_search_hashtag":     "",
+			},
+		}
+		all := []string{"ig_me", "ig_business_discovery", "ig_search_hashtag", "ig_unlisted_tool"}
+		av := tools.IGAvailabilityForProfile(prof, all, []string{"instagram_business_basic"})
+
+		if !av["ig_me"].Available {
+			t.Errorf("ig_me = %+v, want Available=true", av["ig_me"])
+		}
+
+		bd := av["ig_business_discovery"]
+		if bd.Available || bd.Reason != errs.CodeUnsupportedProfile || !strings.Contains(bd.Hint, "fb_login_page") {
+			t.Errorf("ig_business_discovery = %+v, want unsupported_profile with custom hint", bd)
+		}
+
+		ht := av["ig_search_hashtag"]
+		if ht.Available || ht.Reason != errs.CodeUnsupportedProfile || ht.Hint == "" {
+			t.Errorf("ig_search_hashtag = %+v, want unsupported_profile with fallback hint", ht)
+		}
+
+		unlisted := av["ig_unlisted_tool"]
+		if unlisted.Available || unlisted.Reason != errs.CodeUnsupportedProfile || unlisted.Hint == "" {
+			t.Errorf("ig_unlisted_tool = %+v, want unsupported_profile (never silently available)", unlisted)
 		}
 	})
 }

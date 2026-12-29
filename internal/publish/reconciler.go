@@ -355,9 +355,9 @@ func (r *Reconciler) reconcileContainerOp(
 				return failErr
 			}
 
-			permalink := fetchPermalinkBestEffort(persistCtx, r.api, token, mediaID)
+			permalink, warnReason := fetchPermalinkWithWarning(persistCtx, r.api, token, mediaID)
 			var okErr error
-			resultOp, okErr = r.publishReconcile(persistCtx, op, mediaID, permalink, "", rec.ContainerID, stagedIDs)
+			resultOp, okErr = r.publishReconcileWithReason(persistCtx, op, mediaID, permalink, "", rec.ContainerID, warnReason, stagedIDs)
 			return okErr
 
 		case "EXPIRED", "ERROR":
@@ -595,9 +595,9 @@ func (r *Reconciler) reconcileRepostOp(ctx context.Context, op domain.Operation,
 			return failErr
 		}
 
-		permalink := fetchPermalinkBestEffort(persistCtx, r.api, token, repostID)
+		permalink, warnReason := fetchPermalinkWithWarning(persistCtx, r.api, token, repostID)
 		var okErr error
-		resultOp, okErr = r.publishReconcile(persistCtx, op, repostID, permalink, "", "", nil)
+		resultOp, okErr = r.publishReconcileWithReason(persistCtx, op, repostID, permalink, "", "", warnReason, nil)
 		return okErr
 	})
 	if useErr != nil {
@@ -901,6 +901,19 @@ func (r *Reconciler) publishReconcile(
 	mediaID, permalink, containerIDsJSON, containerID string,
 	stagedIDs []string,
 ) (domain.Operation, error) {
+	reason := ""
+	if domain.Kind(op.Kind) == domain.KindIGPublish && strings.TrimSpace(mediaID) != "" && strings.TrimSpace(permalink) == "" {
+		reason = "permalink_fetch_failed"
+	}
+	return r.publishReconcileWithReason(ctx, op, mediaID, permalink, containerIDsJSON, containerID, reason, stagedIDs)
+}
+
+func (r *Reconciler) publishReconcileWithReason(
+	ctx context.Context,
+	op domain.Operation,
+	mediaID, permalink, containerIDsJSON, containerID, reason string,
+	stagedIDs []string,
+) (domain.Operation, error) {
 	patch := store.OpPatch{
 		ContainerIDsJSON: containerIDsJSON,
 		MediaID:          mediaID,
@@ -908,7 +921,7 @@ func (r *Reconciler) publishReconcile(
 	}
 	if err := transitionAndRecord(ctx, r.db, r.clk, r.notifier, r.auditHook, op,
 		domain.OUTCOME_UNKNOWN, domain.PUBLISHED, patch,
-		ops.EventDetail{ContainerID: containerID, MediaID: mediaID},
+		ops.EventDetail{ContainerID: containerID, MediaID: mediaID, Reason: reason},
 	); err != nil {
 		return domain.Operation{}, err
 	}

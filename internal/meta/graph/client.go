@@ -5,15 +5,20 @@ package graph
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
+	"github.com/salacoste/threads-instagram-mcp/internal/obs"
 )
 
 const (
@@ -23,6 +28,11 @@ const (
 	DefaultVersion = "v1.0"
 
 	maxResponseBodyBytes = 10 << 20 // 10 MiB safety cap
+
+	// Safe container-create retry policy for transient Meta subcode 2207032 (STORY-24-02).
+	containerCreateMaxAttempts    = 3
+	containerCreateRetryDelay     = 5 * time.Second
+	subcodeTransientContainerFail = 2207032
 )
 
 // Doer executes an HTTP request. Production code injects an *http.Client;
@@ -33,11 +43,13 @@ type Doer interface {
 
 // Client is the single Meta Graph API transport.
 type Client struct {
-	Doer    Doer
-	BaseURL string
-	Version string
-	Clock   clock.Clock
-	Policy  *RetryPolicy
+	Doer          Doer
+	BaseURL       string
+	Version       string
+	Clock         clock.Clock
+	Policy        *RetryPolicy
+	AppSecret     string
+	AppSecretFunc func() string
 }
 
 func (c *Client) baseURL() string {
@@ -66,6 +78,40 @@ func (c *Client) policy() RetryPolicy {
 		return *c.Policy
 	}
 	return DefaultRetryPolicy
+}
+
+func (c *Client) appSecret() string {
+	if c == nil {
+		return ""
+	}
+	if c.AppSecretFunc != nil {
+		if s := strings.TrimSpace(c.AppSecretFunc()); s != "" {
+			return s
+		}
+	}
+	return strings.TrimSpace(c.AppSecret)
+}
+
+func computeAppSecretProof(secret, token string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write([]byte(token))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func isSafeContainerCreateEndpoint(endpoint string) bool {
+	ep := strings.Trim(strings.TrimSpace(endpoint), "/")
+	if ep == "" {
+		return false
+	}
+	last := ep
+	if idx := strings.LastIndexByte(ep, '/'); idx >= 0 {
+		last = ep[idx+1:]
+	}
+	return last == "media" || last == "threads"
+}
+
+func isTransientContainerCreateSubcode(err *errs.Error) bool {
+	return err != nil && err.Upstream != nil && err.Upstream.Subcode == subcodeTransientContainerFail
 }
 
 // Get sends a GET request to /{version}/{endpoint} and decodes a 2xx JSON body into out.
@@ -121,9 +167,14 @@ func (c *Client) doBody(ctx context.Context, method, endpoint, token string, que
 		return errs.New(errs.CodeInternal, "graph client Doer is nil")
 	}
 
-	rawURL := c.buildURL(endpoint, query)
+	rawURL := c.buildURL(endpoint, token, query)
 	pol := c.policy()
-	attempts := pol.attemptsFor(method)
+	policyAttempts := pol.attemptsFor(method)
+	attempts := policyAttempts
+	safeCreate := strings.EqualFold(method, http.MethodPost) && isSafeContainerCreateEndpoint(endpoint)
+	if safeCreate && attempts < containerCreateMaxAttempts {
+		attempts = containerCreateMaxAttempts
+	}
 	clk := c.clk()
 
 	var lastErr *errs.Error
@@ -134,7 +185,7 @@ func (c *Client) doBody(ctx context.Context, method, endpoint, token string, que
 		}
 		req, err := http.NewRequestWithContext(ctx, method, rawURL, bodyReader)
 		if err != nil {
-			return errs.New(errs.CodeInternal, fmt.Sprintf("build graph request: %v", err))
+			return errs.New(errs.CodeInternal, fmt.Sprintf("build graph request: %s", obs.DefaultRegistry().RedactString(err.Error())))
 		}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -146,8 +197,8 @@ func (c *Client) doBody(ctx context.Context, method, endpoint, token string, que
 
 		resp, err := c.Doer.Do(req)
 		if err != nil {
-			lastErr = errs.New(errs.CodeUnavailable, fmt.Sprintf("graph transport error: %v", err))
-			if attempt+1 < attempts && pol.RetryOnErr && ctx.Err() == nil {
+			lastErr = errs.New(errs.CodeUnavailable, fmt.Sprintf("graph transport error: %s", obs.DefaultRegistry().RedactString(err.Error())))
+			if attempt+1 < policyAttempts && pol.RetryOnErr && ctx.Err() == nil {
 				if sleepErr := clk.Sleep(ctx, pol.delay(attempt, nil, clk.Now())); sleepErr != nil {
 					return lastErr
 				}
@@ -158,8 +209,8 @@ func (c *Client) doBody(ctx context.Context, method, endpoint, token string, que
 
 		body, readErr := readResponseBody(resp)
 		if readErr != nil {
-			lastErr = errs.New(errs.CodeUnavailable, fmt.Sprintf("read graph response: %v", readErr))
-			if attempt+1 < attempts && pol.RetryOnErr && ctx.Err() == nil {
+			lastErr = errs.New(errs.CodeUnavailable, fmt.Sprintf("read graph response: %s", obs.DefaultRegistry().RedactString(readErr.Error())))
+			if attempt+1 < policyAttempts && pol.RetryOnErr && ctx.Err() == nil {
 				if sleepErr := clk.Sleep(ctx, pol.delay(attempt, resp.Header, clk.Now())); sleepErr != nil {
 					return lastErr
 				}
@@ -183,12 +234,20 @@ func (c *Client) doBody(ctx context.Context, method, endpoint, token string, que
 		}
 
 		lastErr = classifyResponse(resp.StatusCode, body, resp.Header, clk.Now())
-		if attempt+1 < attempts && pol.shouldRetryResponse(resp.StatusCode, lastErr) && ctx.Err() == nil {
-			delay := pol.delay(attempt, resp.Header, clk.Now())
-			if sleepErr := clk.Sleep(ctx, delay); sleepErr != nil {
-				return lastErr
+		if attempt+1 < attempts && ctx.Err() == nil {
+			if safeCreate && isTransientContainerCreateSubcode(lastErr) {
+				if sleepErr := clk.Sleep(ctx, containerCreateRetryDelay); sleepErr != nil {
+					return lastErr
+				}
+				continue
 			}
-			continue
+			if attempt+1 < policyAttempts && pol.shouldRetryResponse(resp.StatusCode, lastErr) {
+				delay := pol.delay(attempt, resp.Header, clk.Now())
+				if sleepErr := clk.Sleep(ctx, delay); sleepErr != nil {
+					return lastErr
+				}
+				continue
+			}
 		}
 		return lastErr
 	}
@@ -199,22 +258,38 @@ func (c *Client) doBody(ctx context.Context, method, endpoint, token string, que
 	return errs.New(errs.CodeUnavailable, "graph request failed")
 }
 
-func (c *Client) buildURL(endpoint string, query url.Values) string {
+func (c *Client) buildURL(endpoint, token string, query url.Values) string {
 	ep := strings.TrimLeft(endpoint, "/")
 	base := c.baseURL() + "/" + c.version()
 	if ep != "" {
 		base += "/" + ep
 	}
-	if len(query) == 0 {
+
+	var proof string
+	if token != "" {
+		if secret := c.appSecret(); secret != "" {
+			proof = computeAppSecretProof(secret, token)
+			obs.DefaultRegistry().Register(secret)
+			obs.DefaultRegistry().Register(proof)
+		}
+	}
+
+	if len(query) == 0 && proof == "" {
 		return base
 	}
 	// Never allow access_token in the URL query (I5, OQ-10).
-	clean := make(url.Values, len(query))
+	clean := make(url.Values, len(query)+1)
 	for k, vals := range query {
 		if strings.EqualFold(k, "access_token") {
 			continue
 		}
+		if proof != "" && strings.EqualFold(k, "appsecret_proof") {
+			continue
+		}
 		clean[k] = append([]string(nil), vals...)
+	}
+	if proof != "" {
+		clean.Set("appsecret_proof", proof)
 	}
 	if len(clean) == 0 {
 		return base

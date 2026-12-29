@@ -60,6 +60,11 @@ const (
 	CodePolicyViolation Code = "policy_violation"
 )
 
+// Wave 7 codes (EPIC-24).
+const (
+	CodeUnsupportedProfile Code = "unsupported_profile"
+)
+
 // Category groups codes (architecture section 10).
 type Category string
 

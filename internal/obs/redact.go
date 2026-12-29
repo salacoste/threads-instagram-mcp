@@ -16,23 +16,24 @@ import (
 const RedactedValue = "[REDACTED]"
 
 var denyListKeys = map[string]struct{}{
-	"token":         {},
-	"access_token":  {},
-	"refresh_token": {},
-	"client_secret": {},
-	"app_secret":    {},
-	"secret":        {},
-	"password":      {},
-	"authorization": {},
-	"code":          {},
-	"approval_code": {},
-	"kek":           {},
-	"dek":           {},
-	"hmac_key":      {},
-	"pepper":        {},
+	"token":           {},
+	"access_token":    {},
+	"refresh_token":   {},
+	"client_secret":   {},
+	"app_secret":      {},
+	"appsecret_proof": {},
+	"secret":          {},
+	"password":        {},
+	"authorization":   {},
+	"code":            {},
+	"approval_code":   {},
+	"kek":             {},
+	"dek":             {},
+	"hmac_key":        {},
+	"pepper":          {},
 }
 
-var urlQuerySecretRe = regexp.MustCompile(`(?i)([?&])(access_token|client_secret|code)=([^&#\s"'<>]+)`)
+var urlQuerySecretRe = regexp.MustCompile(`(?i)([?&])(access_token|appsecret_proof|client_secret|code)=([^&#\s"'<>]+)`)
 
 // SecretRegistry is a thread-safe registry of secret values to scrub from logs and JSON payloads.
 type SecretRegistry struct {

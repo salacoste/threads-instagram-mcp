@@ -16,6 +16,8 @@ type graphErrorEnvelope struct {
 
 type graphErrorBody struct {
 	Message   string `json:"message"`
+	UserMsg   string `json:"error_user_msg"`
+	UserTitle string `json:"error_user_title"`
 	Type      string `json:"type"`
 	Code      int    `json:"code"`
 	Subcode   int    `json:"error_subcode"`
@@ -89,6 +91,7 @@ func hasGraphErrorFields(ge *graphErrorBody) bool {
 
 func matchRule(ge *graphErrorBody) (ErrorRule, bool) {
 	msgLower := strings.ToLower(ge.Message)
+	userMsgLower := strings.ToLower(ge.UserMsg)
 	for _, r := range errorTable {
 		if r.Code != 0 && r.Code != ge.Code {
 			continue
@@ -99,8 +102,11 @@ func matchRule(ge *graphErrorBody) (ErrorRule, bool) {
 		if r.Type != "" && !strings.EqualFold(r.Type, ge.Type) {
 			continue
 		}
-		if r.MessageContains != "" && !strings.Contains(msgLower, strings.ToLower(r.MessageContains)) {
-			continue
+		if r.MessageContains != "" {
+			needle := strings.ToLower(r.MessageContains)
+			if !strings.Contains(msgLower, needle) && !strings.Contains(userMsgLower, needle) {
+				continue
+			}
 		}
 		return r, true
 	}

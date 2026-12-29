@@ -309,7 +309,11 @@ func (c *Client) CreateContainer(ctx context.Context, token, userID string, req 
 		form.Set("topic_tag", req.TopicTag)
 	}
 	if req.ReplyControl != "" {
-		form.Set("reply_control", req.ReplyControl)
+		rc, err := ValidateReplyControl(req.ReplyControl)
+		if err != nil {
+			return "", err
+		}
+		form.Set("reply_control", rc)
 	}
 	if req.AltText != "" {
 		form.Set("alt_text", req.AltText)
@@ -317,7 +321,39 @@ func (c *Client) CreateContainer(ctx context.Context, token, userID string, req 
 	if req.LinkAttachment != "" {
 		form.Set("link_attachment", req.LinkAttachment)
 	}
-	if req.Poll != nil {
+	if req.PollAttachment != nil {
+		if strings.ToUpper(strings.TrimSpace(req.MediaType)) != "TEXT" {
+			return "", errs.InvalidArgument("poll_attachment", "poll_attachment requires media_type=TEXT")
+		}
+		if req.GIFAttachment != nil || req.GIF != nil {
+			return "", errs.InvalidArgument("poll_attachment", "poll_attachment cannot be combined with gif_attachment")
+		}
+		if strings.TrimSpace(req.ImageURL) != "" || strings.TrimSpace(req.VideoURL) != "" || len(req.Children) > 0 {
+			return "", errs.InvalidArgument("poll_attachment", "poll_attachment cannot be combined with image, video, or carousel media")
+		}
+		encoded, err := req.PollAttachment.MarshalMetaJSON()
+		if err != nil {
+			return "", err
+		}
+		form.Set("poll_attachment", encoded)
+	}
+	if req.GIFAttachment != nil {
+		if strings.ToUpper(strings.TrimSpace(req.MediaType)) != "TEXT" {
+			return "", errs.InvalidArgument("gif_attachment", "gif_attachment requires media_type=TEXT")
+		}
+		if req.PollAttachment != nil || req.Poll != nil {
+			return "", errs.InvalidArgument("gif_attachment", "gif_attachment cannot be combined with poll_attachment")
+		}
+		if strings.TrimSpace(req.ImageURL) != "" || strings.TrimSpace(req.VideoURL) != "" || len(req.Children) > 0 {
+			return "", errs.InvalidArgument("gif_attachment", "gif_attachment cannot be combined with image, video, or carousel media")
+		}
+		encoded, err := req.GIFAttachment.MarshalMetaJSON()
+		if err != nil {
+			return "", err
+		}
+		form.Set("gif_attachment", encoded)
+	}
+	if req.Poll != nil && req.PollAttachment == nil {
 		pollObj := make(map[string]any, len(req.Poll.Options)+1)
 		optionKeys := []string{"option_a", "option_b", "option_c", "option_d"}
 		for i, opt := range req.Poll.Options {
@@ -334,7 +370,7 @@ func (c *Client) CreateContainer(ctx context.Context, token, userID string, req 
 		}
 		form.Set("poll_attachment", string(b))
 	}
-	if req.GIF != nil {
+	if req.GIF != nil && req.GIFAttachment == nil {
 		gifObj := map[string]string{
 			"gif_id":   req.GIF.ID,
 			"provider": req.GIF.Provider,

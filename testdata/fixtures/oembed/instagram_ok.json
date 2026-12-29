@@ -1,0 +1,20 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/docs/instagram-platform/oembed",
+  "_redacted": true,
+  "_endpoint": "ig_oembed",
+  "_status": 200,
+  "body": {
+    "version": "1.0",
+    "author_name": "studio_inspo",
+    "author_id": "17841400000099901",
+    "provider_name": "Instagram",
+    "provider_url": "https://www.instagram.com/",
+    "title": "Lighting setup breakdown for 9:16 Reels",
+    "thumbnail_url": "https://scontent.cdninstagram.com/v/oembed_thumb_ok.jpg",
+    "thumbnail_width": 640,
+    "thumbnail_height": 800,
+    "media_id": "17900000000012345_17841400000099901",
+    "html": "<blockquote class=\"instagram-media\">Clean caption</blockquote><script async src=\"https://www.instagram.com/embed.js\"></script>"
+  }
+}

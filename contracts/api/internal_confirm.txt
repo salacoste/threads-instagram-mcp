@@ -5,6 +5,7 @@ const ChannelElicitation Channel = "elicitation"
 const ChannelMRTR Channel = "mrtr"
 const ChannelScheduled Channel = "scheduled"
 const ChannelToolCode Channel = "tool_code"
+const ChannelWebStudio Channel = "web_studio"
 const ClassDestructive Class = "destructive"
 const ClassLocal Class = "local"
 const ClassRead Class = "read"
@@ -79,8 +80,24 @@ field StateClaims.Digest string
 field StateClaims.ExpiresAt time.Time
 field StateClaims.OpID string
 field StateClaims.Principal string
+field StudioDecider.Audit *github.com/salacoste/threads-instagram-mcp/internal/audit.Log
+field StudioDecider.Clock github.com/salacoste/threads-instagram-mcp/internal/clock.Clock
+field StudioDecider.DB *github.com/salacoste/threads-instagram-mcp/internal/store.DB
+field StudioDecider.GrantCodec *StateCodec
+field StudioDecider.GrantCodecFn func(ctx context.Context) (*StateCodec, error)
+field StudioDecider.Jobs github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer
+field StudioDecider.Ops PageOps
+field StudioDecision.Decision string
+field StudioDecision.ExpectedDigest string
+field StudioDecision.OpID string
+field StudioDecision.PrincipalID string
+field StudioDecision.ReauthConfirm string
+field StudioDecision.ScheduleAt time.Time
+field StudioDecision.SessionID string
 func AdaptPrincipalLookup(fn func(r *net/http.Request) (principalID string, ok bool), cookieNames ...string) SessionLookup
 func ApprovedJobDedupeKey(opID string) string
+func ClassifyOperation(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) Class
+func DestructiveConfirmPhrase(opID string) string
 func HashToken(raw string) string
 func LoadOrCreateCodePepper(ctx context.Context, vault SecretVault) ([]byte, error)
 func LoadOrCreateStateKey(ctx context.Context, vault SecretVault) ([]byte, error)
@@ -96,6 +113,7 @@ func ParseEra(s string) Era
 func RewrapScheduled(oldCodec *StateCodec, newCodec *StateCodec, grant ScheduledGrant) (ScheduledGrant, error)
 func SealApproved(codec *StateCodec, approval Approval, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (ScheduledGrant, error)
 func SealScheduled(codec *StateCodec, approval Approval, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (ScheduledGrant, error)
+func ShortOpID(opID string) string
 func WithLinkAudit(a *github.com/salacoste/threads-instagram-mcp/internal/audit.Log) LinkOption
 func WithLinkRand(r io.Reader) LinkOption
 method (*Codes) Issue(ctx context.Context, op OpMeta) (string, error)
@@ -104,6 +122,7 @@ method (*LinkIssuer) Consume(ctx context.Context, rawToken string, principalID s
 method (*LinkIssuer) Issue(ctx context.Context, op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (rawToken string, approvalURL string, expiresAt time.Time, err error)
 method (*LinkIssuer) Lookup(ctx context.Context, rawToken string) (LinkRecord, error)
 method (*LinkIssuer) MarkUsed(ctx context.Context, rawToken string) error
+method (*StudioDecider) Decide(ctx context.Context, req StudioDecision) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, github.com/salacoste/threads-instagram-mcp/internal/jobs.JobID, error)
 method (Approval) ApprovedAt() time.Time
 method (Approval) Channel() string
 method (Approval) Digest() string
@@ -156,5 +175,7 @@ type SessionLookupFunc func(r *net/http.Request) (principalID string, sessionID 
 type Source string
 type StateClaims struct
 type StateCodec struct
+type StudioDecider struct
+type StudioDecision struct
 type ToolCodeStore = Codes
 type Transport string

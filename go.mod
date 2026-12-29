@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/bmatcuk/doublestar/v4 v4.10.9
+	github.com/go-pdf/fpdf v0.9.0
 	github.com/golangci/plugin-module-register v0.1.2
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/modelcontextprotocol/go-sdk v1.9.1
@@ -12,6 +13,7 @@ require (
 	github.com/rivo/uniseg v0.4.7
 	github.com/rogpeppe/go-internal v1.16.0
 	github.com/zalando/go-keyring v0.2.9
+	golang.org/x/image v0.49.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/text v0.45.0
 	golang.org/x/tools v0.54.0

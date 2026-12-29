@@ -2,6 +2,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -20,17 +21,22 @@ import (
 
 	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
 	"github.com/salacoste/threads-instagram-mcp/internal/analytics"
+	"github.com/salacoste/threads-instagram-mcp/internal/analytics/pdf"
 	"github.com/salacoste/threads-instagram-mcp/internal/audit"
 	"github.com/salacoste/threads-instagram-mcp/internal/authserver"
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/config"
 	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
+	"github.com/salacoste/threads-instagram-mcp/internal/drafts"
 	"github.com/salacoste/threads-instagram-mcp/internal/idgen"
+	"github.com/salacoste/threads-instagram-mcp/internal/intel"
 	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
 	"github.com/salacoste/threads-instagram-mcp/internal/mcpserver"
+	"github.com/salacoste/threads-instagram-mcp/internal/media/transcode"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/graph"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/oembed"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/threads"
 	"github.com/salacoste/threads-instagram-mcp/internal/obs"
 	"github.com/salacoste/threads-instagram-mcp/internal/ops"
@@ -41,6 +47,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/tools"
 	"github.com/salacoste/threads-instagram-mcp/internal/transport"
 	"github.com/salacoste/threads-instagram-mcp/internal/webhook"
+	"github.com/salacoste/threads-instagram-mcp/internal/webui"
 )
 
 const (
@@ -75,7 +82,7 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 	}
 
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: threads-instagram-mcp <serve|install|call|config show|keys|accounts|audit|breaker|daemon|doctor|--version>")
+		_, _ = fmt.Fprintln(stderr, "usage: threads-instagram-mcp <serve|studio|install|call|config show|keys|accounts|audit|breaker|daemon|doctor|--version>")
 		return 2
 	}
 
@@ -85,6 +92,9 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 			switch args[1] {
 			case "serve":
 				writeServeHelp(stdout)
+				return 0
+			case "studio":
+				WriteStudioHelp(stdout)
 				return 0
 			case "install":
 				writeInstallHelp(stdout)
@@ -128,6 +138,9 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 	case "serve":
 		return runServe(ctx, ver, com, args[1:], env, stdin, stdout, stderr)
 
+	case "studio":
+		return RunStudio(ctx, args[1:], env, stdout, stderr)
+
 	case "install":
 		return runInstall(ctx, args[1:], stdout, stderr)
 
@@ -153,7 +166,7 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 		return runDoctor(ctx, args[1:], env, stdout, stderr)
 
 	default:
-		_, _ = fmt.Fprintf(stderr, "unknown command %q; use one of: serve, install, call, config show, keys, accounts, audit, breaker, daemon, doctor, --version, --help\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "unknown command %q; use one of: serve, studio, install, call, config show, keys, accounts, audit, breaker, daemon, doctor, --version, --help\n", args[0])
 		return 2
 	}
 }
@@ -163,6 +176,7 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "Commands:")
 	_, _ = fmt.Fprintln(w, "  serve            Start the MCP server (local stdio, daemon HTTP, or remote HTTPS)")
+	_, _ = fmt.Fprintln(w, "  studio open      Mint a single-use loopback bootstrap code and open the embedded Web Studio")
 	_, _ = fmt.Fprintln(w, "  install          Configure a local MCP client (claude-desktop, claude-code, cursor, vscode, codex)")
 	_, _ = fmt.Fprintln(w, "  call             Invoke an MCP tool directly from the terminal")
 	_, _ = fmt.Fprintln(w, "  config show      Print effective configuration")
@@ -188,6 +202,10 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --enable-ig-autodm           Enable opt-in Instagram Comment-to-DM automation (requires --enable-ig-dm)")
 	_, _ = fmt.Fprintln(w, "  --remote-stateless-dcr       Enable stateless HMAC Dynamic Client Registration in remote mode")
 	_, _ = fmt.Fprintln(w, "  --enable-mcp-ui              Enable experimental sandboxed ui:// preview resources")
+	_, _ = fmt.Fprintln(w, "  --enable-web-ui              Enable opt-in embedded Web Studio (daemon or remote mode only)")
+	_, _ = fmt.Fprintln(w, "  --ffmpeg-path=PATH           Optional ffmpeg binary path (or 'disabled' for pure-Go fallback)")
+	_, _ = fmt.Fprintln(w, "  --ffprobe-path=PATH          Optional ffprobe binary path")
+	_, _ = fmt.Fprintln(w, "  --media-kit-dir=PATH         Confined local export directory for PDF Media Kits and prepared media")
 	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
 	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
@@ -198,7 +216,7 @@ func writeRootHelp(w io.Writer) {
 }
 
 func writeConfigHelp(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--tools=PROFILE] [--toolsets=LIST] [--readonly] [--dry-run] [--disabled-actions=LIST] [--precreate-lead-minutes=N] [--enable-ig-dm] [--ig-dm-human-agent] [--enable-ig-autodm] [--remote-stateless-dcr] [--enable-mcp-ui] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--tools=PROFILE] [--toolsets=LIST] [--readonly] [--dry-run] [--disabled-actions=LIST] [--precreate-lead-minutes=N] [--enable-ig-dm] [--ig-dm-human-agent] [--enable-ig-autodm] [--remote-stateless-dcr] [--enable-mcp-ui] [--enable-web-ui] [--ffmpeg-path=PATH] [--ffprobe-path=PATH] [--media-kit-dir=PATH] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
 }
 
 func writeServeHelp(w io.Writer) {
@@ -218,6 +236,10 @@ func writeServeHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --enable-ig-autodm           Enable opt-in Instagram Comment-to-DM automation (requires --enable-ig-dm)")
 	_, _ = fmt.Fprintln(w, "  --remote-stateless-dcr       Enable stateless HMAC Dynamic Client Registration in remote mode")
 	_, _ = fmt.Fprintln(w, "  --enable-mcp-ui              Enable experimental sandboxed ui:// preview resources")
+	_, _ = fmt.Fprintln(w, "  --enable-web-ui              Enable opt-in embedded Web Studio (daemon or remote mode only)")
+	_, _ = fmt.Fprintln(w, "  --ffmpeg-path=PATH           Optional ffmpeg binary path (or 'disabled' for pure-Go fallback)")
+	_, _ = fmt.Fprintln(w, "  --ffprobe-path=PATH          Optional ffprobe binary path")
+	_, _ = fmt.Fprintln(w, "  --media-kit-dir=PATH         Confined local export directory for PDF Media Kits and prepared media")
 	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
 	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
@@ -543,6 +565,12 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 
 	logger.Info("server starting", "mode", cfg.Mode, "version", ver, "commit", com)
 
+	if cfg.Mode != "remote" {
+		if n, sErr := transcode.SweepOrphans("", transcode.DefaultOrphanMaxAge); sErr == nil && n > 0 {
+			logger.Info("swept stale transcode orphan directories", "removed", n)
+		}
+	}
+
 	var runErr error
 	switch cfg.Mode {
 	case "local":
@@ -562,6 +590,7 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 			return 2
 		}
 		igBaseURL := strings.TrimSpace(env["THREADS_INSTAGRAM_MCP_META_BASE_URL"])
+		intelStore := intel.NewStore(db, intel.WithClock(clk))
 		acctReg := accounts.NewRegistry(
 			db,
 			tokStore,
@@ -569,7 +598,16 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 			ids,
 			accounts.WithRequiredToolsets(effToolsets),
 			accounts.WithIGBaseURL(igBaseURL),
+			accounts.WithOnDisconnect(func(dCtx context.Context, accountID string) {
+				_, _ = intelStore.PauseByAccount(dCtx, accountID)
+			}),
 		)
+		tc := transcode.NewTranscoder(transcode.Config{
+			Mode:        cfg.Mode,
+			FFmpegPath:  cfg.Media.FFmpegPath,
+			FFprobePath: cfg.Media.FFprobePath,
+		})
+		oembedClient := newOEmbedClient(igBaseURL, clk)
 		srv, initErr := mcpserver.New(mcpserver.Options{
 			Version:         ver,
 			Commit:          com,
@@ -585,6 +623,8 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 			RuploadClient:   newRuploadClient(env),
 			EnableMCPUI:     cfg.EnableMCPUI,
 			IGAutoDMEnabled: cfg.IGDM.AutoDMEnabled,
+			Transcoder:      tc,
+			OEmbed:          oembedClient,
 		})
 		if initErr != nil {
 			_ = db.Close()
@@ -771,6 +811,7 @@ func serveHTTPMode(
 
 	metaBaseURL := strings.TrimSpace(procEnv["THREADS_INSTAGRAM_MCP_META_BASE_URL"])
 	auditLog := audit.NewLog(db, audit.WithClock(clk), audit.WithRegistry(secReg))
+	intelStore := intel.NewStore(db, intel.WithClock(clk), intel.WithAudit(auditLog))
 	tokStore := accounts.NewTokenStore(db, env, clk, secReg)
 	acctReg := accounts.NewRegistry(
 		db,
@@ -779,6 +820,9 @@ func serveHTTPMode(
 		ids,
 		accounts.WithRequiredToolsets(effToolsets),
 		accounts.WithIGBaseURL(metaBaseURL),
+		accounts.WithOnDisconnect(func(dCtx context.Context, accountID string) {
+			_, _ = intelStore.PauseByAccount(dCtx, accountID)
+		}),
 	)
 	thClient := threads.New(&graph.Client{
 		BaseURL:   metaBaseURL,
@@ -877,6 +921,13 @@ func serveHTTPMode(
 		}
 	}
 
+	tc := transcode.NewTranscoder(transcode.Config{
+		Mode:        cfg.Mode,
+		FFmpegPath:  cfg.Media.FFmpegPath,
+		FFprobePath: cfg.Media.FFprobePath,
+	})
+	oembedClient := newOEmbedClient(metaBaseURL, clk)
+
 	srv, err := mcpserver.New(mcpserver.Options{
 		Version:          ver,
 		Commit:           com,
@@ -909,6 +960,8 @@ func serveHTTPMode(
 		RuploadClient:    ruploadClient,
 		EnableMCPUI:      cfg.EnableMCPUI,
 		IGAutoDMEnabled:  cfg.IGDM.AutoDMEnabled,
+		Transcoder:       tc,
+		OEmbed:           oembedClient,
 	})
 	if err != nil {
 		var ke *config.KeyError
@@ -983,6 +1036,34 @@ func serveHTTPMode(
 		analyticsLister,
 		analytics.DefaultRecentMedia,
 	))
+	sched.Register(jobs.KindRetentionPrune, webhook.NewRetentionHandler(db, clk, webhook.DefaultRetention()))
+	intelQuotaGuard := intel.NewQuotaGuard(db, breaker, intel.NewUsageTracker(0), clk, intel.QuotaGuardConfig{})
+	intelSyncer := intel.NewWatchlistSyncer(
+		intelStore,
+		appIntelSyncResolver{accounts: acctReg, threads: thClient},
+		intelQuotaGuard,
+		sched,
+		clk,
+	)
+	sched.Register(jobs.KindIntelWatchlistPoll, intelSyncer.NewJobHandler())
+
+	draftsStore := drafts.NewStore(db, drafts.WithClock(clk))
+	pdfRenderer := pdf.NewFPDFRenderer()
+	studioPDFRenderer := webui.PDFMediaKitRendererFunc(func(rCtx context.Context, kit analytics.MediaKit) ([]byte, error) {
+		var buf bytes.Buffer
+		if _, rErr := pdfRenderer.Render(rCtx, pdf.RenderInput{Kit: kit}, &buf); rErr != nil {
+			return nil, rErr
+		}
+		return buf.Bytes(), nil
+	})
+	studioDecider := &confirm.StudioDecider{
+		DB:         db,
+		Ops:        opsSvc,
+		Jobs:       sched,
+		Audit:      auditLog,
+		Clock:      clk,
+		GrantCodec: &stateCodec,
+	}
 
 	// Build the underlying MCP HTTP handler via an internal mux so we can wrap /mcp with
 	// DaemonGuard (daemon mode) or RSMiddleware (remote mode).
@@ -1031,6 +1112,28 @@ func serveHTTPMode(
 		}
 		mux.Handle("/mcp", transport.DaemonGuard(guardCfg, mcpHandler))
 		mux.Handle("/metrics", obs.MetricsHandler(cfg.Mode, sf.metricsToken, nil))
+		if cfg.WebUI.Enabled {
+			webui.Mount(mux, webui.Deps{
+				Enabled:       true,
+				Mode:          cfg.Mode,
+				DaemonPort:    actualPort,
+				DaemonBearer:  guardCfg.Bearer,
+				ReadOnly:      cfg.ReadOnly,
+				DryRun:        cfg.DryRun,
+				DB:            db,
+				Ops:           opsSvc,
+				Drafts:        draftsStore,
+				Analytics:     analyticsStore,
+				Jobs:          sched,
+				StudioDecider: studioDecider,
+				Audit:         auditLog,
+				CSRFKey:       csrfKey,
+				Vault:         vault,
+				Clock:         clk,
+				Secrets:       secReg,
+				PDFRenderer:   studioPDFRenderer,
+			})
+		}
 
 	case "remote":
 		sessions := authserver.NewSessionStore(db, clk, cfg.PublicURL, secReg)
@@ -1101,6 +1204,29 @@ func serveHTTPMode(
 		mux.Handle("/webhooks/instagram", withRouteMetrics(metrics, "/webhooks/*", whHandler))
 
 		mux.Handle("/metrics", obs.MetricsHandler(cfg.Mode, sf.metricsToken, metricsHandler))
+		if cfg.WebUI.Enabled {
+			webui.Mount(mux, webui.Deps{
+				Enabled:       true,
+				Mode:          cfg.Mode,
+				PublicURL:     cfg.PublicURL,
+				ReadOnly:      cfg.ReadOnly,
+				DryRun:        cfg.DryRun,
+				DB:            db,
+				Ops:           opsSvc,
+				Drafts:        draftsStore,
+				Analytics:     analyticsStore,
+				Jobs:          sched,
+				StudioDecider: studioDecider,
+				Audit:         auditLog,
+				Sessions:      sessions,
+				TokenVerifier: verifier,
+				CSRFKey:       csrfKey,
+				Vault:         vault,
+				Clock:         clk,
+				Secrets:       secReg,
+				PDFRenderer:   studioPDFRenderer,
+			})
+		}
 	}
 
 	schedCtx, cancelSched := context.WithCancel(ctx)
@@ -1496,4 +1622,83 @@ func (d appAutoDMDispatcher) ReplyComment(ctx context.Context, accountID, commen
 		return "", err
 	}
 	return client.ReplyComment(ctx, commentID, text)
+}
+
+func newOEmbedClient(metaBaseURL string, clk clock.Clock) oembed.Client {
+	hc := &http.Client{Timeout: 15 * time.Second}
+	if strings.TrimSpace(metaBaseURL) == "" {
+		return oembed.NewFromDoer(hc)
+	}
+	return oembed.New(
+		&graph.Client{
+			BaseURL: metaBaseURL,
+			Version: oembed.DefaultIGVersion,
+			Doer:    hc,
+			Clock:   clk,
+		},
+		&graph.Client{
+			BaseURL: metaBaseURL,
+			Version: oembed.DefaultThreadsVersion,
+			Doer:    hc,
+			Clock:   clk,
+		},
+	)
+}
+
+type appIntelSyncResolver struct {
+	accounts *accounts.Registry
+	threads  threads.ThreadsAPI
+}
+
+func (r appIntelSyncResolver) ResolveIG(ctx context.Context, principalID, accountID string) (intel.AccountCredentials, instagram.DiscoveryClient, error) {
+	if r.accounts == nil {
+		return intel.AccountCredentials{}, nil, errors.New("accounts registry is not configured")
+	}
+	acct, err := r.accounts.Get(ctx, principalID, accountID)
+	if err != nil {
+		return intel.AccountCredentials{}, nil, err
+	}
+	creds := intel.AccountCredentials{
+		AccountID:   acct.ID,
+		Platform:    intel.PlatformInstagram,
+		MetaUserID:  acct.MetaUserID,
+		AuthProfile: acct.AuthProfile,
+		Handle:      acct.Handle,
+	}
+	if domain.AuthProfile(acct.AuthProfile) == domain.AuthIGLogin {
+		return creds, nil, nil
+	}
+	client, _, err := r.accounts.IGClient(ctx, domain.AccountID(acct.ID))
+	if err != nil {
+		return creds, nil, err
+	}
+	dc, ok := client.(instagram.DiscoveryClient)
+	if !ok {
+		return creds, nil, errors.New("instagram discovery client is not available")
+	}
+	return creds, dc, nil
+}
+
+func (r appIntelSyncResolver) ResolveThreads(ctx context.Context, principalID, accountID string) (intel.AccountCredentials, threads.ThreadsAPI, error) {
+	if r.accounts == nil || r.threads == nil {
+		return intel.AccountCredentials{}, nil, errors.New("threads client or accounts registry is not configured")
+	}
+	acct, err := r.accounts.Get(ctx, principalID, accountID)
+	if err != nil {
+		return intel.AccountCredentials{}, nil, err
+	}
+	var token string
+	if err := r.accounts.Use(ctx, principalID, acct.Ref(), func(_ context.Context, tok accounts.Token) error {
+		token = tok.Value
+		return nil
+	}); err != nil {
+		return intel.AccountCredentials{}, nil, err
+	}
+	return intel.AccountCredentials{
+		AccountID:  acct.ID,
+		Platform:   intel.PlatformThreads,
+		MetaUserID: acct.MetaUserID,
+		Handle:     acct.Handle,
+		Token:      token,
+	}, r.threads, nil
 }

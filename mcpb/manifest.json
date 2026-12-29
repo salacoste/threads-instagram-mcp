@@ -3,7 +3,7 @@
   "manifest_version": "0.2",
   "name": "threads-instagram-mcp",
   "display_name": "Threads & Instagram MCP Server",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Local-first MCP server for Meta Threads and Instagram APIs",
   "author": {
     "name": "salacoste",
@@ -135,6 +135,38 @@
     {
       "name": "ig_autodm_rule_list",
       "description": "List configured Instagram Comment-to-DM webhook rules and delivery counters"
+    },
+    {
+      "name": "media_prepare_video",
+      "description": "Probe and normalize a local video file via optional ffmpeg into a Meta-compliant MP4"
+    },
+    {
+      "name": "media_extract_cover",
+      "description": "Extract a Meta-compliant baseline JPEG cover frame (<= 8 MiB) from a local video"
+    },
+    {
+      "name": "intel_watchlist_manage",
+      "description": "Add, pause, resume, remove, or list principal-scoped Instagram/Threads competitor watchlists"
+    },
+    {
+      "name": "intel_watchlist_sync",
+      "description": "Run quota-guarded official-API longitudinal sync for active competitor watchlists"
+    },
+    {
+      "name": "intel_watchlist_benchmark",
+      "description": "Compute 0-Meta-call longitudinal competitor velocity, cadence, format mix, and outliers"
+    },
+    {
+      "name": "intel_oembed_lookup",
+      "description": "Resolve official Meta oEmbed metadata for allowlisted Instagram or Threads public post URLs"
+    },
+    {
+      "name": "intel_inspiration_manage",
+      "description": "Save, tag/pin, or delete principal-scoped inspiration swipe-file items with optional oEmbed"
+    },
+    {
+      "name": "intel_inspiration_list",
+      "description": "List principal-scoped inspiration swipe-file items with optional json or compact format"
     }
   ]
 }

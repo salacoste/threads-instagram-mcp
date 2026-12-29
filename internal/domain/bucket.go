@@ -10,6 +10,7 @@ const (
 	BucketLocationSearch Bucket = "location_search"
 	BucketKeywordSearch  Bucket = "keyword_search"
 	BucketIGPosts        Bucket = "ig_posts"
+	BucketProfileLookup  Bucket = "profile_lookup"
 )
 
 // String returns the bucket name.
@@ -23,7 +24,8 @@ func (b Bucket) Valid() bool {
 		BucketDeletes,
 		BucketLocationSearch,
 		BucketKeywordSearch,
-		BucketIGPosts:
+		BucketIGPosts,
+		BucketProfileLookup:
 		return true
 	default:
 		return false

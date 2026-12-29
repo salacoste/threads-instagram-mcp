@@ -100,6 +100,8 @@ func Catalog() []Entry {
 	out = append(out, DraftsCatalog()...)
 	out = append(out, AnalyticsCatalog()...)
 	out = append(out, BatchCatalog()...)
+	out = append(out, MediaPrepCatalog()...)
+	out = append(out, IntelCatalog()...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
@@ -710,6 +712,20 @@ func serverDiagnosticsEntry() Entry {
 						"auth_profile": map[string]any{"type": "string"},
 					},
 					"required":             []string{"platform", "handle", "auth_profile"},
+					"additionalProperties": false,
+				},
+				"media_capabilities": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"ffmpeg_available":  map[string]any{"type": "boolean"},
+						"ffprobe_available": map[string]any{"type": "boolean"},
+						"ffmpeg_version":    map[string]any{"type": "string"},
+						"encoders":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+						"preferred_encoder": map[string]any{"type": "string"},
+						"disabled_reason":   map[string]any{"type": "string"},
+						"pdf_export":        map[string]any{"type": "string"},
+					},
+					"required":             []string{"ffmpeg_available", "ffprobe_available", "pdf_export"},
 					"additionalProperties": false,
 				},
 			},
@@ -1520,9 +1536,10 @@ func mediaStageEntry() Entry {
 				"path":         map[string]any{"type": "string"},
 				"url":          map[string]any{"type": "string"},
 				"base64":       map[string]any{"type": "string"},
-				"content_type": map[string]any{"type": "string"},
-				"media_type":   map[string]any{"type": "string"},
-				"account":      map[string]any{"type": "string"},
+				"content_type":    map[string]any{"type": "string"},
+				"media_type":      map[string]any{"type": "string"},
+				"account":         map[string]any{"type": "string"},
+				"convert_to_jpeg": map[string]any{"type": "boolean"},
 			},
 			"additionalProperties": false,
 		},
@@ -1537,6 +1554,7 @@ func mediaStageEntry() Entry {
 				"sha256":          map[string]any{"type": "string"},
 				"state":           map[string]any{"type": "string"},
 				"probe":           probeResultSchema(),
+				"converted_from":  map[string]any{"type": "string"},
 			},
 			"required":             []string{"staged_media_id", "url", "expires_at", "content_type", "bytes", "sha256", "state"},
 			"additionalProperties": false,

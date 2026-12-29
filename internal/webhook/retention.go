@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
+	"github.com/salacoste/threads-instagram-mcp/internal/intel"
 	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
 	"github.com/salacoste/threads-instagram-mcp/internal/store"
 )
@@ -62,6 +63,10 @@ func NewRetentionHandler(db *store.DB, clk clock.Clock, ret Retention) jobs.Hand
 			); err != nil {
 				return jobs.Retry(fmt.Errorf("webhook: prune inbox_items: %w", err))
 			}
+		}
+
+		if _, err := intel.PruneRetention(ctx, db, now); err != nil {
+			return jobs.Retry(fmt.Errorf("webhook: prune intel retention: %w", err))
 		}
 
 		return jobs.Done()

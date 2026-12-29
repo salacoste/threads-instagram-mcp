@@ -13,6 +13,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/config"
 	"github.com/salacoste/threads-instagram-mcp/internal/doctor"
 	"github.com/salacoste/threads-instagram-mcp/internal/media"
+	"github.com/salacoste/threads-instagram-mcp/internal/media/transcode"
 	"github.com/salacoste/threads-instagram-mcp/internal/netguard"
 	"github.com/salacoste/threads-instagram-mcp/internal/obs"
 	"github.com/salacoste/threads-instagram-mcp/internal/secrets"
@@ -48,6 +49,8 @@ type doctorOpts struct {
 	s3SecretKey            string
 	s3PathStyle            string
 	s3InsecureHTTP         bool
+	ffmpegPath             string
+	ffprobePath            string
 	jsonOutput             bool
 }
 
@@ -70,9 +73,9 @@ func runDoctor(ctx context.Context, args []string, env map[string]string, stdout
 	}
 	prober := media.NewProber(nil, clk, proberOpts...)
 
-	// Preserve Wave 2 media-only behavior when --check=media or when media flags
-	// (--media-host, --probe-url, etc.) are passed without an explicit --check=all.
-	if opts.check == "media" || (!opts.checkExplicit && opts.mediaFlagExplicit) {
+	// Preserve Wave 2 media-only behavior when media flags (--media-host, --probe-url, etc.)
+	// are passed without an explicit --check=... filter.
+	if !opts.checkExplicit && opts.mediaFlagExplicit {
 		report := runDoctorMediaCheck(ctx, opts, clk, prober, env)
 
 		if opts.jsonOutput {
@@ -156,6 +159,12 @@ func runDoctorFull(ctx context.Context, opts doctorOpts, clk clock.Clock, prober
 		principal = "local"
 	}
 
+	tc := transcode.NewTranscoder(transcode.Config{
+		Mode:        cfg.Mode,
+		FFmpegPath:  cfg.Media.FFmpegPath,
+		FFprobePath: cfg.Media.FFprobePath,
+	})
+
 	runner := doctor.New(doctor.Deps{
 		Clock:                  clk,
 		Config:                 cfg,
@@ -168,6 +177,7 @@ func runDoctorFull(ctx context.Context, opts doctorOpts, clk clock.Clock, prober
 		PrincipalID:            principal,
 		MediaReport:            mediaReport,
 		MediaProber:            prober,
+		Transcoder:             tc,
 		AllowInsecurePublicURL: opts.allowInsecurePublicURL,
 		Secrets:                secReg,
 	}, doctor.WithCheckFilter(opts.check))
@@ -212,6 +222,12 @@ func buildDoctorConfigArgs(opts doctorOpts) []string {
 	if opts.toolsetsExplicit {
 		args = append(args, "--toolsets="+opts.toolsets)
 	}
+	if opts.ffmpegPath != "" {
+		args = append(args, "--ffmpeg-path="+opts.ffmpegPath)
+	}
+	if opts.ffprobePath != "" {
+		args = append(args, "--ffprobe-path="+opts.ffprobePath)
+	}
 	return args
 }
 
@@ -237,7 +253,7 @@ func (e errKEKProvider) KEK(_ context.Context) (string, []byte, error) {
 }
 
 func writeDoctorHelp(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp doctor [--check=all|media|config|kek|store|accounts|tokens_grant|quota_breakers|audit_chain|remote_security|app-review] [--db-path=PATH] [--db=PATH] [--kek-file=PATH] [--config=PATH] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--toolsets=LIST] [--public-url=URL] [--principal=ID] [--allow-insecure-public-url] [--media-host=self|s3|none] [--media-url=presigned|public] [--probe-url=URL] [--probe-via=URL] [--s3-endpoint=URL] [--s3-bucket=NAME] [--s3-region=REGION] [--s3-access-key=KEY] [--s3-secret-key=SECRET] [--s3-path-style=on|off] [--s3-insecure-http] [--json|--format=json|text] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp doctor [--check=all|media|config|kek|store|accounts|tokens_grant|quota_breakers|audit_chain|remote_security|app-review] [--db-path=PATH] [--db=PATH] [--kek-file=PATH] [--config=PATH] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--toolsets=LIST] [--public-url=URL] [--principal=ID] [--allow-insecure-public-url] [--media-host=self|s3|none] [--media-url=presigned|public] [--probe-url=URL] [--probe-via=URL] [--ffmpeg-path=PATH] [--ffprobe-path=PATH] [--s3-endpoint=URL] [--s3-bucket=NAME] [--s3-region=REGION] [--s3-access-key=KEY] [--s3-secret-key=SECRET] [--s3-path-style=on|off] [--s3-insecure-http] [--json|--format=json|text] [--help|-h]")
 	_, _ = fmt.Fprintln(w, "Exit codes: 0 all checks healthy (warnings allowed), 1 one or more checks failed, 2 invalid flags")
 }
 
@@ -347,6 +363,8 @@ func matchDoctorStringFlag(args []string, idx int, opts *doctorOpts) (string, in
 		{[]string{"s3-access-key"}, &opts.s3AccessKey, false, func() { opts.mediaFlagExplicit = true }},
 		{[]string{"s3-secret-key"}, &opts.s3SecretKey, false, func() { opts.mediaFlagExplicit = true }},
 		{[]string{"s3-path-style"}, &opts.s3PathStyle, true, func() { opts.mediaFlagExplicit = true }},
+		{[]string{"ffmpeg-path"}, &opts.ffmpegPath, false, nil},
+		{[]string{"ffprobe-path"}, &opts.ffprobePath, false, nil},
 	}
 
 	for _, f := range flags {

@@ -37,9 +37,11 @@ const (
 	CodeRule2027Public18 = "rule_2027_public_18plus"
 
 	// Check: media
-	CodeMediaOK          = "media_ok"
-	CodeMediaStageFailed = "media_stage_failed"
-	CodeMediaProbeFailed = "media_probe_failed"
+	CodeMediaOK            = "media_ok"
+	CodeMediaStageFailed   = "media_stage_failed"
+	CodeMediaProbeFailed   = "media_probe_failed"
+	CodeMediaFFmpegOK      = "media_ffmpeg_ok"
+	CodeMediaFFmpegMissing = "media_ffmpeg_missing"
 
 	// Check: quota_breakers
 	CodeQuotaOK        = "quota_ok"
@@ -220,6 +222,18 @@ var catalog = []CodeInfo{
 		Check:       "media",
 		Severity:    StatusFail,
 		FixTemplate: "verify the media URL returns HTTP 200 without redirects; for presigned S3 failures set --media-url=public",
+	},
+	{
+		Code:        CodeMediaFFmpegOK,
+		Check:       "media",
+		Severity:    StatusOK,
+		FixTemplate: "no action required",
+	},
+	{
+		Code:        CodeMediaFFmpegMissing,
+		Check:       "media",
+		Severity:    StatusWarn,
+		FixTemplate: "install ffmpeg and ffprobe (or configure --ffmpeg-path) to enable optional media_prepare_video and media_extract_cover",
 	},
 	{
 		Code:        CodeQuotaOK,

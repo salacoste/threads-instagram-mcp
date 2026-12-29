@@ -501,7 +501,7 @@ func extractBucketUsageAndTotal(bucket domain.Bucket, live domain.LimitSnapshot)
 		return live.ReplyQuotaUsage, live.ReplyQuotaTotal
 	case domain.BucketDeletes:
 		return live.DeleteQuotaUsage, live.DeleteQuotaTotal
-	case domain.BucketLocationSearch, domain.BucketKeywordSearch:
+	case domain.BucketLocationSearch, domain.BucketKeywordSearch, domain.BucketProfileLookup:
 		return 0, 0
 	default:
 		return 0, 0

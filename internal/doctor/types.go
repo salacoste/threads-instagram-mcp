@@ -9,6 +9,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/config"
 	"github.com/salacoste/threads-instagram-mcp/internal/media"
+	"github.com/salacoste/threads-instagram-mcp/internal/media/transcode"
 	"github.com/salacoste/threads-instagram-mcp/internal/obs"
 	"github.com/salacoste/threads-instagram-mcp/internal/quota"
 	"github.com/salacoste/threads-instagram-mcp/internal/secrets"
@@ -106,6 +107,7 @@ type Deps struct {
 	MediaURL                string
 	MediaProber             *media.Prober
 	MediaReport             *media.DoctorReport
+	Transcoder              transcode.Transcoder
 	HTTPClient              HTTPDoer
 	CheckPublicURLReachable bool
 	AllowInsecurePublicURL  bool

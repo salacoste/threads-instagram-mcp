@@ -1,0 +1,51 @@
+# Встроенный Web Studio (`--enable-web-ui`)
+
+*Read in English: [web-studio.md](web-studio.md)*
+
+В `threads-instagram-mcp` (`v1.4.0`) встроен опциональный SPA-интерфейс Web Studio без внешних CDN (`--enable-web-ui`) для визуального подтверждения ожидающих операций, drag-and-drop планирования в календаре, работы с черновиками и выгрузки PDF медиа-китов в один клик.
+
+## Активация по opt-in и loopback bootstrap
+
+Web Studio **отключён по умолчанию**: без флага `--enable-web-ui` маршруты `/studio` и `/api/v1/*` не монтируются и возвращают `404`.
+
+- **Поддерживаемые режимы**: `--mode=daemon --enable-web-ui` и `--mode=remote --enable-web-ui`.
+- **Запрет в stdio-режиме**: `--mode=local --enable-web-ui` завершается ошибкой при запуске, так как режим `stdio` не открывает сетевой сокет.
+- **Запуск одной командой**: в режиме демона команда `threads-instagram-mcp studio open` (поддерживает `--host`, `--port`, `--no-open`, `--db`, `--db-path`, `--kek-file`) выпускает одноразовый 256-битный bootstrap-код на `60` секунд и открывает `/studio`, не передавая bearer-токен демона в URL или истории браузера.
+
+```sh
+# 1. Start the local HTTP daemon with Web Studio enabled
+threads-instagram-mcp serve --mode=daemon --enable-web-ui --bind=127.0.0.1 --port=8765 --kek-file="$HOME/.threads-instagram-mcp/kek.key"
+
+# 2. Mint a single-use 60s bootstrap code and open the Studio in your browser
+threads-instagram-mcp studio open --port=8765 --kek-file="$HOME/.threads-instagram-mcp/kek.key"
+```
+
+## Визуальная очередь одобрения с инвариантом R5 (`StudioDecider`)
+
+Ожидающие подтверждения операции класса `write` и `destructive` отображаются во входящих одобрениях через `confirm.StudioDecider` (`ChannelWebStudio = "web_studio"`):
+
+- **Соблюдение инварианта R5**: объект `confirm.Approval` создаётся строго внутри пакета `internal/confirm` и никогда не покидает его границы.
+- **Блокировка самоподтверждения по Bearer**: решения по одобрению (`POST /api/v1/approvals/{op_id}/decision`) принимаются только при наличии реальной браузерной cookie-сессии человека (`authKindCookie` с непустым `SessionID`) и заголовка `X-CSRF-Token`. Запросы с `Authorization: Bearer` жёстко отклоняются (`human_session_required`).
+- **Привязка к дайджесту и фраза удаления**: каждое решение сверяет `ExpectedDigest` с сохранённым `payload_digest` операции. Для класса `ClassDestructive` дополнительно требуется ввод точной фразы `DELETE <ShortOpID>`.
+
+## Drag-and-Drop календарь, черновики и PDF аналитика
+
+- **Drag-and-Drop календарь** (`GET /api/v1/calendar`, `PATCH /api/v1/calendar/items/{id}/reschedule`): единая шкала запланированных задач Meta и черновиков с целевой датой с наложением слотов `analytics_best_time`. Перетаскивание обновляет дату черновика или переносит допустимую запланированную операцию.
+- **Студия черновиков** (`GET/POST /api/v1/drafts`, `PUT/DELETE /api/v1/drafts/{id}`, `POST /api/v1/drafts/{id}/lint`, `POST /api/v1/drafts/{id}/promote`): редактирование черновиков Threads/Instagram, детерминированный пре-публикационный линтер (UTF-8 лимиты, хештеги, биграммное сходство Жаккара) и отправка в очередь подтверждения.
+- **Аналитика и PDF в 1 клик** (`GET /api/v1/analytics/growth`, `GET /api/v1/analytics/best-time`, `GET /api/v1/analytics/media-kit?format=pdf`, `POST /api/v1/analytics/snapshot`): графики роста, лучшее время публикации и скачивание брендированного PDF медиа-кита в один клик.
+- **Поток SSE в реальном времени** (`GET /api/v1/events`): Server-Sent Events для обновлений очереди, задач и входящих; соединение принудительно закрывается при выходе или истечении сессии.
+
+## Авторизация в daemon и remote и строгая CSP
+
+| Механизм | `--mode=daemon --enable-web-ui` | `--mode=remote --enable-web-ui` |
+|---|---|---|
+| Сетевой интерфейс | Только loopback (`127.0.0.1` / `localhost` / `::1`) | За HTTPS reverse proxy (`--public-url=https://...`) |
+| Вход в браузере | Обмен одноразового `60s` кода -> cookie `tim_studio_sess` (`HttpOnly`, `SameSite=Strict`, TTL `12h`) | OAuth 2.1 сессионная cookie (`authserver.SessionStore`) |
+| CSRF и Origin | Защита от DNS-rebinding по `Host` / `Origin` / `Sec-Fetch-Site` + `http.CrossOriginProtection` + `X-CSRF-Token` | Доверенный origin из `--public-url` + `http.CrossOriginProtection` + `X-CSRF-Token` |
+| Доступ по Bearer | Опциональное чтение/черновики/аналитика; **решения об одобрении заблокированы** | OAuth Bearer с нужным scope для чтения/черновиков/аналитики; **решения об одобрении заблокированы** |
+
+Каждый HTTP-ответ Web Studio содержит строгий заголовок `Content-Security-Policy` без внешних CDN:
+
+```text
+default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+```

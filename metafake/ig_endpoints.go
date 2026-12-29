@@ -75,6 +75,14 @@ func requestHost(r *http.Request) string {
 }
 
 func (c *core) isIGRequest(host string, parts []string, method, tokVal string, query url.Values) bool {
+	if len(parts) == 1 {
+		if parts[0] == "instagram_oembed" {
+			return true
+		}
+		if parts[0] == "oembed" {
+			return false
+		}
+	}
 	if host == igHostInstagram || host == igHostFacebook {
 		return true
 	}
@@ -137,6 +145,8 @@ func (c *core) routeIG(x *exchange) string {
 			return "ig_hashtag_search"
 		case p[0] == "ig_audio" && m == http.MethodGet:
 			return EndpointIGAudioSearch
+		case p[0] == "instagram_oembed" && m == http.MethodGet:
+			return EndpointIGOEmbed
 		case p[0] == "me" && m == http.MethodGet:
 			if ep := routeIGFieldExpansion(x.params.Get("fields")); ep != "" {
 				return ep
@@ -242,12 +252,12 @@ func (c *core) dispatchIG(x *exchange, endpoint, tokenValue string, perr error) 
 		if tok == nil && endpoint == "ig_debug_token" && x.params.Get("input_token") != "" {
 			tok = c.tokens[x.params.Get("input_token")]
 		}
-		if tok == nil || !tok.isIG {
+		if tok == nil || (!tok.isIG && endpoint != EndpointIGOEmbed) {
 			return x.fail("error_token_expired")
 		}
 		x.tok, x.tokenValue = tok, tokenValue
 		x.igAcct = c.igAccounts[tok.acct]
-		if x.igAcct == nil {
+		if x.igAcct == nil && endpoint != EndpointIGOEmbed {
 			return x.fail("error_token_expired")
 		}
 		// Enforce host vs profile routing when called against graph.instagram.com or graph.facebook.com.

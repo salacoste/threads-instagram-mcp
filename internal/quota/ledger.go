@@ -100,7 +100,8 @@ func validateBucket(bucket domain.Bucket) error {
 		domain.BucketDeletes,
 		domain.BucketLocationSearch,
 		domain.BucketKeywordSearch,
-		domain.BucketIGPosts:
+		domain.BucketIGPosts,
+		domain.BucketProfileLookup:
 		return nil
 	default:
 		return fmt.Errorf("quota: unknown bucket %q", bucket)
@@ -363,7 +364,7 @@ func (l *Ledger) Usage(ctx context.Context, accountID string, bucket domain.Buck
 // Allowed for keyword_search and location_search; returns ErrNotCounterBucket for other buckets.
 func (l *Ledger) Record(ctx context.Context, accountID string, bucket domain.Bucket) error {
 	switch bucket {
-	case domain.BucketKeywordSearch, domain.BucketLocationSearch:
+	case domain.BucketKeywordSearch, domain.BucketLocationSearch, domain.BucketProfileLookup:
 		// allowed counter-only / search buckets
 	case domain.BucketPosts, domain.BucketReplies, domain.BucketDeletes, domain.BucketIGPosts:
 		return ErrNotCounterBucket

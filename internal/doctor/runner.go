@@ -16,6 +16,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/media"
+	"github.com/salacoste/threads-instagram-mcp/internal/media/transcode"
 	"github.com/salacoste/threads-instagram-mcp/internal/obs"
 	"github.com/salacoste/threads-instagram-mcp/internal/quota"
 )
@@ -153,7 +154,7 @@ func (r *Runner) Run(ctx context.Context, filter string) Report {
 		if runAll && configFailed {
 			checks = append(checks, skippedCheck("media", "config invalid"))
 		} else {
-			checks = append(checks, r.checkMedia(ctx))
+			checks = append(checks, r.checkMedia(ctx, mode)...)
 		}
 	}
 
@@ -622,7 +623,61 @@ func (r *Runner) checkTokensGrant(accts []accounts.Account) []Check {
 	return findings
 }
 
-func (r *Runner) checkMedia(ctx context.Context) Check {
+func (r *Runner) checkMedia(ctx context.Context, mode string) []Check {
+	out := []Check{r.checkMediaHost(ctx)}
+	if r.deps.Transcoder != nil {
+		out = append(out, r.checkMediaFFmpeg(ctx, mode))
+	}
+	return out
+}
+
+func (r *Runner) checkMediaFFmpeg(ctx context.Context, mode string) Check {
+	info := transcode.DiagnosticsSummary(ctx, r.deps.Transcoder, mode)
+	details := map[string]any{
+		"ffmpeg_available":  info.FFmpegAvailable,
+		"ffprobe_available": info.FFprobeAvailable,
+		"pdf_export":        info.PDFExport,
+	}
+	if info.FFmpegVersion != "" {
+		details["ffmpeg_version"] = info.FFmpegVersion
+	}
+	if len(info.Encoders) > 0 {
+		details["encoders"] = info.Encoders
+	}
+	if info.PreferredEncoder != "" {
+		details["preferred_encoder"] = info.PreferredEncoder
+	}
+	if info.DisabledReason != "" {
+		details["disabled_reason"] = info.DisabledReason
+	}
+	if info.FFmpegAvailable {
+		msg := fmt.Sprintf("optional ffmpeg/ffprobe available (encoder=%s)", info.PreferredEncoder)
+		if info.FFmpegVersion != "" {
+			msg = fmt.Sprintf("optional ffmpeg %s available (encoder=%s)", info.FFmpegVersion, info.PreferredEncoder)
+		}
+		return Check{
+			Name:    "media",
+			Status:  StatusOK,
+			Code:    CodeMediaFFmpegOK,
+			Message: msg,
+			Details: details,
+		}
+	}
+	msg := "optional ffmpeg/ffprobe not available (pure-Go validation and built-in PDF export remain active)"
+	if info.DisabledReason != "" {
+		msg = fmt.Sprintf("optional ffmpeg/ffprobe unavailable (%s); pure-Go validation and built-in PDF export remain active", info.DisabledReason)
+	}
+	return Check{
+		Name:    "media",
+		Status:  StatusWarn,
+		Code:    CodeMediaFFmpegMissing,
+		Message: msg,
+		Hint:    "install ffmpeg and ffprobe (or configure --ffmpeg-path) to enable optional media_prepare_video and media_extract_cover",
+		Details: details,
+	}
+}
+
+func (r *Runner) checkMediaHost(ctx context.Context) Check {
 	var rep media.DoctorReport
 	switch {
 	case r.deps.MediaReport != nil:

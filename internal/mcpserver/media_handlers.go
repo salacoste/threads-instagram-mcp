@@ -2,12 +2,16 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/media"
+	"github.com/salacoste/threads-instagram-mcp/internal/media/convert"
 )
 
 type probeOutput struct {
@@ -41,12 +45,13 @@ func toProbeOutput(p *media.ProbeResult) *probeOutput {
 // ---- media_stage ---------------------------------------------------------------------
 
 type mediaStageArgs struct {
-	Path        string `json:"path"`
-	URL         string `json:"url"`
-	Base64      string `json:"base64"`
-	ContentType string `json:"content_type"`
-	MediaType   string `json:"media_type"`
-	Account     string `json:"account"`
+	Path          string `json:"path"`
+	URL           string `json:"url"`
+	Base64        string `json:"base64"`
+	ContentType   string `json:"content_type"`
+	MediaType     string `json:"media_type"`
+	Account       string `json:"account"`
+	ConvertToJPEG bool   `json:"convert_to_jpeg"`
 }
 
 type mediaStageOutput struct {
@@ -58,6 +63,7 @@ type mediaStageOutput struct {
 	SHA256        string       `json:"sha256"`
 	State         string       `json:"state"`
 	Probe         *probeOutput `json:"probe"`
+	ConvertedFrom string       `json:"converted_from,omitempty"`
 }
 
 func (s *Server) handleMediaStage(ctx context.Context, call Call) (Reply, error) {
@@ -95,19 +101,28 @@ func (s *Server) handleMediaStage(ctx context.Context, call Call) (Reply, error)
 	principal := callMetaFrom(ctx).principal
 
 	var (
-		staged media.StagedMedia
-		err    error
+		staged        media.StagedMedia
+		convertedFrom string
+		err           error
 	)
 	switch {
 	case pathVal != "":
 		if s.opts.Config.Mode == "remote" {
 			return nil, errs.InvalidArgument("path", "local file paths are not allowed in remote mode")
 		}
-		staged, err = s.opts.Stager.StageFile(ctx, principal, pathVal, mediaType)
+		if args.ConvertToJPEG {
+			staged, convertedFrom, err = s.stageConvertedFile(ctx, principal, pathVal, mediaType)
+		} else {
+			staged, err = s.opts.Stager.StageFile(ctx, principal, pathVal, mediaType)
+		}
 	case urlVal != "":
 		staged, err = s.opts.Stager.StageURL(ctx, principal, urlVal, mediaType)
 	default:
-		staged, err = s.opts.Stager.StageBase64(ctx, principal, b64Val, mediaType)
+		if args.ConvertToJPEG {
+			staged, convertedFrom, err = s.stageConvertedBase64(ctx, principal, b64Val, mediaType)
+		} else {
+			staged, err = s.opts.Stager.StageBase64(ctx, principal, b64Val, mediaType)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -122,8 +137,55 @@ func (s *Server) handleMediaStage(ctx context.Context, call Call) (Reply, error)
 		SHA256:        staged.SHA256,
 		State:         string(staged.State),
 		Probe:         toProbeOutput(staged.Probe),
+		ConvertedFrom: convertedFrom,
 	}
 	return Result{Structured: out}, nil
+}
+
+func (s *Server) stageConvertedFile(ctx context.Context, principal, pathVal, mediaType string) (media.StagedMedia, string, error) {
+	abs, err := filepath.Abs(pathVal)
+	if err != nil {
+		return media.StagedMedia{}, "", errs.InvalidArgument("path", fmt.Sprintf("invalid path: %v", err))
+	}
+	// #nosec G304 -- local path is explicitly blocked in remote mode before reaching this helper.
+	f, err := os.Open(abs)
+	if err != nil {
+		return media.StagedMedia{}, "", errs.New(errs.CodeNotFound, fmt.Sprintf("unable to open media file: %v", err))
+	}
+	raw, readErr := convert.ReadLimited(f, media.MaxImageBytes*2)
+	_ = f.Close()
+	if readErr != nil {
+		return media.StagedMedia{}, "", readErr
+	}
+	if _, ok := convert.SniffConvertible(raw); !ok {
+		staged, sErr := s.opts.Stager.StageFile(ctx, principal, pathVal, mediaType)
+		return staged, "", sErr
+	}
+	res, cErr := convert.ToJPEG(raw)
+	if cErr != nil {
+		return media.StagedMedia{}, "", cErr
+	}
+	b64 := base64.StdEncoding.EncodeToString(res.JPEGBytes)
+	staged, sErr := s.opts.Stager.StageBase64(ctx, principal, b64, "image/jpeg")
+	return staged, res.ConvertedFrom, sErr
+}
+
+func (s *Server) stageConvertedBase64(ctx context.Context, principal, b64Val, mediaType string) (media.StagedMedia, string, error) {
+	raw, err := base64.StdEncoding.DecodeString(b64Val)
+	if err != nil {
+		return media.StagedMedia{}, "", errs.InvalidArgument("base64", "invalid base64 payload")
+	}
+	if _, ok := convert.SniffConvertible(raw); !ok {
+		staged, sErr := s.opts.Stager.StageBase64(ctx, principal, b64Val, mediaType)
+		return staged, "", sErr
+	}
+	res, cErr := convert.ToJPEG(raw)
+	if cErr != nil {
+		return media.StagedMedia{}, "", cErr
+	}
+	jpegB64 := base64.StdEncoding.EncodeToString(res.JPEGBytes)
+	staged, sErr := s.opts.Stager.StageBase64(ctx, principal, jpegB64, "image/jpeg")
+	return staged, res.ConvertedFrom, sErr
 }
 
 // ---- media_list ----------------------------------------------------------------------

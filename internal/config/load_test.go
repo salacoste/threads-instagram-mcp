@@ -1062,3 +1062,90 @@ func TestLoad_Wave9OptInFlags(t *testing.T) {
 		}
 	})
 }
+
+func TestLoad_Wave10MediaAndWebUI(t *testing.T) {
+	const (
+		envFFmpeg      = "THREADS_INSTAGRAM_MCP_FFMPEG_PATH"
+		envFFprobe     = "THREADS_INSTAGRAM_MCP_FFPROBE_PATH"
+		envMediaKitDir = "THREADS_INSTAGRAM_MCP_MEDIA_KIT_DIR"
+		envWebUI       = "THREADS_INSTAGRAM_MCP_ENABLE_WEB_UI"
+	)
+
+	t.Run("yaml-env-flag-precedence", func(t *testing.T) {
+		yamlBody := []byte(
+			"mode: daemon\n" +
+				"media:\n  ffmpeg_path: /yaml/ffmpeg\n  ffprobe_path: /yaml/ffprobe\n" +
+				"analytics:\n  media_kit_dir: /yaml/exports\n" +
+				"web_ui:\n  enabled: true\n",
+		)
+		cfg, err := config.Load(config.Sources{File: yamlBody})
+		if err != nil {
+			t.Fatalf("Load(yaml) = %v", err)
+		}
+		if cfg.Media.FFmpegPath != "/yaml/ffmpeg" || cfg.Media.FFprobePath != "/yaml/ffprobe" || cfg.Analytics.MediaKitDir != "/yaml/exports" || !cfg.WebUI.Enabled {
+			t.Fatalf("yaml decoded unexpected config: %+v", cfg)
+		}
+
+		cfg, err = config.Load(config.Sources{
+			File: yamlBody,
+			Env: map[string]string{
+				envFFmpeg:      "/env/ffmpeg",
+				envFFprobe:     "/env/ffprobe",
+				envMediaKitDir: "/env/exports",
+				envWebUI:       "false",
+			},
+		})
+		if err != nil {
+			t.Fatalf("Load(env) = %v", err)
+		}
+		if cfg.Media.FFmpegPath != "/env/ffmpeg" || cfg.Media.FFprobePath != "/env/ffprobe" || cfg.Analytics.MediaKitDir != "/env/exports" || cfg.WebUI.Enabled {
+			t.Fatalf("env override unexpected config: %+v", cfg)
+		}
+
+		cfg, err = config.Load(config.Sources{
+			File: yamlBody,
+			Env: map[string]string{
+				envFFmpeg:      "/env/ffmpeg",
+				envFFprobe:     "/env/ffprobe",
+				envMediaKitDir: "/env/exports",
+				envWebUI:       "false",
+			},
+			Args: []string{
+				"--ffmpeg-path=/flag/ffmpeg",
+				"--ffprobe-path=/flag/ffprobe",
+				"--media-kit-dir=/flag/exports",
+				"--enable-web-ui",
+			},
+		})
+		if err != nil {
+			t.Fatalf("Load(flags) = %v", err)
+		}
+		if cfg.Media.FFmpegPath != "/flag/ffmpeg" || cfg.Media.FFprobePath != "/flag/ffprobe" || cfg.Analytics.MediaKitDir != "/flag/exports" || !cfg.WebUI.Enabled {
+			t.Fatalf("flag override unexpected config: %+v", cfg)
+		}
+	})
+
+	t.Run("reject-web-ui-in-local-mode", func(t *testing.T) {
+		for _, src := range []config.Sources{
+			{Args: []string{"--enable-web-ui"}},
+			{Args: []string{"--mode=local", "--enable-web-ui"}},
+			{Env: map[string]string{envWebUI: "1"}},
+			{File: []byte("web_ui:\n  enabled: true\n")},
+		} {
+			_, err := config.Load(src)
+			var ke *config.KeyError
+			if !errors.As(err, &ke) || ke.Key != "web_ui.enabled" {
+				t.Errorf("Load(%+v) err = %v, want *config.KeyError(web_ui.enabled)", src, err)
+			}
+		}
+	})
+
+	t.Run("allow-web-ui-in-daemon-and-remote", func(t *testing.T) {
+		if cfg, err := config.Load(config.Sources{Args: []string{"--mode=daemon", "--enable-web-ui"}}); err != nil || !cfg.WebUI.Enabled {
+			t.Fatalf("daemon + enable-web-ui: cfg=%+v err=%v", cfg, err)
+		}
+		if cfg, err := config.Load(config.Sources{Args: []string{"--mode=remote", "--public-url=https://studio.example", "--enable-web-ui"}}); err != nil || !cfg.WebUI.Enabled {
+			t.Fatalf("remote + enable-web-ui: cfg=%+v err=%v", cfg, err)
+		}
+	})
+}

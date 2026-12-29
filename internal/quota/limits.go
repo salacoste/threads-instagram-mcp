@@ -29,6 +29,7 @@ var DefaultLimits = Limits{
 	domain.BucketDeletes:        100,
 	domain.BucketLocationSearch: 500,
 	domain.BucketKeywordSearch:  2200,
+	domain.BucketProfileLookup:  1000,
 }
 
 func cloneLimits(src Limits) Limits {

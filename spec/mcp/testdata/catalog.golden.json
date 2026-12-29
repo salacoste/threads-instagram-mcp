@@ -668,7 +668,69 @@
           },
           "type": "array"
         },
+        "brand": {
+          "additionalProperties": false,
+          "properties": {
+            "accent_hex": {
+              "type": "string"
+            },
+            "contact_email": {
+              "type": "string"
+            },
+            "font_path": {
+              "type": "string"
+            },
+            "logo_path": {
+              "type": "string"
+            },
+            "page_size": {
+              "enum": [
+                "A4",
+                "Letter"
+              ],
+              "type": "string"
+            },
+            "rate_card": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "deliverable": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "price": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "deliverable",
+                  "price"
+                ],
+                "type": "object"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "tagline": {
+              "type": "string"
+            },
+            "website_url": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "creator_name": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "markdown",
+            "pdf",
+            "both"
+          ],
           "type": "string"
         },
         "include_demographics": {
@@ -676,6 +738,15 @@
         },
         "include_markdown": {
           "type": "boolean"
+        },
+        "include_pdf_base64": {
+          "type": "boolean"
+        },
+        "include_thumbnails": {
+          "type": "boolean"
+        },
+        "output_path": {
+          "type": "string"
         }
       },
       "type": "object"
@@ -893,6 +964,24 @@
           "type": "string"
         },
         "markdown": {
+          "type": "string"
+        },
+        "pdf_base64": {
+          "type": "string"
+        },
+        "pdf_bytes": {
+          "type": "integer"
+        },
+        "pdf_pages": {
+          "type": "integer"
+        },
+        "pdf_path": {
+          "type": "string"
+        },
+        "pdf_resource_uri": {
+          "type": "string"
+        },
+        "pdf_sha256": {
           "type": "string"
         },
         "top_posts": {
@@ -1408,6 +1497,9 @@
             "threads",
             "instagram"
           ],
+          "type": "string"
+        },
+        "source_inspiration_id": {
           "type": "string"
         },
         "status": {
@@ -4291,6 +4383,875 @@
     }
   },
   {
+    "name": "intel_inspiration_list",
+    "toolset": "intel",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "platform": {
+          "enum": [
+            "instagram",
+            "threads"
+          ],
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "oembed_enriched": {
+                "type": "boolean"
+              },
+              "oembed_meta": {
+                "type": "object"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "platform": {
+                "enum": [
+                  "instagram",
+                  "threads"
+                ],
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "untrusted": {
+                "additionalProperties": false,
+                "properties": {
+                  "author_username": {
+                    "type": "string"
+                  },
+                  "notice": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "untrusted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "untrusted",
+                  "source",
+                  "notice"
+                ],
+                "type": "object"
+              },
+              "updated_at": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "platform",
+              "tags",
+              "oembed_enriched",
+              "pinned",
+              "created_at",
+              "updated_at",
+              "untrusted"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "intel_inspiration_manage",
+    "toolset": "intel",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "save",
+            "tag",
+            "delete"
+          ],
+          "type": "string"
+        },
+        "author_username": {
+          "type": "string"
+        },
+        "enrich_oembed": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "notes": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "platform": {
+          "enum": [
+            "instagram",
+            "threads"
+          ],
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "item": {
+          "additionalProperties": false,
+          "properties": {
+            "created_at": {
+              "type": "string"
+            },
+            "expires_at": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "oembed_enriched": {
+              "type": "boolean"
+            },
+            "oembed_meta": {
+              "type": "object"
+            },
+            "pinned": {
+              "type": "boolean"
+            },
+            "platform": {
+              "enum": [
+                "instagram",
+                "threads"
+              ],
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "untrusted": {
+              "additionalProperties": false,
+              "properties": {
+                "author_username": {
+                  "type": "string"
+                },
+                "notice": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "untrusted": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "untrusted",
+                "source",
+                "notice"
+              ],
+              "type": "object"
+            },
+            "updated_at": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "platform",
+            "tags",
+            "oembed_enriched",
+            "pinned",
+            "created_at",
+            "updated_at",
+            "untrusted"
+          ],
+          "type": "object"
+        },
+        "oembed_enriched": {
+          "type": "boolean"
+        },
+        "oembed_warning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "intel_oembed_lookup",
+    "toolset": "intel",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "author_id": {
+          "type": "string"
+        },
+        "canonical_url": {
+          "type": "string"
+        },
+        "media_id": {
+          "type": "string"
+        },
+        "platform": {
+          "enum": [
+            "instagram",
+            "threads"
+          ],
+          "type": "string"
+        },
+        "thumbnail_height": {
+          "type": "integer"
+        },
+        "thumbnail_url": {
+          "type": "string"
+        },
+        "thumbnail_width": {
+          "type": "integer"
+        },
+        "untrusted": {
+          "additionalProperties": false,
+          "properties": {
+            "author_name": {
+              "type": "string"
+            },
+            "notice": {
+              "type": "string"
+            },
+            "provider_name": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "untrusted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "untrusted",
+            "source",
+            "notice"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "platform",
+        "canonical_url",
+        "untrusted"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "intel_watchlist_benchmark",
+    "toolset": "intel",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "benchmark_account": {
+          "type": "string"
+        },
+        "platform": {
+          "enum": [
+            "instagram",
+            "threads"
+          ],
+          "type": "string"
+        },
+        "watchlist_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 25,
+          "type": "array"
+        },
+        "window_days": {
+          "enum": [
+            7,
+            30,
+            90
+          ],
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cohort": {
+          "type": "object"
+        },
+        "competitors": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "generated_at": {
+          "type": "string"
+        },
+        "own_account": {
+          "type": "object"
+        },
+        "window_days": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window_days",
+        "generated_at",
+        "competitors",
+        "cohort"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "intel_watchlist_manage",
+    "toolset": "intel",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "add",
+            "pause",
+            "resume",
+            "remove",
+            "list"
+          ],
+          "type": "string"
+        },
+        "cadence_hours": {
+          "maximum": 168,
+          "minimum": 6,
+          "type": "integer"
+        },
+        "platform": {
+          "enum": [
+            "instagram",
+            "threads"
+          ],
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "paused",
+            "error"
+          ],
+          "type": "string"
+        },
+        "target_username": {
+          "type": "string"
+        },
+        "watchlist_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "watchlist": {
+          "additionalProperties": false,
+          "properties": {
+            "account_id": {
+              "type": "string"
+            },
+            "cadence_hours": {
+              "type": "integer"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "last_error": {
+              "type": "string"
+            },
+            "last_synced_at": {
+              "type": "string"
+            },
+            "next_sync_at": {
+              "type": "string"
+            },
+            "platform": {
+              "enum": [
+                "instagram",
+                "threads"
+              ],
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "active",
+                "paused",
+                "error"
+              ],
+              "type": "string"
+            },
+            "target_username": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "account_id",
+            "platform",
+            "target_username",
+            "status",
+            "cadence_hours",
+            "created_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "watchlists": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "cadence_hours": {
+                "type": "integer"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "last_error": {
+                "type": "string"
+              },
+              "last_synced_at": {
+                "type": "string"
+              },
+              "next_sync_at": {
+                "type": "string"
+              },
+              "platform": {
+                "enum": [
+                  "instagram",
+                  "threads"
+                ],
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "active",
+                  "paused",
+                  "error"
+                ],
+                "type": "string"
+              },
+              "target_username": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "account_id",
+              "platform",
+              "target_username",
+              "status",
+              "cadence_hours",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "intel_watchlist_sync",
+    "toolset": "intel",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "type": "boolean"
+        },
+        "platform": {
+          "enum": [
+            "instagram",
+            "threads"
+          ],
+          "type": "string"
+        },
+        "watchlist_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "deferred": {
+          "type": "integer"
+        },
+        "errors": {
+          "type": "integer"
+        },
+        "outcomes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "defer_reason": {
+                "type": "string"
+              },
+              "defer_until": {
+                "type": "string"
+              },
+              "deferred": {
+                "type": "boolean"
+              },
+              "error_code": {
+                "type": "string"
+              },
+              "error_message": {
+                "type": "string"
+              },
+              "fallback_used": {
+                "type": "boolean"
+              },
+              "followers_count": {
+                "type": "integer"
+              },
+              "media_count": {
+                "type": "integer"
+              },
+              "next_sync_at": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "snapshot_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "target_username": {
+                "type": "string"
+              },
+              "watchlist_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "watchlist_id",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "synced": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase",
+        "synced",
+        "deferred",
+        "errors",
+        "outcomes"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "media_extract_cover",
+    "toolset": "media.prep",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "auto_stage": {
+          "type": "boolean"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "max_width": {
+          "maximum": 2048,
+          "minimum": 160,
+          "type": "integer"
+        },
+        "output_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "strategy": {
+          "enum": [
+            "offset",
+            "start",
+            "middle",
+            "thumbnail"
+          ],
+          "type": "string"
+        },
+        "timestamp_ms": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ffmpeg_command_hint": {
+          "type": "string"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "output_path": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "quality": {
+          "type": "integer"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "staged_media_id": {
+          "type": "string"
+        },
+        "staged_url": {
+          "type": "string"
+        },
+        "timestamp_ms": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "media_list",
     "toolset": "media",
     "class": "local",
@@ -4413,6 +5374,108 @@
     }
   },
   {
+    "name": "media_prepare_video",
+    "toolset": "media.prep",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_hwaccel": {
+          "type": "boolean"
+        },
+        "aspect_mode": {
+          "enum": [
+            "crop",
+            "pad_blur",
+            "pad_black",
+            "preserve"
+          ],
+          "type": "string"
+        },
+        "auto_stage": {
+          "type": "boolean"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "fast_remux": {
+          "type": "boolean"
+        },
+        "max_output_bytes": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "output_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "target": {
+          "enum": [
+            "ig_reel",
+            "ig_story",
+            "ig_carousel",
+            "threads_video"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "elapsed_ms": {
+          "type": "integer"
+        },
+        "encoder_used": {
+          "type": "string"
+        },
+        "ffmpeg_command_hint": {
+          "type": "string"
+        },
+        "input_probe": {
+          "type": "object"
+        },
+        "output_path": {
+          "type": "string"
+        },
+        "output_probe": {
+          "type": "object"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "staged_media_id": {
+          "type": "string"
+        },
+        "staged_url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "phase"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "media_release",
     "toolset": "media",
     "class": "local",
@@ -4478,6 +5541,9 @@
         "content_type": {
           "type": "string"
         },
+        "convert_to_jpeg": {
+          "type": "boolean"
+        },
         "media_type": {
           "type": "string"
         },
@@ -4497,6 +5563,9 @@
           "type": "integer"
         },
         "content_type": {
+          "type": "string"
+        },
+        "converted_from": {
           "type": "string"
         },
         "expires_at": {
@@ -5149,6 +6218,41 @@
           "required": [
             "host",
             "last_probe"
+          ],
+          "type": "object"
+        },
+        "media_capabilities": {
+          "additionalProperties": false,
+          "properties": {
+            "disabled_reason": {
+              "type": "string"
+            },
+            "encoders": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "ffmpeg_available": {
+              "type": "boolean"
+            },
+            "ffmpeg_version": {
+              "type": "string"
+            },
+            "ffprobe_available": {
+              "type": "boolean"
+            },
+            "pdf_export": {
+              "type": "string"
+            },
+            "preferred_encoder": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ffmpeg_available",
+            "ffprobe_available",
+            "pdf_export"
           ],
           "type": "object"
         },

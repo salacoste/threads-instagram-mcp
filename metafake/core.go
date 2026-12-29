@@ -588,6 +588,8 @@ func (c *core) route(x *exchange) string {
 			return "debug_token"
 		case p[0] == "keyword_search" && m == http.MethodGet:
 			return "keyword_search"
+		case p[0] == "oembed" && m == http.MethodGet:
+			return EndpointThreadsOEmbed
 		case m == http.MethodDelete:
 			return "delete"
 		case m == http.MethodGet:

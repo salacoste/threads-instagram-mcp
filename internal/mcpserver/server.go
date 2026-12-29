@@ -27,7 +27,9 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
 	"github.com/salacoste/threads-instagram-mcp/internal/media"
+	"github.com/salacoste/threads-instagram-mcp/internal/media/transcode"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/oembed"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/threads"
 	"github.com/salacoste/threads-instagram-mcp/internal/obs"
 	"github.com/salacoste/threads-instagram-mcp/internal/ops"
@@ -150,6 +152,10 @@ type Options struct {
 	// Optional Wave 9 opt-in flags (mirrored with Config.EnableMCPUI and Config.IGDM.AutoDMEnabled).
 	EnableMCPUI     bool
 	IGAutoDMEnabled bool
+
+	// Optional Wave 10 dependencies (ffmpeg media prep and Meta oEmbed lookup).
+	Transcoder transcode.Transcoder
+	OEmbed     oembed.Client
 }
 
 // Stats is a snapshot of server-wide counters.
@@ -488,6 +494,11 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	m["threads_list_replies"] = s.handleThreadsListReplies
 	m["threads_me"] = s.handleThreadsMe
 	m["threads_search"] = s.handleThreadsSearch
+	m["media_prepare_video"] = s.handleMediaPrepareVideo
+	m["media_extract_cover"] = s.handleMediaExtractCover
+	for name, h := range s.IntelHandlers() {
+		m[name] = h
+	}
 	if !wave2 {
 		return m
 	}
@@ -1084,6 +1095,7 @@ type serverDiagnosticsOutput struct {
 	Confirm               *diagConfirm               `json:"confirm,omitempty"`
 	DMStatus              *diagDMStatus              `json:"dm_status,omitempty"`
 	DefaultAccountSummary *diagDefaultAccountSummary `json:"default_account_summary,omitempty"`
+	MediaCapabilities     *transcode.DiagnosticsInfo `json:"media_capabilities,omitempty"`
 }
 
 const igDMSetupDocURL = "docs/guides/instagram-dms.md"
@@ -1234,6 +1246,12 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 		copy(disabledActions, s.disabledActions)
 	}
 
+	var mediaCaps *transcode.DiagnosticsInfo
+	if s.hasExplicitTranscoder() {
+		info := transcode.DiagnosticsSummary(ctx, s.transcoder(), s.opts.Config.Mode)
+		mediaCaps = &info
+	}
+
 	out := serverDiagnosticsOutput{
 		Version:         s.opts.Version,
 		Commit:          s.opts.Commit,
@@ -1258,6 +1276,7 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 			SetupDocURL:       igDMSetupDocURL,
 		},
 		DefaultAccountSummary: defaultAcctSummary,
+		MediaCapabilities:     mediaCaps,
 	}
 
 	b, err := json.Marshal(out)

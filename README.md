@@ -29,7 +29,7 @@ npx -y threads-instagram-mcp serve --mode=local
 ### Docker
 
 ```sh
-docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.0.2 serve --mode=local
+docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.0.3 serve --mode=local
 ```
 
 ### Homebrew (macOS / Linux)

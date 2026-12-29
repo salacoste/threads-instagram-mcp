@@ -893,6 +893,7 @@ func TestDist_ServerJSON_VersionsConsistent(t *testing.T) {
 		Version  string `json:"version"`
 		Packages []struct {
 			RegistryType string `json:"registryType"`
+			Identifier   string `json:"identifier"`
 			Version      string `json:"version"`
 		} `json:"packages"`
 	}
@@ -921,6 +922,18 @@ func TestDist_ServerJSON_VersionsConsistent(t *testing.T) {
 		t.Errorf("mcpb/manifest.json version = %q, want %q", mcpbPkg.Version, srv.Version)
 	}
 	for i, p := range srv.Packages {
+		if p.RegistryType == "oci" {
+			// MCP Registry schema forbids a separate version field on OCI packages;
+			// the tag must be embedded in identifier (e.g. image:1.0.3).
+			if p.Version != "" {
+				t.Errorf("server.json packages[%d] (oci) must not set version field, got %q", i, p.Version)
+			}
+			wantSuffix := ":" + srv.Version
+			if !strings.HasSuffix(p.Identifier, wantSuffix) {
+				t.Errorf("server.json packages[%d] (oci) identifier = %q, want suffix %q", i, p.Identifier, wantSuffix)
+			}
+			continue
+		}
 		if p.Version != srv.Version {
 			t.Errorf("server.json packages[%d] (%s) version = %q, want %q", i, p.RegistryType, p.Version, srv.Version)
 		}

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-29
+
+### Fixed
+- **MCP Registry Manifest (`server.json`)**: Removed the disallowed `version` field from the OCI package entry (keeping the tag embedded in `identifier: ghcr.io/salacoste/threads-instagram-mcp:1.0.3`) to satisfy live MCP Registry validation, and aligned `spec/dist` schema tests accordingly.
+
 ## [1.0.2] - 2026-12-29
 
 ### Fixed
@@ -54,7 +59,8 @@ Initial open-source release of **Threads & Instagram MCP Server** (`io.github.sa
 ### Notes
 - **MCP Tasks (`EPIC-19`)**: Deferred pending upstream `modelcontextprotocol/go-sdk#626` (`docs/spikes/S-tasks-go-sdk.md`). Operations remain accessible via `op_id`, `operation_get`, and `threads-instagram-mcp://operations/{id}`.
 
-[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/salacoste/threads-instagram-mcp/releases/tag/v1.0.0

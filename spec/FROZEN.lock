@@ -225,8 +225,8 @@ files:
   sha256:d34229357ce61c9a1ebc6742226d0226f698f70960fa05690b424f93f8f81f1a  spec/cli/testdata/keys_rotate.txtar
   sha256:2e9fe5f0b62cedbb32ee3ff9df78a8019e929abc568d4f88279ba48d9d621752  spec/cli/testdata/serve_unknown_mode.txtar
   sha256:aea0b837cfc14d790e4db9945e2be0beac51d7971ff51760329d025d97ef5ac1  spec/cli/testdata/version.txtar
-  sha256:edfb8813167731ed0b6fa3da4af6ce9271ae4e359f7395146735f17f07dd2f66  spec/dist/dist_test.go
-  sha256:e2bf2a943b2cc64cff5c6d2df9982eb1ed7198bd653fd4a6dcb4b40a38346d42  spec/dist/testdata/server.schema.json
+  sha256:1fe0e1fa3414e6c99e368a71a3752478a5e0e49f8e80f2331faa4aefe4a00078  spec/dist/dist_test.go
+  sha256:983b822cef73fd7bb9c862feadb7df1bd57ee73a7dd7f9024e42d6e16767c0b7  spec/dist/testdata/server.schema.json
   sha256:33ba6f027fe5dc909e1ef7356921148de8a3d8f0a303a92c2ac79d91a76cd182  spec/docs/checklist_test.go
   sha256:a9b7cd785e8a3b0ff8e6a8df32a064bb83eaf26045f72cc72a6f9e47fa7f362c  spec/docs/clients_test.go
   sha256:37d1fafe147dcba35cba358c683d0d1dab7b353900cd5d599ebe9ef268302c5d  spec/docs/confirm_test.go

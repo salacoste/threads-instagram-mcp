@@ -51,7 +51,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["registryType", "identifier", "version", "transport"],
+        "required": ["registryType", "identifier", "transport"],
         "properties": {
           "registryType": {
             "type": "string",

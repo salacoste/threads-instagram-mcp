@@ -60,6 +60,8 @@ const ToolsetDrafts untyped string = "drafts"
 const ToolsetIGDM untyped string = "ig.dm"
 const ToolsetIGModeration untyped string = "ig.moderation"
 const ToolsetInsights untyped string = "insights"
+const ToolsetIntel untyped string = "intel"
+const ToolsetMediaPrep untyped string = "media.prep"
 const ToolsetThreadsModeration untyped string = "threads.moderation"
 field Annotations.DestructiveHint bool
 field Annotations.IdempotentHint bool
@@ -177,11 +179,61 @@ field IGToggleCommentsArgs.Account string
 field IGToggleCommentsArgs.CommentEnabled bool
 field IGToggleCommentsArgs.DryRun bool
 field IGToggleCommentsArgs.MediaID string
+field IntelInspirationListArgs.Cursor string
+field IntelInspirationListArgs.Format string
+field IntelInspirationListArgs.Limit int
+field IntelInspirationListArgs.Pinned *bool
+field IntelInspirationListArgs.Platform string
+field IntelInspirationListArgs.Tag string
+field IntelInspirationManageArgs.Account string
+field IntelInspirationManageArgs.Action string
+field IntelInspirationManageArgs.AuthorUsername string
+field IntelInspirationManageArgs.EnrichOEmbed bool
+field IntelInspirationManageArgs.HasTags bool
+field IntelInspirationManageArgs.ID string
+field IntelInspirationManageArgs.Notes *string
+field IntelInspirationManageArgs.Pinned *bool
+field IntelInspirationManageArgs.Platform string
+field IntelInspirationManageArgs.Tags []string
+field IntelInspirationManageArgs.Title string
+field IntelInspirationManageArgs.URL string
+field IntelOEmbedLookupArgs.Account string
+field IntelOEmbedLookupArgs.URL string
+field IntelWatchlistBenchmarkArgs.BenchmarkAccount string
+field IntelWatchlistBenchmarkArgs.Platform string
+field IntelWatchlistBenchmarkArgs.WatchlistIDs []string
+field IntelWatchlistBenchmarkArgs.WindowDays int
+field IntelWatchlistManageArgs.Account string
+field IntelWatchlistManageArgs.Action string
+field IntelWatchlistManageArgs.CadenceHours int
+field IntelWatchlistManageArgs.Platform string
+field IntelWatchlistManageArgs.Status string
+field IntelWatchlistManageArgs.TargetUsername string
+field IntelWatchlistManageArgs.WatchlistID string
+field IntelWatchlistSyncArgs.DryRun bool
+field IntelWatchlistSyncArgs.Platform string
+field IntelWatchlistSyncArgs.WatchlistID string
 field MediaDTO.AltText string "json:\"alt_text,omitempty\""
 field MediaDTO.Kind string "json:\"kind,omitempty\""
 field MediaDTO.SHA256 string "json:\"sha256,omitempty\""
 field MediaDTO.StagedID string "json:\"staged_id,omitempty\""
 field MediaDTO.URL string "json:\"url,omitempty\""
+field MediaExtractCoverArgs.AutoStage bool
+field MediaExtractCoverArgs.DryRun bool
+field MediaExtractCoverArgs.MaxWidth int
+field MediaExtractCoverArgs.OutputPath string
+field MediaExtractCoverArgs.Path string
+field MediaExtractCoverArgs.Strategy string
+field MediaExtractCoverArgs.TimestampMS int64
+field MediaPrepareVideoArgs.AllowHWAccel bool
+field MediaPrepareVideoArgs.AspectMode string
+field MediaPrepareVideoArgs.AutoStage bool
+field MediaPrepareVideoArgs.DryRun bool
+field MediaPrepareVideoArgs.FastRemux bool
+field MediaPrepareVideoArgs.MaxOutputBytes int64
+field MediaPrepareVideoArgs.OutputPath string
+field MediaPrepareVideoArgs.Path string
+field MediaPrepareVideoArgs.Target string
 field PollDTO.DurationSeconds int "json:\"duration_seconds,omitempty\""
 field PollDTO.Options []string "json:\"options,omitempty\""
 field PostDTO.Account string "json:\"account,omitempty\""
@@ -256,6 +308,8 @@ func IGAutoDMCatalog() []Entry
 func IGAvailability(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile, scopes []string) map[string]Availability
 func IGAvailabilityForProfile(prof github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Profile, toolNames []string, scopes []string) map[string]Availability
 func IGDMCatalog() []Entry
+func IntelCatalog() []Entry
+func MediaPrepCatalog() []Entry
 func NormalizeIGHashtag(raw string) (string, error)
 func ParseChain(dto ChainDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ChainIntent, error)
 func ParseIGAutoDMRuleList(raw encoding/json.RawMessage) (IGAutoDMRuleListArgs, error)
@@ -284,6 +338,14 @@ func ParseIGRespondCollabInviteArgs(raw encoding/json.RawMessage) (IGRespondColl
 func ParseIGSearchAudio(raw map[string]any) (IGSearchAudioArgs, error)
 func ParseIGSearchHashtagArgs(raw encoding/json.RawMessage) (IGSearchHashtagArgs, error)
 func ParseIGToggleCommentsArgs(raw encoding/json.RawMessage) (IGToggleCommentsArgs, error)
+func ParseIntelInspirationListArgs(raw encoding/json.RawMessage) (IntelInspirationListArgs, error)
+func ParseIntelInspirationManageArgs(raw encoding/json.RawMessage) (IntelInspirationManageArgs, error)
+func ParseIntelOEmbedLookupArgs(raw encoding/json.RawMessage) (IntelOEmbedLookupArgs, error)
+func ParseIntelWatchlistBenchmarkArgs(raw encoding/json.RawMessage) (IntelWatchlistBenchmarkArgs, error)
+func ParseIntelWatchlistManageArgs(raw encoding/json.RawMessage) (IntelWatchlistManageArgs, error)
+func ParseIntelWatchlistSyncArgs(raw encoding/json.RawMessage) (IntelWatchlistSyncArgs, error)
+func ParseMediaExtractCoverArgs(raw encoding/json.RawMessage, remoteMode bool) (MediaExtractCoverArgs, error)
+func ParseMediaPrepareVideoArgs(raw encoding/json.RawMessage, remoteMode bool) (MediaPrepareVideoArgs, error)
 func ParsePost(dto PostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.PostIntent, error)
 func ParseReply(dto ReplyDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ReplyIntent, error)
 func ParseRepost(dto RepostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.RepostIntent, error)
@@ -324,7 +386,15 @@ type IGRespondCollabInviteArgs struct
 type IGSearchAudioArgs struct
 type IGSearchHashtagArgs struct
 type IGToggleCommentsArgs struct
+type IntelInspirationListArgs struct
+type IntelInspirationManageArgs struct
+type IntelOEmbedLookupArgs struct
+type IntelWatchlistBenchmarkArgs struct
+type IntelWatchlistManageArgs struct
+type IntelWatchlistSyncArgs struct
 type MediaDTO struct
+type MediaExtractCoverArgs struct
+type MediaPrepareVideoArgs struct
 type PollDTO struct
 type PostDTO struct
 type ReplyDTO struct

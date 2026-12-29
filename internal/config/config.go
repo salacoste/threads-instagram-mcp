@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -15,12 +16,16 @@ import (
 const EnvPrefix = "THREADS_INSTAGRAM_MCP_"
 
 const (
-	defaultMode     = "local"
-	defaultLogLevel = "info"
+	defaultMode               = "local"
+	defaultLogLevel           = "info"
+	defaultMissedGraceMinutes = 60
+	minMissedGraceMinutes     = 1
+	maxMissedGraceMinutes     = 1440
 
-	hintMode     = "use one of: local, daemon, remote"
-	hintLogLevel = "use one of: debug, info, warn, error"
-	hintBool     = "use one of: true, false, 1, 0"
+	hintMode               = "use one of: local, daemon, remote"
+	hintLogLevel           = "use one of: debug, info, warn, error"
+	hintBool               = "use one of: true, false, 1, 0"
+	hintMissedGraceMinutes = "use an integer between 1 and 1440"
 )
 
 // IGDM configures Instagram Direct Messaging (STORY-20-02).
@@ -29,16 +34,22 @@ type IGDM struct {
 	HumanAgentEnabled bool `json:"human_agent_enabled"`
 }
 
-// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM).
+// Scheduler configures background scheduled-job execution (STORY-21-02 / FR-203).
+type Scheduler struct {
+	MissedGraceMinutes int `json:"missed_grace_minutes"`
+}
+
+// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler).
 type Config struct {
-	Mode      string   `json:"mode"`       // local | daemon | remote
-	LogLevel  string   `json:"log_level"`  // debug | info | warn | error
-	Toolsets  []string `json:"toolsets"`   // enabled toolsets
-	ReadOnly  bool     `json:"readonly"`   // refuse every write tool
-	PublicURL string   `json:"public_url"` // required for mode remote
-	DBPath    string   `json:"db_path"`
-	Config    string   `json:"config"` // path of the config file, if any
-	IGDM      IGDM     `json:"ig_dm,omitempty"`
+	Mode      string    `json:"mode"`       // local | daemon | remote
+	LogLevel  string    `json:"log_level"`  // debug | info | warn | error
+	Toolsets  []string  `json:"toolsets"`   // enabled toolsets
+	ReadOnly  bool      `json:"readonly"`   // refuse every write tool
+	PublicURL string    `json:"public_url"` // required for mode remote
+	DBPath    string    `json:"db_path"`
+	Config    string    `json:"config"` // path of the config file, if any
+	IGDM      IGDM      `json:"ig_dm,omitempty"`
+	Scheduler Scheduler `json:"scheduler,omitempty"`
 }
 
 // Warnings returns non-fatal configuration warnings (for example requesting toolset ig.dm
@@ -91,6 +102,9 @@ func Load(src Sources) (Config, error) {
 	cfg := Config{
 		Mode:     defaultMode,
 		LogLevel: defaultLogLevel,
+		Scheduler: Scheduler{
+			MissedGraceMinutes: defaultMissedGraceMinutes,
+		},
 	}
 
 	if err := applyFile(&cfg, src.File); err != nil {
@@ -187,11 +201,15 @@ func applyFile(cfg *Config, raw []byte) error {
 			if err := decodeYAMLIGDM(&cfg.IGDM, valNode); err != nil {
 				return err
 			}
+		case "scheduler":
+			if err := decodeYAMLScheduler(&cfg.Scheduler, valNode); err != nil {
+				return err
+			}
 		default:
 			return &KeyError{
 				Key:   key,
 				Value: valNode.Value,
-				Hint:  "unknown configuration key; allowed keys: mode, log_level, toolsets, readonly, public_url, db, db_path, config, ig_dm",
+				Hint:  "unknown configuration key; allowed keys: mode, log_level, toolsets, readonly, public_url, db, db_path, config, ig_dm, scheduler",
 			}
 		}
 	}
@@ -235,9 +253,51 @@ func decodeYAMLIGDM(dst *IGDM, n *yaml.Node) error {
 	return nil
 }
 
+func decodeYAMLScheduler(dst *Scheduler, n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return &KeyError{Key: "scheduler", Hint: "scheduler must be a YAML mapping with keys: missed_grace_minutes"}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		subKey := n.Content[i].Value
+		subVal := n.Content[i+1]
+		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
+			if subKey != "missed_grace_minutes" {
+				return &KeyError{Key: "scheduler." + subKey, Hint: "unknown configuration key"}
+			}
+			continue
+		}
+		switch subKey {
+		case "missed_grace_minutes":
+			v, err := decodeYAMLInt("scheduler.missed_grace_minutes", subVal, hintMissedGraceMinutes)
+			if err != nil {
+				return err
+			}
+			dst.MissedGraceMinutes = v
+		default:
+			return &KeyError{
+				Key:   "scheduler." + subKey,
+				Value: subVal.Value,
+				Hint:  "unknown configuration key; allowed keys under scheduler: missed_grace_minutes",
+			}
+		}
+	}
+	return nil
+}
+
+func decodeYAMLInt(key string, n *yaml.Node, hint string) (int, error) {
+	if n.Kind != yaml.ScalarNode {
+		return 0, &KeyError{Key: key, Hint: hint}
+	}
+	var v int
+	if err := n.Decode(&v); err != nil {
+		return 0, &KeyError{Key: key, Value: n.Value, Hint: hint}
+	}
+	return v, nil
+}
+
 func isKnownKey(key string) bool {
 	switch key {
-	case "mode", "log_level", "toolsets", "readonly", "public_url", "db", "db_path", "config", "ig_dm":
+	case "mode", "log_level", "toolsets", "readonly", "public_url", "db", "db_path", "config", "ig_dm", "scheduler":
 		return true
 	default:
 		return false
@@ -340,6 +400,13 @@ func applyEnv(cfg *Config, env map[string]string) error {
 		}
 		cfg.IGDM.HumanAgentEnabled = b
 	}
+	if v := env[EnvPrefix+"MISSED_GRACE_MINUTES"]; v != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return &KeyError{Key: "scheduler.missed_grace_minutes", Value: v, Hint: hintMissedGraceMinutes}
+		}
+		cfg.Scheduler.MissedGraceMinutes = n
+	}
 	return nil
 }
 
@@ -397,6 +464,21 @@ func applyArgs(cfg *Config, args []string) error {
 			cfg.IGDM.HumanAgentEnabled = b
 			continue
 		}
+		if key == "missed_grace_minutes" {
+			if !hasEq {
+				if i+1 >= len(args) {
+					return &KeyError{Key: "scheduler.missed_grace_minutes", Hint: fmt.Sprintf("missing value for --%s", name)}
+				}
+				i++
+				val = args[i]
+			}
+			n, err := strconv.Atoi(strings.TrimSpace(val))
+			if err != nil {
+				return &KeyError{Key: "scheduler.missed_grace_minutes", Value: val, Hint: hintMissedGraceMinutes}
+			}
+			cfg.Scheduler.MissedGraceMinutes = n
+			continue
+		}
 
 		if !isKnownKey(key) {
 			return &KeyError{Key: key, Value: val, Hint: "unknown configuration flag"}
@@ -451,6 +533,14 @@ func validate(cfg Config) error {
 	if strings.TrimSpace(cfg.DBPath) != "" {
 		if _, err := ParseDBURL(cfg.DBPath); err != nil {
 			return err
+		}
+	}
+
+	if cfg.Scheduler.MissedGraceMinutes < minMissedGraceMinutes || cfg.Scheduler.MissedGraceMinutes > maxMissedGraceMinutes {
+		return &KeyError{
+			Key:   "scheduler.missed_grace_minutes",
+			Value: strconv.Itoa(cfg.Scheduler.MissedGraceMinutes),
+			Hint:  hintMissedGraceMinutes,
 		}
 	}
 	return nil

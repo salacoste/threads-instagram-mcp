@@ -19,12 +19,13 @@ const (
 	CANCELLED         Phase = "CANCELLED"
 	EXPIRED           Phase = "EXPIRED"
 	OUTCOME_UNKNOWN   Phase = "OUTCOME_UNKNOWN"
+	MISSED            Phase = "MISSED"
 )
 
 // String returns the phase name.
 func (p Phase) String() string { return string(p) }
 
-// AllPhases returns the 11 phases in the order of STORY-01-06.
+// AllPhases returns the 12 phases (11 from STORY-01-06 + MISSED from STORY-21-02).
 func AllPhases() []Phase {
 	return []Phase{
 		PREPARED,
@@ -38,6 +39,7 @@ func AllPhases() []Phase {
 		CANCELLED,
 		EXPIRED,
 		OUTCOME_UNKNOWN,
+		MISSED,
 	}
 }
 
@@ -54,7 +56,8 @@ func ParsePhase(s string) (Phase, error) {
 		FAILED,
 		CANCELLED,
 		EXPIRED,
-		OUTCOME_UNKNOWN:
+		OUTCOME_UNKNOWN,
+		MISSED:
 		return Phase(s), nil
 	default:
 		return "", fmt.Errorf("domain: unknown phase %q", s)
@@ -64,7 +67,7 @@ func ParsePhase(s string) (Phase, error) {
 // IsTerminal reports whether p is a terminal lifecycle phase.
 func (p Phase) IsTerminal() bool {
 	switch p {
-	case PUBLISHED, FAILED, CANCELLED, EXPIRED:
+	case PUBLISHED, FAILED, CANCELLED, EXPIRED, MISSED:
 		return true
 	case PREPARED, APPROVED, SCHEDULED, CONTAINER_CREATED, CONTAINER_READY, PUBLISHING, OUTCOME_UNKNOWN:
 		return false
@@ -79,7 +82,8 @@ type Transition struct {
 	To   Phase
 }
 
-// Transitions is the literal 19-edge operation FSM transition table (STORY-05-01 AC1).
+// Transitions is the literal 20-edge operation FSM transition table
+// (19 from STORY-05-01 AC1 + SCHEDULED->MISSED from STORY-21-02).
 var Transitions = map[Transition]bool{
 	{From: PREPARED, To: APPROVED}:  true,
 	{From: PREPARED, To: CANCELLED}: true,
@@ -93,6 +97,7 @@ var Transitions = map[Transition]bool{
 
 	{From: SCHEDULED, To: APPROVED}:  true,
 	{From: SCHEDULED, To: CANCELLED}: true,
+	{From: SCHEDULED, To: MISSED}:    true,
 
 	{From: CONTAINER_CREATED, To: CONTAINER_READY}: true,
 	{From: CONTAINER_CREATED, To: FAILED}:          true,

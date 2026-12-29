@@ -11,4 +11,5 @@ const (
 	ActKeysRotate         = "keys.rotate"
 	ActBreakerReset       = "breaker.reset"
 	ActWebhookSigRejected = "webhook.signature_rejected"
+	ActionPublishMissed   = "publish.missed"
 )

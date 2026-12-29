@@ -4788,6 +4788,360 @@
     }
   },
   {
+    "name": "intel_quota_status",
+    "toolset": "intel",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "ig_account": {
+          "type": "string"
+        },
+        "threads_account": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "active_radars": {
+          "type": "integer"
+        },
+        "active_watchlists": {
+          "type": "integer"
+        },
+        "ad_library_ready": {
+          "type": "boolean"
+        },
+        "byok_enabled": {
+          "type": "boolean"
+        },
+        "generated_at": {
+          "type": "string"
+        },
+        "ig_buc_usage": {
+          "type": "object"
+        },
+        "ig_hashtag_budget": {
+          "type": "object"
+        },
+        "oembed_ready": {
+          "type": "boolean"
+        },
+        "threads_keyword_search": {
+          "type": "object"
+        },
+        "threads_profile_lookup": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "ig_hashtag_budget",
+        "ig_buc_usage",
+        "threads_keyword_search",
+        "threads_profile_lookup",
+        "active_watchlists",
+        "active_radars",
+        "ad_library_ready",
+        "oembed_ready",
+        "byok_enabled",
+        "generated_at"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "intel_trend_radar",
+    "toolset": "intel",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "radar_id": {
+          "type": "string"
+        },
+        "refresh": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "radars": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "radars"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "intel_trend_radar_manage",
+    "toolset": "intel",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "add",
+            "pause",
+            "resume",
+            "remove",
+            "list"
+          ],
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "ig_hashtag",
+            "threads_keyword"
+          ],
+          "type": "string"
+        },
+        "platform": {
+          "enum": [
+            "instagram",
+            "threads"
+          ],
+          "type": "string"
+        },
+        "poll_interval_hours": {
+          "maximum": 168,
+          "minimum": 6,
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        },
+        "radar_id": {
+          "type": "string"
+        },
+        "search_mode": {
+          "enum": [
+            "top",
+            "recent"
+          ],
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "paused"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "radar": {
+          "additionalProperties": false,
+          "properties": {
+            "account_id": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "ig_hashtag",
+                "threads_keyword"
+              ],
+              "type": "string"
+            },
+            "last_polled_at": {
+              "type": "string"
+            },
+            "platform": {
+              "enum": [
+                "instagram",
+                "threads"
+              ],
+              "type": "string"
+            },
+            "poll_interval_hours": {
+              "type": "integer"
+            },
+            "query": {
+              "type": "string"
+            },
+            "resolved_hashtag_id": {
+              "type": "string"
+            },
+            "search_mode": {
+              "enum": [
+                "top",
+                "recent"
+              ],
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "active",
+                "paused"
+              ],
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "account_id",
+            "platform",
+            "kind",
+            "query",
+            "search_mode",
+            "poll_interval_hours",
+            "status",
+            "created_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "radars": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "ig_hashtag",
+                  "threads_keyword"
+                ],
+                "type": "string"
+              },
+              "last_polled_at": {
+                "type": "string"
+              },
+              "platform": {
+                "enum": [
+                  "instagram",
+                  "threads"
+                ],
+                "type": "string"
+              },
+              "poll_interval_hours": {
+                "type": "integer"
+              },
+              "query": {
+                "type": "string"
+              },
+              "resolved_hashtag_id": {
+                "type": "string"
+              },
+              "search_mode": {
+                "enum": [
+                  "top",
+                  "recent"
+                ],
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "active",
+                  "paused"
+                ],
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "account_id",
+              "platform",
+              "kind",
+              "query",
+              "search_mode",
+              "poll_interval_hours",
+              "status",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "removed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "intel_watchlist_benchmark",
     "toolset": "intel",
     "class": "read",
@@ -5632,6 +5986,134 @@
     }
   },
   {
+    "name": "meta_ad_library_search",
+    "toolset": "intel",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "ad_active_status": {
+          "enum": [
+            "ACTIVE",
+            "INACTIVE",
+            "ALL"
+          ],
+          "type": "string"
+        },
+        "ad_delivery_date_max": {
+          "type": "string"
+        },
+        "ad_delivery_date_min": {
+          "type": "string"
+        },
+        "ad_reached_countries": {
+          "items": {
+            "maxLength": 2,
+            "minLength": 2,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "ad_type": {
+          "enum": [
+            "ALL",
+            "POLITICAL_AND_ISSUE_ADS",
+            "HOUSING_ADS",
+            "EMPLOYMENT_ADS",
+            "CREDIT_ADS"
+          ],
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "media_type": {
+          "enum": [
+            "ALL",
+            "IMAGE",
+            "VIDEO",
+            "MEME",
+            "NONE"
+          ],
+          "type": "string"
+        },
+        "publisher_platforms": {
+          "items": {
+            "enum": [
+              "INSTAGRAM",
+              "FACEBOOK",
+              "THREADS",
+              "AUDIENCE_NETWORK",
+              "MESSENGER"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "search_page_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "search_terms": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ad_reached_countries"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ads": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "coverage_disclaimer": {
+          "type": "string"
+        },
+        "next_cursor": {
+          "type": "string"
+        },
+        "token_source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ads",
+        "coverage_disclaimer"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "operation_cancel",
     "toolset": "ops",
     "class": "local",
@@ -6201,6 +6683,9 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "intel_status": {
+          "type": "object"
         },
         "media": {
           "additionalProperties": false,

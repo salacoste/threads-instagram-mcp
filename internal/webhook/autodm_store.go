@@ -374,6 +374,43 @@ ON CONFLICT DO NOTHING`,
 	return affected > 0, nil
 }
 
+// ClaimPrivateReply atomically inserts into the shared dm_private_reply_claims ledger
+// so legacy ig_autodm_rules and multi-step dm_flows never double-send on the same
+// (account_id, comment_id).
+func (s *AutoDMStore) ClaimPrivateReply(
+	ctx context.Context,
+	principalID, accountID, commentID, webhookEventID, ownerKind, ownerID string,
+	claimedAt time.Time,
+) (bool, error) {
+	if s == nil || s.db == nil || s.db.SQL() == nil {
+		return false, errs.New(errs.CodeUnavailable, "autodm store is not configured")
+	}
+	if claimedAt.IsZero() {
+		claimedAt = s.clk.Now().UTC()
+	}
+	res, err := s.db.SQL().ExecContext(ctx, `
+INSERT INTO dm_private_reply_claims (
+    account_id, comment_id, principal_id, webhook_event_id, owner_kind, owner_id, claimed_at
+) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT DO NOTHING`,
+		strings.TrimSpace(accountID),
+		strings.TrimSpace(commentID),
+		strings.TrimSpace(principalID),
+		strings.TrimSpace(webhookEventID),
+		strings.TrimSpace(ownerKind),
+		strings.TrimSpace(ownerID),
+		formatTime(claimedAt.UTC()),
+	)
+	if err != nil {
+		return false, fmt.Errorf("webhook: claim shared private reply: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("webhook: claim shared private reply rows affected: %w", err)
+	}
+	return affected > 0, nil
+}
+
 // FinalizeDelivery updates the delivery outcome and atomically increments rule counters
 // (matched_count always; sent_count and last_fired_at when status == "sent").
 func (s *AutoDMStore) FinalizeDelivery(ctx context.Context, deliveryID, ruleID, status, dmMsgID, replyID string, now time.Time) error {

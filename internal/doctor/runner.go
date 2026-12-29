@@ -57,6 +57,7 @@ func (r *Runner) Run(ctx context.Context, filter string) Report {
 	}
 	runAll := f == "" || f == "all"
 	runAppReview := f == "app-review" || f == "app_review"
+	runIntel := f == "intel"
 
 	mode := strings.TrimSpace(r.deps.Config.Mode)
 	if mode == "" {
@@ -108,7 +109,7 @@ func (r *Runner) Run(ctx context.Context, filter string) Report {
 	// 4. accounts
 	var connectedAccounts []accounts.Account
 	accountsLoaded := false
-	if runAll || runAppReview || f == "accounts" || f == "tokens_grant" || f == "quota_breakers" {
+	if runAll || runAppReview || runIntel || f == "accounts" || f == "tokens_grant" || f == "quota_breakers" {
 		if !configFailed && !storeFailed && r.deps.DB != nil {
 			reg := accounts.NewRegistry(
 				r.deps.DB,
@@ -198,6 +199,16 @@ func (r *Runner) Run(ctx context.Context, filter string) Report {
 			checks = append(checks, skippedCheck("app_review", "store unavailable"))
 		default:
 			checks = append(checks, r.checkAppReview(ctx, connectedAccounts, accountsLoaded)...)
+		}
+	}
+
+	// 11. intel (opt-in via --check=intel / CheckFilter)
+	if runIntel {
+		switch {
+		case storeFailed || r.deps.DB == nil:
+			checks = append(checks, skippedCheck("intel", "store unavailable"))
+		default:
+			checks = append(checks, r.CheckIntel(ctx, connectedAccounts, accountsLoaded)...)
 		}
 	}
 

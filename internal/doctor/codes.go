@@ -347,8 +347,10 @@ var catalog = []CodeInfo{
 
 // Catalog returns a copy of all documented doctor check codes in deterministic code order.
 func Catalog() []CodeInfo {
-	out := make([]CodeInfo, len(catalog))
-	copy(out, catalog)
+	intelEntries := IntelCatalogEntries()
+	out := make([]CodeInfo, 0, len(catalog)+len(intelEntries))
+	out = append(out, catalog...)
+	out = append(out, intelEntries...)
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].Code < out[j].Code
 	})

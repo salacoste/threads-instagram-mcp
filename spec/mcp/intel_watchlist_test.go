@@ -35,9 +35,13 @@ func TestMCP_Wave10_IntelWatchlists_OEmbed_And_DraftsBridge(t *testing.T) {
 			"intel_inspiration_list",
 			"intel_inspiration_manage",
 			"intel_oembed_lookup",
+			"intel_quota_status",
+			"intel_trend_radar",
+			"intel_trend_radar_manage",
 			"intel_watchlist_benchmark",
 			"intel_watchlist_manage",
 			"intel_watchlist_sync",
+			"meta_ad_library_search",
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("--toolsets=intel --readonly tools = %v, want %v", got, want)

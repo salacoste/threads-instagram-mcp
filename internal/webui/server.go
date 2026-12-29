@@ -74,9 +74,13 @@ type Deps struct {
 	Clock         clock.Clock
 	Secrets       *obs.SecretRegistry
 	SSE           *SSEBroker
-	PDFRenderer   PDFMediaKitRenderer
-	Features      map[string]bool
-	AuthStore     *DaemonAuthStore
+	PDFRenderer    PDFMediaKitRenderer
+	Features       map[string]bool
+	AuthStore      *DaemonAuthStore
+	CRMFlows       CRMFlowService
+	CRMLeads       CRMLeadService
+	EnableIGDM     bool
+	EnableIGAutoDM bool
 }
 
 // Server serves the embedded Web Studio SPA, REST endpoints, and live SSE stream.
@@ -241,6 +245,19 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/analytics/best-time", api(s.handleAnalyticsBestTime))
 	mux.Handle("GET /api/v1/analytics/media-kit", api(s.handleAnalyticsMediaKit))
 	mux.Handle("POST /api/v1/analytics/snapshot", api(s.handleAnalyticsSnapshot))
+
+	// Wave 11 CRM DM Flows, Leads & Outbox DLQ (double opt-in: EnableIGDM && EnableIGAutoDM).
+	crmCfg := CRMRouteConfig{
+		EnableIGDM:     s.deps.EnableIGDM,
+		EnableIGAutoDM: s.deps.EnableIGAutoDM,
+		ReadOnly:       s.deps.ReadOnly,
+	}
+	if s.deps.CRMFlows != nil {
+		s.RegisterCRMFlowRoutes(mux, s.deps.CRMFlows, crmCfg)
+	}
+	if s.deps.CRMLeads != nil {
+		s.RegisterCRMLeadRoutes(mux, s.deps.CRMLeads, crmCfg)
+	}
 }
 
 func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
@@ -337,6 +354,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		"analytics": s.analyticsStore() != nil,
 		"pdf":       s.deps.PDFRenderer != nil,
 		"sse":       s.sse != nil,
+		"crm_flows": s.deps.EnableIGDM && s.deps.EnableIGAutoDM && s.deps.CRMFlows != nil,
 	}
 	for k, v := range s.deps.Features {
 		features[k] = v

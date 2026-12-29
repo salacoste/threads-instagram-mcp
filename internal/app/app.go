@@ -27,6 +27,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/config"
 	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
+	"github.com/salacoste/threads-instagram-mcp/internal/crm"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/drafts"
 	"github.com/salacoste/threads-instagram-mcp/internal/idgen"
@@ -82,7 +83,7 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 	}
 
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: threads-instagram-mcp <serve|studio|install|call|config show|keys|accounts|audit|breaker|daemon|doctor|--version>")
+		_, _ = fmt.Fprintln(stderr, "usage: threads-instagram-mcp <serve|studio|install|call|config show|keys|accounts|audit|breaker|daemon|doctor|intel|--version>")
 		return 2
 	}
 
@@ -122,6 +123,9 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 				return 0
 			case "doctor":
 				writeDoctorHelp(stdout)
+				return 0
+			case "intel":
+				writeIntelCLIHelp(stdout)
 				return 0
 			}
 		}
@@ -165,8 +169,11 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 	case "doctor":
 		return runDoctor(ctx, args[1:], env, stdout, stderr)
 
+	case "intel":
+		return RunIntelCLI(ctx, args[1:], env, stdin, stdout, stderr)
+
 	default:
-		_, _ = fmt.Fprintf(stderr, "unknown command %q; use one of: serve, studio, install, call, config show, keys, accounts, audit, breaker, daemon, doctor, --version, --help\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "unknown command %q; use one of: serve, studio, install, call, config show, keys, accounts, audit, breaker, daemon, doctor, intel, --version, --help\n", args[0])
 		return 2
 	}
 }
@@ -187,6 +194,7 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  breaker reset    Reset a tripped per-account write circuit breaker")
 	_, _ = fmt.Fprintln(w, "  daemon token     Print or rotate the local-daemon bearer token")
 	_, _ = fmt.Fprintln(w, "  doctor           Run diagnostic checks")
+	_, _ = fmt.Fprintln(w, "  intel            Configure Meta Ad Library credentials and intelligence utilities")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "Global / Config Flags:")
 	_, _ = fmt.Fprintln(w, "  --mode=local|daemon|remote   Server mode (default: local)")
@@ -577,10 +585,23 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 		clk := clock.Real{}
 		ids := idgen.NewULID(clk, nil)
 		secReg := obs.DefaultRegistry()
-		var tokStore *accounts.TokenStore
+		var (
+			tokStore *accounts.TokenStore
+			vault    *secrets.Vault
+			crmStore *crm.Store
+		)
 		if kp, kErr := resolveKEKProvider(sf.kekFile, secrets.EnvKEKVar, env, false); kErr == nil {
 			if validateKEKProvider(ctx, kp) == nil {
-				tokStore = accounts.NewTokenStore(db, secrets.NewEnvelope(kp), clk, secReg)
+				sealEnv := secrets.NewEnvelope(kp)
+				tokStore = accounts.NewTokenStore(db, sealEnv, clk, secReg)
+				vault = secrets.NewVault(db, sealEnv, clk)
+				crmStore = crm.NewStore(db,
+					crm.WithClock(clk),
+					crm.WithIDGen(ids),
+					crm.WithEnvelope(sealEnv),
+					crm.WithVault(vault),
+					crm.WithSecretRegistry(secReg),
+				)
 			}
 		}
 		effToolsets, tsErr := resolveEffectiveToolsets(cfg)
@@ -608,6 +629,8 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 			FFprobePath: cfg.Media.FFprobePath,
 		})
 		oembedClient := newOEmbedClient(igBaseURL, clk)
+		adLibraryClient := newAdLibraryClient(igBaseURL, clk)
+		intelUsage := intel.NewUsageTracker(0)
 		srv, initErr := mcpserver.New(mcpserver.Options{
 			Version:         ver,
 			Commit:          com,
@@ -625,6 +648,10 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 			IGAutoDMEnabled: cfg.IGDM.AutoDMEnabled,
 			Transcoder:      tc,
 			OEmbed:          oembedClient,
+			CRM:             crmStore,
+			AdLibrary:       adLibraryClient,
+			Vault:           vault,
+			IntelUsage:      intelUsage,
 		})
 		if initErr != nil {
 			_ = db.Close()
@@ -927,6 +954,16 @@ func serveHTTPMode(
 		FFprobePath: cfg.Media.FFprobePath,
 	})
 	oembedClient := newOEmbedClient(metaBaseURL, clk)
+	adLibraryClient := newAdLibraryClient(metaBaseURL, clk)
+	intelUsage := intel.NewUsageTracker(0)
+	crmStore := crm.NewStore(db,
+		crm.WithClock(clk),
+		crm.WithIDGen(ids),
+		crm.WithEnvelope(env),
+		crm.WithVault(vault),
+		crm.WithAudit(auditLog),
+		crm.WithSecretRegistry(secReg),
+	)
 
 	srv, err := mcpserver.New(mcpserver.Options{
 		Version:          ver,
@@ -962,6 +999,10 @@ func serveHTTPMode(
 		IGAutoDMEnabled:  cfg.IGDM.AutoDMEnabled,
 		Transcoder:       tc,
 		OEmbed:           oembedClient,
+		CRM:              crmStore,
+		AdLibrary:        adLibraryClient,
+		Vault:            vault,
+		IntelUsage:       intelUsage,
 	})
 	if err != nil {
 		var ke *config.KeyError
@@ -999,6 +1040,43 @@ func serveHTTPMode(
 		Clock:     clk,
 	}))
 	sched.Register(jobs.KindReconcile, publish.NewReconcileHandler(reconciler))
+	var studioSSE *webui.SSEBroker
+	if cfg.WebUI.Enabled {
+		studioSSE = webui.NewSSEBroker(clk)
+	}
+	crmPolicy := crm.NewPolicyGate(crm.PolicyGateConfig{
+		Store:       crmStore,
+		Breaker:     breaker,
+		RateLimiter: instagram.NewDMRateLimiter(clk),
+		Clock:       clk,
+		IGDMEnabled: cfg.IGDM.Enabled,
+		AutoDMOn:    cfg.IGDM.AutoDMEnabled,
+		ReadOnly:    cfg.ReadOnly,
+		DryRun:      cfg.DryRun,
+	})
+	crmEngine := crm.NewEngine(crm.EngineOptions{
+		Store:      crmStore,
+		Dispatcher: appCRMFlowDispatcher{accounts: acctReg, db: db},
+		Policy:     crmPolicy,
+		Enqueuer:   sched,
+		Clock:      clk,
+		OnHandoffSSE: func(_ context.Context, ev crm.HandoffSSEEvent) {
+			if studioSSE != nil {
+				studioSSE.Publish(ev.PrincipalID, "crm_handoff", ev)
+			}
+		},
+	})
+	crmOutboxWorker := crm.NewOutboxWorker(crm.OutboxWorkerOptions{
+		Store:    crmStore,
+		Vault:    vault,
+		Clock:    clk,
+		Registry: secReg,
+		OwnerID:  schedCfg.OwnerID,
+		ReadOnly: cfg.ReadOnly,
+	})
+	sched.Register(jobs.KindCRMResume, crmEngine.ResumeJobHandler())
+	sched.Register(jobs.KindCRMOutbox, crmOutboxWorker.JobHandler())
+
 	whDeps := webhook.ProcessDeps{
 		DB:          db,
 		Audit:       auditLog,
@@ -1010,16 +1088,17 @@ func serveHTTPMode(
 	if cfg.IGDM.AutoDMActive() {
 		autoDMStore := webhook.NewAutoDMStore(db, clk, ids)
 		autoDMEval := webhook.NewAutoDMEvaluator(webhook.AutoDMOptions{
-			Store:      autoDMStore,
-			Dispatcher: appAutoDMDispatcher{accounts: acctReg, db: db},
-			Breaker:    breaker,
-			Audit:      auditLog,
-			Clock:      clk,
-			IDs:        ids,
-			Enabled:    cfg.IGDM.AutoDMActive(),
-			ReadOnly:   cfg.ReadOnly,
+			Store:               autoDMStore,
+			Dispatcher:          appAutoDMDispatcher{accounts: acctReg, db: db},
+			Breaker:             breaker,
+			PrivateReplyClaimer: appCRMPrivateReplyClaimer{store: crmStore},
+			Audit:               auditLog,
+			Clock:               clk,
+			IDs:                 ids,
+			Enabled:             cfg.IGDM.AutoDMActive(),
+			ReadOnly:            cfg.ReadOnly,
 		})
-		sched.Register(jobs.KindWebhookProcess, webhook.NewProcessHandlerWithAutoDM(whDeps, autoDMEval))
+		sched.Register(jobs.KindWebhookProcess, webhook.NewProcessHandlerWithCRM(whDeps, autoDMEval, crmEngine))
 	} else {
 		sched.Register(jobs.KindWebhookProcess, webhook.NewProcessHandler(whDeps))
 	}
@@ -1037,15 +1116,25 @@ func serveHTTPMode(
 		analytics.DefaultRecentMedia,
 	))
 	sched.Register(jobs.KindRetentionPrune, webhook.NewRetentionHandler(db, clk, webhook.DefaultRetention()))
-	intelQuotaGuard := intel.NewQuotaGuard(db, breaker, intel.NewUsageTracker(0), clk, intel.QuotaGuardConfig{})
+	intelQuotaGuard := intel.NewQuotaGuard(db, breaker, intelUsage, clk, intel.QuotaGuardConfig{})
+	intelResolver := appIntelSyncResolver{accounts: acctReg, threads: thClient}
 	intelSyncer := intel.NewWatchlistSyncer(
 		intelStore,
-		appIntelSyncResolver{accounts: acctReg, threads: thClient},
+		intelResolver,
 		intelQuotaGuard,
 		sched,
 		clk,
 	)
 	sched.Register(jobs.KindIntelWatchlistPoll, intelSyncer.NewJobHandler())
+	trendRadarPoller := intel.NewTrendRadarPoller(
+		intelStore,
+		intelResolver,
+		store.NewHashtagBudgetStore(db),
+		intelQuotaGuard,
+		sched,
+		clk,
+	)
+	sched.Register(jobs.KindIntelTrendRadar, trendRadarPoller.NewJobHandler())
 
 	draftsStore := drafts.NewStore(db, drafts.WithClock(clk))
 	pdfRenderer := pdf.NewFPDFRenderer()
@@ -1114,24 +1203,29 @@ func serveHTTPMode(
 		mux.Handle("/metrics", obs.MetricsHandler(cfg.Mode, sf.metricsToken, nil))
 		if cfg.WebUI.Enabled {
 			webui.Mount(mux, webui.Deps{
-				Enabled:       true,
-				Mode:          cfg.Mode,
-				DaemonPort:    actualPort,
-				DaemonBearer:  guardCfg.Bearer,
-				ReadOnly:      cfg.ReadOnly,
-				DryRun:        cfg.DryRun,
-				DB:            db,
-				Ops:           opsSvc,
-				Drafts:        draftsStore,
-				Analytics:     analyticsStore,
-				Jobs:          sched,
-				StudioDecider: studioDecider,
-				Audit:         auditLog,
-				CSRFKey:       csrfKey,
-				Vault:         vault,
-				Clock:         clk,
-				Secrets:       secReg,
-				PDFRenderer:   studioPDFRenderer,
+				Enabled:        true,
+				Mode:           cfg.Mode,
+				DaemonPort:     actualPort,
+				DaemonBearer:   guardCfg.Bearer,
+				ReadOnly:       cfg.ReadOnly,
+				DryRun:         cfg.DryRun,
+				DB:             db,
+				Ops:            opsSvc,
+				Drafts:         draftsStore,
+				Analytics:      analyticsStore,
+				Jobs:           sched,
+				StudioDecider:  studioDecider,
+				Audit:          auditLog,
+				CSRFKey:        csrfKey,
+				Vault:          vault,
+				Clock:          clk,
+				Secrets:        secReg,
+				SSE:            studioSSE,
+				PDFRenderer:    studioPDFRenderer,
+				CRMFlows:       appWebUICRMFlowService{store: crmStore, clk: clk},
+				CRMLeads:       appWebUICRMLeadService{store: crmStore},
+				EnableIGDM:     cfg.IGDM.Enabled,
+				EnableIGAutoDM: cfg.IGDM.AutoDMEnabled,
 			})
 		}
 
@@ -1206,25 +1300,30 @@ func serveHTTPMode(
 		mux.Handle("/metrics", obs.MetricsHandler(cfg.Mode, sf.metricsToken, metricsHandler))
 		if cfg.WebUI.Enabled {
 			webui.Mount(mux, webui.Deps{
-				Enabled:       true,
-				Mode:          cfg.Mode,
-				PublicURL:     cfg.PublicURL,
-				ReadOnly:      cfg.ReadOnly,
-				DryRun:        cfg.DryRun,
-				DB:            db,
-				Ops:           opsSvc,
-				Drafts:        draftsStore,
-				Analytics:     analyticsStore,
-				Jobs:          sched,
-				StudioDecider: studioDecider,
-				Audit:         auditLog,
-				Sessions:      sessions,
-				TokenVerifier: verifier,
-				CSRFKey:       csrfKey,
-				Vault:         vault,
-				Clock:         clk,
-				Secrets:       secReg,
-				PDFRenderer:   studioPDFRenderer,
+				Enabled:        true,
+				Mode:           cfg.Mode,
+				PublicURL:      cfg.PublicURL,
+				ReadOnly:       cfg.ReadOnly,
+				DryRun:         cfg.DryRun,
+				DB:             db,
+				Ops:            opsSvc,
+				Drafts:         draftsStore,
+				Analytics:      analyticsStore,
+				Jobs:           sched,
+				StudioDecider:  studioDecider,
+				Audit:          auditLog,
+				Sessions:       sessions,
+				TokenVerifier:  verifier,
+				CSRFKey:        csrfKey,
+				Vault:          vault,
+				Clock:          clk,
+				Secrets:        secReg,
+				SSE:            studioSSE,
+				PDFRenderer:    studioPDFRenderer,
+				CRMFlows:       appWebUICRMFlowService{store: crmStore, clk: clk},
+				CRMLeads:       appWebUICRMLeadService{store: crmStore},
+				EnableIGDM:     cfg.IGDM.Enabled,
+				EnableIGAutoDM: cfg.IGDM.AutoDMEnabled,
 			})
 		}
 	}

@@ -27,6 +27,10 @@ type untrustedEnvelope struct {
 	Source    string `json:"source"`
 }
 
+// UntrustedEnvelope wraps external/user-supplied text with explicit untrusted metadata
+// for Web Studio JSON responses.
+type UntrustedEnvelope = untrustedEnvelope
+
 type approvalMediaRef struct {
 	StagedID string `json:"staged_id,omitempty"`
 	URL      string `json:"url,omitempty"`

@@ -25,9 +25,11 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
+	"github.com/salacoste/threads-instagram-mcp/internal/intel"
 	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
 	"github.com/salacoste/threads-instagram-mcp/internal/media"
 	"github.com/salacoste/threads-instagram-mcp/internal/media/transcode"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/adlibrary"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/oembed"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/threads"
@@ -35,6 +37,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/ops"
 	"github.com/salacoste/threads-instagram-mcp/internal/publish"
 	"github.com/salacoste/threads-instagram-mcp/internal/quota"
+	"github.com/salacoste/threads-instagram-mcp/internal/secrets"
 	"github.com/salacoste/threads-instagram-mcp/internal/store"
 	"github.com/salacoste/threads-instagram-mcp/internal/tools"
 )
@@ -156,6 +159,12 @@ type Options struct {
 	// Optional Wave 10 dependencies (ffmpeg media prep and Meta oEmbed lookup).
 	Transcoder transcode.Transcoder
 	OEmbed     oembed.Client
+
+	// Optional Wave 11 dependencies (multi-step IG DM CRM, Ad Library, and Intel v1.5).
+	CRM        CRMService
+	AdLibrary  adlibrary.Client
+	Vault      *secrets.Vault
+	IntelUsage *intel.UsageTracker
 }
 
 // Stats is a snapshot of server-wide counters.
@@ -422,6 +431,11 @@ func New(opts Options) (*Server, error) {
 		}
 	}
 
+	// Register Wave 11 CRM DM flow & lead tools behind the same DOUBLE OPT-IN (--enable-ig-dm AND --enable-ig-autodm).
+	if err := s.RegisterCRMTools(opts.CRM); err != nil {
+		return nil, err
+	}
+
 	s.registerResources()
 	if opts.Config.EnableMCPUI {
 		s.registerUIResources()
@@ -497,6 +511,9 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	m["media_prepare_video"] = s.handleMediaPrepareVideo
 	m["media_extract_cover"] = s.handleMediaExtractCover
 	for name, h := range s.IntelHandlers() {
+		m[name] = h
+	}
+	for name, h := range s.IntelV15Handlers(s.intelV15Deps()) {
 		m[name] = h
 	}
 	if !wave2 {
@@ -1096,6 +1113,24 @@ type serverDiagnosticsOutput struct {
 	DMStatus              *diagDMStatus              `json:"dm_status,omitempty"`
 	DefaultAccountSummary *diagDefaultAccountSummary `json:"default_account_summary,omitempty"`
 	MediaCapabilities     *transcode.DiagnosticsInfo `json:"media_capabilities,omitempty"`
+	IntelStatus           map[string]any             `json:"intel_status,omitempty"`
+}
+
+func (s *Server) intelV15Deps() IntelV15Deps {
+	return IntelV15Deps{
+		AdLibrary: s.opts.AdLibrary,
+		Vault:     s.opts.Vault,
+		Usage:     s.opts.IntelUsage,
+	}
+}
+
+func (s *Server) hasToolset(name string) bool {
+	for _, ts := range s.effectiveToolsets {
+		if ts == name {
+			return true
+		}
+	}
+	return false
 }
 
 const igDMSetupDocURL = "docs/guides/instagram-dms.md"
@@ -1252,6 +1287,11 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 		mediaCaps = &info
 	}
 
+	var intelStatus map[string]any
+	if s.hasToolset(tools.ToolsetIntel) || s.opts.Vault != nil || s.opts.IntelUsage != nil {
+		intelStatus = s.IntelStatusDiagnostics(ctx, s.intelV15Deps())
+	}
+
 	out := serverDiagnosticsOutput{
 		Version:         s.opts.Version,
 		Commit:          s.opts.Commit,
@@ -1277,6 +1317,7 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 		},
 		DefaultAccountSummary: defaultAcctSummary,
 		MediaCapabilities:     mediaCaps,
+		IntelStatus:           intelStatus,
 	}
 
 	b, err := json.Marshal(out)

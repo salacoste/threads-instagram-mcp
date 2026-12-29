@@ -254,18 +254,26 @@ type AutoDMBreaker interface {
 	Check(ctx context.Context, accountID string, bucket domain.Bucket) error
 }
 
+// PrivateReplyClaimer claims (account_id, comment_id) in the shared dm_private_reply_claims
+// ledger so legacy ig_autodm_rules and multi-step dm_flows never double-send a private reply
+// for the same comment (FR-318, FR-320).
+type PrivateReplyClaimer interface {
+	ClaimPrivateReply(ctx context.Context, principalID, accountID, commentID, webhookEventID, ownerKind, ownerID string, claimedAt time.Time) (bool, error)
+}
+
 // AutoDMOptions configures AutoDMEvaluator.
 type AutoDMOptions struct {
-	Store      *AutoDMStore
-	Dispatcher AutoDMDispatcher
-	Breaker    AutoDMBreaker
-	Audit      *audit.Log
-	Clock      clock.Clock
-	IDs        idgen.IDGen
-	Enabled    bool
-	ReadOnly   bool
-	MinPacing  time.Duration
-	SleepFunc  func(ctx context.Context, d time.Duration) error
+	Store               *AutoDMStore
+	Dispatcher          AutoDMDispatcher
+	Breaker             AutoDMBreaker
+	PrivateReplyClaimer PrivateReplyClaimer
+	Audit               *audit.Log
+	Clock               clock.Clock
+	IDs                 idgen.IDGen
+	Enabled             bool
+	ReadOnly            bool
+	MinPacing           time.Duration
+	SleepFunc           func(ctx context.Context, d time.Duration) error
 }
 
 // AutoDMEvalResult summarizes the outcome of evaluating one comment event.
@@ -282,16 +290,17 @@ type AutoDMEvalResult struct {
 // enforcing safety halts (NFR-30-1), anti-replay dedup, >=5s per-account pacing, and
 // deterministic template rotation.
 type AutoDMEvaluator struct {
-	store      *AutoDMStore
-	dispatcher AutoDMDispatcher
-	breaker    AutoDMBreaker
-	auditLog   *audit.Log
-	clk        clock.Clock
-	ids        idgen.IDGen
-	enabled    bool
-	readOnly   bool
-	minPacing  time.Duration
-	sleepFn    func(ctx context.Context, d time.Duration) error
+	store       *AutoDMStore
+	dispatcher  AutoDMDispatcher
+	breaker     AutoDMBreaker
+	claimLedger PrivateReplyClaimer
+	auditLog    *audit.Log
+	clk         clock.Clock
+	ids         idgen.IDGen
+	enabled     bool
+	readOnly    bool
+	minPacing   time.Duration
+	sleepFn     func(ctx context.Context, d time.Duration) error
 
 	mu       sync.Mutex
 	lastSent map[string]time.Time
@@ -311,18 +320,23 @@ func NewAutoDMEvaluator(opts AutoDMOptions) *AutoDMEvaluator {
 	if minPacing < DefaultAutoDMPacing {
 		minPacing = DefaultAutoDMPacing
 	}
+	claimLedger := opts.PrivateReplyClaimer
+	if claimLedger == nil && opts.Store != nil {
+		claimLedger = opts.Store
+	}
 	return &AutoDMEvaluator{
-		store:      opts.Store,
-		dispatcher: opts.Dispatcher,
-		breaker:    opts.Breaker,
-		auditLog:   opts.Audit,
-		clk:        clk,
-		ids:        ids,
-		enabled:    opts.Enabled,
-		readOnly:   opts.ReadOnly,
-		minPacing:  minPacing,
-		sleepFn:    opts.SleepFunc,
-		lastSent:   make(map[string]time.Time),
+		store:       opts.Store,
+		dispatcher:  opts.Dispatcher,
+		breaker:     opts.Breaker,
+		claimLedger: claimLedger,
+		auditLog:    opts.Audit,
+		clk:         clk,
+		ids:         ids,
+		enabled:     opts.Enabled,
+		readOnly:    opts.ReadOnly,
+		minPacing:   minPacing,
+		sleepFn:     opts.SleepFunc,
+		lastSent:    make(map[string]time.Time),
 	}
 }
 
@@ -373,6 +387,26 @@ func (e *AutoDMEvaluator) EvaluateComment(
 		if !pacingOK {
 			res.Paced++
 			continue
+		}
+
+		if e.claimLedger != nil {
+			won, ledgerErr := e.claimLedger.ClaimPrivateReply(
+				ctx,
+				principalID,
+				accountID,
+				comment.CommentID,
+				webhookEventID,
+				"autodm_rule",
+				rule.ID,
+				now,
+			)
+			if ledgerErr != nil {
+				return res, ledgerErr
+			}
+			if !won {
+				res.Deduped++
+				continue
+			}
 		}
 
 		deliveryID := e.ids.New("admd")

@@ -2,7 +2,7 @@
 
 *Read in English: [web-studio.md](web-studio.md)*
 
-В `threads-instagram-mcp` (`v1.4.0`) встроен опциональный SPA-интерфейс Web Studio без внешних CDN (`--enable-web-ui`) для визуального подтверждения ожидающих операций, drag-and-drop планирования в календаре, работы с черновиками и выгрузки PDF медиа-китов в один клик.
+В `threads-instagram-mcp` (`v1.5.0`) встроен опциональный SPA-интерфейс Web Studio без внешних CDN (`--enable-web-ui`) для визуального подтверждения ожидающих операций, drag-and-drop планирования в календаре, работы с черновиками, выгрузки PDF медиа-китов в один клик, а при включении `--enable-ig-dm --enable-ig-autodm` — визуального конструктора DM-сценариев и управления шифрованной CRM.
 
 ## Активация по opt-in и loopback bootstrap
 
@@ -33,7 +33,19 @@ threads-instagram-mcp studio open --port=8765 --kek-file="$HOME/.threads-instagr
 - **Drag-and-Drop календарь** (`GET /api/v1/calendar`, `PATCH /api/v1/calendar/items/{id}/reschedule`): единая шкала запланированных задач Meta и черновиков с целевой датой с наложением слотов `analytics_best_time`. Перетаскивание обновляет дату черновика или переносит допустимую запланированную операцию.
 - **Студия черновиков** (`GET/POST /api/v1/drafts`, `PUT/DELETE /api/v1/drafts/{id}`, `POST /api/v1/drafts/{id}/lint`, `POST /api/v1/drafts/{id}/promote`): редактирование черновиков Threads/Instagram, детерминированный пре-публикационный линтер (UTF-8 лимиты, хештеги, биграммное сходство Жаккара) и отправка в очередь подтверждения.
 - **Аналитика и PDF в 1 клик** (`GET /api/v1/analytics/growth`, `GET /api/v1/analytics/best-time`, `GET /api/v1/analytics/media-kit?format=pdf`, `POST /api/v1/analytics/snapshot`): графики роста, лучшее время публикации и скачивание брендированного PDF медиа-кита в один клик.
-- **Поток SSE в реальном времени** (`GET /api/v1/events`): Server-Sent Events для обновлений очереди, задач и входящих; соединение принудительно закрывается при выходе или истечении сессии.
+- **Поток SSE в реальном времени** (`GET /api/v1/events`): Server-Sent Events для обновлений очереди, задач, входящих и событий CRM (`crm.flow.updated`, `crm.lead.updated`, `crm.lead.erased`, `crm.handoff_human`); соединение принудительно закрывается при выходе или истечении сессии.
+
+## Визуальный конструктор DM-сценариев (`Flows`) и таблица лидов CRM + Outbox DLQ (`Leads`)
+
+Когда одновременно включены `--enable-web-ui`, `--enable-ig-dm` и `--enable-ig-autodm` (`features.crm_flows: true` в `/api/v1/session`), Web Studio активирует две дополнительные вкладки и группы REST-маршрутов (без этих флагов маршруты возвращают `404`, а вкладки скрыты):
+
+- **Визуальный DAG-конструктор (`Flows`)**: Работает через `GET/POST /api/v1/flows`, `GET/PUT/DELETE /api/v1/flows/{id}`, `POST /api/v1/flows/{id}/validate`, `POST /api/v1/flows/{id}/simulate`, `POST /api/v1/flows/{id}/toggle` и `GET /api/v1/flows/{id}/sessions`. Позволяет собирать до `50` ацикличных узлов из `7` примитивов (`send`, `quick_reply_wait`, `capture_email`, `tag`, `delay_in_window`, `webhook_emit`, `handoff_human`), проверять граф, запускать симуляцию без внешних вызовов, переключать активность сценариев и отслеживать живые сессии с обратным отсчётом 24-часового окна.
+- **Таблица лидов CRM и Outbox DLQ (`Leads`)**: Работает через `GET /api/v1/leads`, `GET /api/v1/leads/{contact_id}`, `POST/DELETE /api/v1/leads/{contact_id}/tags`, `GET /api/v1/leads/export.csv`, `DELETE /api/v1/leads/{contact_id}`, `GET /api/v1/outbox/dlq` и `POST /api/v1/outbox/dlq/{id}/replay`. Обеспечивает фильтрацию контактов с маскированными email (`email_masked`), управление тегами, безопасный экспорт CSV (с записью в аудит), повторную отправку доставок из очереди `dead_letter` и GDPR-удаление (требует браузерной cookie-сессии человека + CSRF + подтверждения фразой `DELETE` или `contact_id`; Bearer-токены заблокированы).
+
+```sh
+# Start daemon Web Studio with Visual Flow Builder & CRM Leads enabled
+threads-instagram-mcp serve --mode=daemon --enable-web-ui --enable-ig-dm --enable-ig-autodm --bind=127.0.0.1 --port=8765 --kek-file="$HOME/.threads-instagram-mcp/kek.key"
+```
 
 ## Авторизация в daemon и remote и строгая CSP
 

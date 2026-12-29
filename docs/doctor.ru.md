@@ -2,7 +2,7 @@
 
 *Read in English: [doctor.md](doctor.md)*
 
-Запустите `threads-instagram-mcp doctor`, чтобы проверить конфигурацию, ключ шифрования (KEK), базу SQLite WAL, подключённые аккаунты, 90-дневные гранты, правило 2027-03-22, публикацию и проверку медиа, квоты/предохранители, цепочку аудита и безопасность `remote`-режима.
+Запустите `threads-instagram-mcp doctor`, чтобы проверить конфигурацию, ключ шифрования (KEK), базу SQLite WAL, подключённые аккаунты, 90-дневные гранты, правило 2027-03-22, публикацию и проверку медиа, квоты/предохранители, цепочку аудита, безопасность `remote`-режима, готовность к App Review и функции аналитики (`--check=intel`).
 
 ```sh
 threads-instagram-mcp doctor --check=all --json
@@ -111,6 +111,42 @@ threads-instagram-mcp doctor --check=all --json
 - **Check:** `tokens_grant` | **Status:** `warn`
 - **Значение:** 90-дневный грант доступа к данным Meta Threads истекает менее чем через 14 дней.
 - **Fix:** Переподключите `@<handle>` через Meta OAuth до истечения срока, чтобы обновить 90-дневный грант.
+
+## intel_ad_library_missing
+
+- **Check:** `intel` | **Status:** `warn`
+- **Значение:** не найден ни запечатанный токен `vault:meta.ad_library_token`, ни подключённый аккаунт Instagram с профилем `fb_login_page`/`unified` для работы `meta_ad_library_search`.
+- **Fix:** Выполните `threads-instagram-mcp intel ad-library set-token --token-stdin` или подключите аккаунт Instagram через профиль `fb_login_page` или `unified`.
+
+## intel_ad_library_ok
+
+- **Check:** `intel` | **Status:** `ok`
+- **Значение:** учётные данные Meta Ad Library доступны из шифрованного хранилища или совместимого подключённого аккаунта Instagram.
+- **Fix:** Действий не требуется.
+
+## intel_ig_profile_ok
+
+- **Check:** `intel` | **Status:** `ok`
+- **Значение:** хотя бы один подключённый аккаунт Instagram использует профиль `fb_login_page` или `unified`, что открывает Business Discovery, поиск по хештегам и радары трендов.
+- **Fix:** Действий не требуется.
+
+## intel_ig_profile_unsupported
+
+- **Check:** `intel` | **Status:** `warn`
+- **Значение:** не подключён ни один аккаунт Instagram с профилем `fb_login_page` или `unified` (или используются аккаунты `ig_login`), поэтому Business Discovery и радары по хештегам недоступны.
+- **Fix:** Подключите аккаунт Instagram через профиль авторизации `fb_login_page` или `unified`, чтобы включить Business Discovery, поиск по хештегам и радары трендов.
+
+## intel_oembed_missing
+
+- **Check:** `intel` | **Status:** `warn`
+- **Значение:** отсутствует подключённый аккаунт Instagram или Threads с токеном для аутентификации запросов `intel_oembed_lookup`.
+- **Fix:** Подключите аккаунт Instagram или Threads с правом Meta oEmbed Read, чтобы включить обогащение через `intel_oembed_lookup`.
+
+## intel_oembed_ok
+
+- **Check:** `intel` | **Status:** `ok`
+- **Значение:** доступен токен подключённого аккаунта Instagram или Threads для запросов Meta oEmbed Read.
+- **Fix:** Действий не требуется.
 
 ## kek_mismatch
 

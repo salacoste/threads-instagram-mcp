@@ -40,7 +40,9 @@ var (
 	setMediaPrep    = []string{"media_extract_cover", "media_prepare_video"}
 	setIntel        = []string{
 		"intel_inspiration_list", "intel_inspiration_manage", "intel_oembed_lookup",
+		"intel_quota_status", "intel_trend_radar", "intel_trend_radar_manage",
 		"intel_watchlist_benchmark", "intel_watchlist_manage", "intel_watchlist_sync",
+		"meta_ad_library_search",
 	}
 )
 
@@ -478,14 +480,14 @@ func TestToolsets_DefaultCountAndTotals(t *testing.T) {
 	if len(def) != 27 {
 		t.Fatalf("default startup tool count = %d, want 27 (%v)", len(def), names(def))
 	}
-	if got := len(tools.Catalog()); got != 71 {
-		t.Fatalf("Catalog() len = %d, want 71", got)
+	if got := len(tools.Catalog()); got != 75 {
+		t.Fatalf("Catalog() len = %d, want 75", got)
 	}
-	if got := len(tools.Registry()); got != 71 {
-		t.Fatalf("Registry() len = %d, want 71", got)
+	if got := len(tools.Registry()); got != 75 {
+		t.Fatalf("Registry() len = %d, want 75", got)
 	}
-	total := len(tools.Catalog()) + len(tools.IGDMCatalog()) + len(tools.IGAutoDMCatalog())
-	if total != 78 {
-		t.Fatalf("total tool surface = %d, want 78", total)
+	total := len(tools.Catalog()) + len(tools.IGDMCatalog()) + len(tools.IGAutoDMCatalog()) + len(tools.CRMCatalog())
+	if total != 88 {
+		t.Fatalf("total tool surface = %d, want 88", total)
 	}
 }

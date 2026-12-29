@@ -70,6 +70,16 @@ field Annotations.ReadOnlyHint bool
 field Availability.Available bool
 field Availability.Hint string
 field Availability.Reason github.com/salacoste/threads-instagram-mcp/internal/errs.Code
+field CRMLeadDeleteArgs.ContactID string
+field CRMLeadDeleteArgs.DryRun bool
+field CRMLeadsListArgs.Account string
+field CRMLeadsListArgs.ConsentOnly bool
+field CRMLeadsListArgs.Cursor string
+field CRMLeadsListArgs.Format string
+field CRMLeadsListArgs.HasEmail *bool
+field CRMLeadsListArgs.IncludeEmail bool
+field CRMLeadsListArgs.Limit int
+field CRMLeadsListArgs.Tag string
 field ChainDTO.Account string "json:\"account,omitempty\""
 field ChainDTO.DryRun bool "json:\"dry_run,omitempty\""
 field ChainDTO.Links []PostDTO "json:\"links\""
@@ -105,6 +115,25 @@ field IGBusinessDiscoveryArgs.Account string
 field IGBusinessDiscoveryArgs.Cursor string
 field IGBusinessDiscoveryArgs.MediaLimit int
 field IGBusinessDiscoveryArgs.Username string
+field IGDMFlowDeleteArgs.DryRun bool
+field IGDMFlowDeleteArgs.FlowID string
+field IGDMFlowListArgs.Account string
+field IGDMFlowSetArgs.Account string
+field IGDMFlowSetArgs.DAG github.com/salacoste/threads-instagram-mcp/internal/crm.DAG
+field IGDMFlowSetArgs.DryRun bool
+field IGDMFlowSetArgs.Enabled bool
+field IGDMFlowSetArgs.EntryNodeID string
+field IGDMFlowSetArgs.FlowID string
+field IGDMFlowSetArgs.HourlyCap int
+field IGDMFlowSetArgs.Name string
+field IGDMFlowSetArgs.TriggerConfig github.com/salacoste/threads-instagram-mcp/internal/crm.TriggerConfig
+field IGDMFlowSetArgs.TriggerKind github.com/salacoste/threads-instagram-mcp/internal/crm.TriggerKind
+field IGDMFlowSimulateArgs.DAG *github.com/salacoste/threads-instagram-mcp/internal/crm.DAG
+field IGDMFlowSimulateArgs.EntryNodeID string
+field IGDMFlowSimulateArgs.Events []github.com/salacoste/threads-instagram-mcp/internal/crm.SimulationEvent
+field IGDMFlowSimulateArgs.FlowID string
+field IGDMFlowSimulateArgs.TriggerConfig github.com/salacoste/threads-instagram-mcp/internal/crm.TriggerConfig
+field IGDMFlowSimulateArgs.TriggerKind github.com/salacoste/threads-instagram-mcp/internal/crm.TriggerKind
 field IGDMGetThreadArgs.Account string
 field IGDMGetThreadArgs.Limit int
 field IGDMGetThreadArgs.ThreadID string
@@ -199,6 +228,22 @@ field IntelInspirationManageArgs.Title string
 field IntelInspirationManageArgs.URL string
 field IntelOEmbedLookupArgs.Account string
 field IntelOEmbedLookupArgs.URL string
+field IntelQuotaStatusArgs.Account string
+field IntelQuotaStatusArgs.IGAccount string
+field IntelQuotaStatusArgs.ThreadsAccount string
+field IntelTrendRadarArgs.Format string
+field IntelTrendRadarArgs.Limit int
+field IntelTrendRadarArgs.RadarID string
+field IntelTrendRadarArgs.Refresh bool
+field IntelTrendRadarManageArgs.Account string
+field IntelTrendRadarManageArgs.Action string
+field IntelTrendRadarManageArgs.Kind string
+field IntelTrendRadarManageArgs.Platform string
+field IntelTrendRadarManageArgs.PollIntervalHours int
+field IntelTrendRadarManageArgs.Query string
+field IntelTrendRadarManageArgs.RadarID string
+field IntelTrendRadarManageArgs.SearchMode string
+field IntelTrendRadarManageArgs.Status string
 field IntelWatchlistBenchmarkArgs.BenchmarkAccount string
 field IntelWatchlistBenchmarkArgs.Platform string
 field IntelWatchlistBenchmarkArgs.WatchlistIDs []string
@@ -234,6 +279,19 @@ field MediaPrepareVideoArgs.MaxOutputBytes int64
 field MediaPrepareVideoArgs.OutputPath string
 field MediaPrepareVideoArgs.Path string
 field MediaPrepareVideoArgs.Target string
+field MetaAdLibrarySearchArgs.Account string
+field MetaAdLibrarySearchArgs.AdActiveStatus string
+field MetaAdLibrarySearchArgs.AdDeliveryDateMax string
+field MetaAdLibrarySearchArgs.AdDeliveryDateMin string
+field MetaAdLibrarySearchArgs.AdReachedCountries []string
+field MetaAdLibrarySearchArgs.AdType string
+field MetaAdLibrarySearchArgs.Cursor string
+field MetaAdLibrarySearchArgs.Format string
+field MetaAdLibrarySearchArgs.Limit int
+field MetaAdLibrarySearchArgs.MediaType string
+field MetaAdLibrarySearchArgs.PublisherPlatforms []string
+field MetaAdLibrarySearchArgs.SearchPageIDs []string
+field MetaAdLibrarySearchArgs.SearchTerms string
 field PollDTO.DurationSeconds int "json:\"duration_seconds,omitempty\""
 field PollDTO.Options []string "json:\"options,omitempty\""
 field PostDTO.Account string "json:\"account,omitempty\""
@@ -295,6 +353,8 @@ field TextStylingDTO.Offset int "json:\"offset\""
 field TextStylingDTO.Style string "json:\"style,omitempty\""
 func AnalyticsCatalog() []Entry
 func BatchCatalog() []Entry
+func CRMCatalog() []Entry
+func CRMTools() []Entry
 func Catalog() []Entry
 func CompatRules() []CompatRule
 func DMProfileCatalogEntry() Entry
@@ -309,13 +369,20 @@ func IGAvailability(p github.com/salacoste/threads-instagram-mcp/internal/domain
 func IGAvailabilityForProfile(prof github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Profile, toolNames []string, scopes []string) map[string]Availability
 func IGDMCatalog() []Entry
 func IntelCatalog() []Entry
+func IntelV15Tools() []Entry
 func MediaPrepCatalog() []Entry
 func NormalizeIGHashtag(raw string) (string, error)
+func ParseCRMLeadDelete(raw encoding/json.RawMessage) (CRMLeadDeleteArgs, error)
+func ParseCRMLeadsList(raw encoding/json.RawMessage) (CRMLeadsListArgs, error)
 func ParseChain(dto ChainDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ChainIntent, error)
 func ParseIGAutoDMRuleList(raw encoding/json.RawMessage) (IGAutoDMRuleListArgs, error)
 func ParseIGAutoDMRuleSet(raw encoding/json.RawMessage) (IGAutoDMRuleSetArgs, error)
 func ParseIGBatchCommentActions(raw map[string]any) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGBatchCommentActionsIntent, error)
 func ParseIGBusinessDiscoveryArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGBusinessDiscoveryArgs, error)
+func ParseIGDMFlowDelete(raw encoding/json.RawMessage) (IGDMFlowDeleteArgs, error)
+func ParseIGDMFlowList(raw encoding/json.RawMessage) (IGDMFlowListArgs, error)
+func ParseIGDMFlowSet(raw encoding/json.RawMessage) (IGDMFlowSetArgs, error)
+func ParseIGDMFlowSimulate(raw encoding/json.RawMessage) (IGDMFlowSimulateArgs, error)
 func ParseIGDMGetThreadArgs(raw encoding/json.RawMessage) (IGDMGetThreadArgs, error)
 func ParseIGDMListThreadsArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGDMListThreadsArgs, error)
 func ParseIGDMRichSend(raw map[string]any) (IGDMSendArgs, error)
@@ -341,11 +408,15 @@ func ParseIGToggleCommentsArgs(raw encoding/json.RawMessage) (IGToggleCommentsAr
 func ParseIntelInspirationListArgs(raw encoding/json.RawMessage) (IntelInspirationListArgs, error)
 func ParseIntelInspirationManageArgs(raw encoding/json.RawMessage) (IntelInspirationManageArgs, error)
 func ParseIntelOEmbedLookupArgs(raw encoding/json.RawMessage) (IntelOEmbedLookupArgs, error)
+func ParseIntelQuotaStatusArgs(raw encoding/json.RawMessage) (IntelQuotaStatusArgs, error)
+func ParseIntelTrendRadarArgs(raw encoding/json.RawMessage) (IntelTrendRadarArgs, error)
+func ParseIntelTrendRadarManageArgs(raw encoding/json.RawMessage) (IntelTrendRadarManageArgs, error)
 func ParseIntelWatchlistBenchmarkArgs(raw encoding/json.RawMessage) (IntelWatchlistBenchmarkArgs, error)
 func ParseIntelWatchlistManageArgs(raw encoding/json.RawMessage) (IntelWatchlistManageArgs, error)
 func ParseIntelWatchlistSyncArgs(raw encoding/json.RawMessage) (IntelWatchlistSyncArgs, error)
 func ParseMediaExtractCoverArgs(raw encoding/json.RawMessage, remoteMode bool) (MediaExtractCoverArgs, error)
 func ParseMediaPrepareVideoArgs(raw encoding/json.RawMessage, remoteMode bool) (MediaPrepareVideoArgs, error)
+func ParseMetaAdLibrarySearchArgs(raw encoding/json.RawMessage) (MetaAdLibrarySearchArgs, error)
 func ParsePost(dto PostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.PostIntent, error)
 func ParseReply(dto ReplyDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ReplyIntent, error)
 func ParseRepost(dto RepostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.RepostIntent, error)
@@ -359,6 +430,8 @@ method (*TopicTagField) UnmarshalJSON(data []byte) error
 method (IGDMSendArgs) HasRichFields() bool
 type Annotations struct
 type Availability struct
+type CRMLeadDeleteArgs struct
+type CRMLeadsListArgs struct
 type ChainDTO struct
 type Class string
 type CompatKind string
@@ -369,6 +442,10 @@ type GIFDTO struct
 type IGAutoDMRuleListArgs struct
 type IGAutoDMRuleSetArgs struct
 type IGBusinessDiscoveryArgs struct
+type IGDMFlowDeleteArgs struct
+type IGDMFlowListArgs struct
+type IGDMFlowSetArgs struct
+type IGDMFlowSimulateArgs struct
 type IGDMGetThreadArgs struct
 type IGDMListThreadsArgs struct
 type IGDMSendArgs struct
@@ -389,12 +466,16 @@ type IGToggleCommentsArgs struct
 type IntelInspirationListArgs struct
 type IntelInspirationManageArgs struct
 type IntelOEmbedLookupArgs struct
+type IntelQuotaStatusArgs struct
+type IntelTrendRadarArgs struct
+type IntelTrendRadarManageArgs struct
 type IntelWatchlistBenchmarkArgs struct
 type IntelWatchlistManageArgs struct
 type IntelWatchlistSyncArgs struct
 type MediaDTO struct
 type MediaExtractCoverArgs struct
 type MediaPrepareVideoArgs struct
+type MetaAdLibrarySearchArgs struct
 type PollDTO struct
 type PostDTO struct
 type ReplyDTO struct

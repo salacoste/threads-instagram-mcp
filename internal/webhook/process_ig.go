@@ -16,6 +16,14 @@ import (
 )
 
 type autoDMContextKey struct{}
+type crmHandlerContextKey struct{}
+
+// CRMHandler receives verified Instagram comment and inbound DM webhook events
+// asynchronously after X-Hub-Signature-256 verification and webhook_events commit (FR-318, NFR-34-3).
+type CRMHandler interface {
+	HandleCommentEvent(ctx context.Context, webhookEventID, principalID, accountID string, comment IGCommentEvent) error
+	HandleInboundDMEvent(ctx context.Context, webhookEventID, principalID, accountID string, msg IGMessage) error
+}
 
 // WithAutoDMEvaluator attaches an optional AutoDMEvaluator to ctx for verified Instagram
 // comment webhook processing.
@@ -34,16 +42,46 @@ func autoDMFromContext(ctx context.Context) *AutoDMEvaluator {
 	return eval
 }
 
+// WithCRMHandler attaches an optional CRMHandler to ctx for verified Instagram comment
+// and inbound DM webhook processing.
+func WithCRMHandler(ctx context.Context, h CRMHandler) context.Context {
+	if h == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, crmHandlerContextKey{}, h)
+}
+
+func crmHandlerFromContext(ctx context.Context) CRMHandler {
+	if ctx == nil {
+		return nil
+	}
+	h, _ := ctx.Value(crmHandlerContextKey{}).(CRMHandler)
+	return h
+}
+
 // NewProcessHandlerWithAutoDM wraps NewProcessHandler so verified Instagram comment
 // webhooks are evaluated by autoDM after X-Hub-Signature-256 HMAC verification has
 // already succeeded.
 func NewProcessHandlerWithAutoDM(deps ProcessDeps, autoDM *AutoDMEvaluator) jobs.Handler {
+	return NewProcessHandlerWithCRM(deps, autoDM, nil)
+}
+
+// NewProcessHandlerWithCRM wraps NewProcessHandler so verified Instagram comment and
+// inbound DM webhooks are dispatched to crmHandler and legacy autoDM after
+// X-Hub-Signature-256 HMAC verification has already succeeded (FR-318, NFR-34-3).
+func NewProcessHandlerWithCRM(deps ProcessDeps, autoDM *AutoDMEvaluator, crmHandler CRMHandler) jobs.Handler {
 	base := NewProcessHandler(deps)
-	if autoDM == nil {
+	if autoDM == nil && crmHandler == nil {
 		return base
 	}
 	return func(ctx context.Context, rec jobs.Record) jobs.Result {
-		return base(WithAutoDMEvaluator(ctx, autoDM), rec)
+		if autoDM != nil {
+			ctx = WithAutoDMEvaluator(ctx, autoDM)
+		}
+		if crmHandler != nil {
+			ctx = WithCRMHandler(ctx, crmHandler)
+		}
+		return base(ctx, rec)
 	}
 }
 
@@ -157,18 +195,49 @@ ON CONFLICT(account_id, kind, ref_id) DO NOTHING`,
 		deps.Notify.NotifyResourceUpdated(ctx, inbox.ResourceURI)
 	}
 
+	// Dispatch verified inbound DM and comment webhooks to the optional CRM flow engine
+	// ONLY after X-Hub-Signature-256 HMAC verification and webhook_events commit.
+	crmH := crmHandlerFromContext(ctx)
+	autoDM := autoDMFromContext(ctx)
+
+	var comments []IGCommentEvent
+	if crmH != nil || autoDM != nil {
+		if parsed, cErr := ParseIGComments([]byte(payloadJSON)); cErr == nil {
+			comments = parsed
+		}
+	}
+
+	if crmH != nil {
+		for _, msg := range msgs {
+			acctID, principalID, found, rErr := resolveIGAccountWithPrincipal(ctx, deps.DB, msg.AccountIGID)
+			if rErr != nil || !found {
+				continue
+			}
+			if hErr := crmH.HandleInboundDMEvent(ctx, eventID, principalID, acctID, msg); hErr != nil {
+				slog.WarnContext(ctx, "webhook_crm_dm_error", "event_id", eventID, "account_id", acctID, "err", hErr)
+			}
+		}
+		for _, comment := range comments {
+			acctID, principalID, found, rErr := resolveIGAccountWithPrincipal(ctx, deps.DB, comment.AccountIGID)
+			if rErr != nil || !found {
+				continue
+			}
+			if hErr := crmH.HandleCommentEvent(ctx, eventID, principalID, acctID, comment); hErr != nil {
+				slog.WarnContext(ctx, "webhook_crm_comment_error", "event_id", eventID, "account_id", acctID, "err", hErr)
+			}
+		}
+	}
+
 	// Evaluate opt-in AutoDM rules on verified Instagram comment webhooks ONLY after
 	// X-Hub-Signature-256 HMAC verification (in NewPostHandler) and webhook_events commit.
-	if autoDM := autoDMFromContext(ctx); autoDM != nil {
-		if comments, cErr := ParseIGComments([]byte(payloadJSON)); cErr == nil && len(comments) > 0 {
-			for _, comment := range comments {
-				acctID, principalID, found, rErr := resolveIGAccountWithPrincipal(ctx, deps.DB, comment.AccountIGID)
-				if rErr != nil || !found {
-					continue
-				}
-				if _, evalErr := autoDM.EvaluateComment(ctx, eventID, principalID, acctID, comment); evalErr != nil {
-					slog.WarnContext(ctx, "webhook_autodm_eval_error", "event_id", eventID, "account_id", acctID, "err", evalErr)
-				}
+	if autoDM != nil && len(comments) > 0 {
+		for _, comment := range comments {
+			acctID, principalID, found, rErr := resolveIGAccountWithPrincipal(ctx, deps.DB, comment.AccountIGID)
+			if rErr != nil || !found {
+				continue
+			}
+			if _, evalErr := autoDM.EvaluateComment(ctx, eventID, principalID, acctID, comment); evalErr != nil {
+				slog.WarnContext(ctx, "webhook_autodm_eval_error", "event_id", eventID, "account_id", acctID, "err", evalErr)
 			}
 		}
 	}

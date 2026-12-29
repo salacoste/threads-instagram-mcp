@@ -137,6 +137,10 @@ type Options struct {
 	StateCodec *confirm.StateCodec
 	Jobs       jobs.Enqueuer
 	Metrics    obs.Metrics
+
+	// Optional Wave 7C brand-voice directory (<config_dir>/voices).
+	// Ignored when Config.Mode == "remote".
+	VoicesDir string
 }
 
 // Stats is a snapshot of server-wide counters.
@@ -332,6 +336,7 @@ func New(opts Options) (*Server, error) {
 	}
 
 	s.registerResources()
+	s.registerPrompts()
 
 	return s, nil
 }
@@ -904,20 +909,36 @@ type diagIGAccount struct {
 	UnavailableTools []diagIGUnavailableTool `json:"unavailable_tools"`
 }
 
-type serverDiagnosticsOutput struct {
-	Version           string          `json:"version"`
-	Commit            string          `json:"commit"`
-	Era               string          `json:"era"`
-	Mode              string          `json:"mode"`
-	Toolsets          []string        `json:"toolsets"`
-	ReadOnly          bool            `json:"readonly"`
-	Media             diagMedia       `json:"media"`
-	Quotas            []any           `json:"quotas"`
-	Problems          []diagItem      `json:"problems"`
-	Warnings          []diagWarning   `json:"warnings"`
-	InstagramAccounts []diagIGAccount `json:"instagram_accounts,omitempty"`
-	Confirm           *diagConfirm    `json:"confirm,omitempty"`
+type diagDMStatus struct {
+	Enabled           bool   `json:"enabled"`
+	HumanAgentEnabled bool   `json:"human_agent_enabled"`
+	SetupDocURL       string `json:"setup_doc_url"`
 }
+
+type diagDefaultAccountSummary struct {
+	Platform    string `json:"platform"`
+	Handle      string `json:"handle"`
+	AuthProfile string `json:"auth_profile"`
+}
+
+type serverDiagnosticsOutput struct {
+	Version               string                     `json:"version"`
+	Commit                string                     `json:"commit"`
+	Era                   string                     `json:"era"`
+	Mode                  string                     `json:"mode"`
+	Toolsets              []string                   `json:"toolsets"`
+	ReadOnly              bool                       `json:"readonly"`
+	Media                 diagMedia                  `json:"media"`
+	Quotas                []any                      `json:"quotas"`
+	Problems              []diagItem                 `json:"problems"`
+	Warnings              []diagWarning              `json:"warnings"`
+	InstagramAccounts     []diagIGAccount            `json:"instagram_accounts,omitempty"`
+	Confirm               *diagConfirm               `json:"confirm,omitempty"`
+	DMStatus              *diagDMStatus              `json:"dm_status,omitempty"`
+	DefaultAccountSummary *diagDefaultAccountSummary `json:"default_account_summary,omitempty"`
+}
+
+const igDMSetupDocURL = "docs/guides/instagram-dms.md"
 
 func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply, error) {
 	problems := make([]diagItem, 0, 1)
@@ -931,6 +952,7 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 
 	warnings := make([]diagWarning, 0)
 	var igAccounts []diagIGAccount
+	var defaultAcctSummary *diagDefaultAccountSummary
 	principal := s.resolvePrincipal(ctx)
 	if s.opts.Accounts != nil {
 		if accts, err := s.opts.Accounts.List(ctx, principal); err == nil {
@@ -944,6 +966,13 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 				})
 			}
 			for _, a := range accts {
+				if defaultAcctSummary == nil && a.IsDefault && a.Status != accounts.StatusDisconnected {
+					defaultAcctSummary = &diagDefaultAccountSummary{
+						Platform:    a.Platform,
+						Handle:      a.Handle,
+						AuthProfile: a.AuthProfile,
+					}
+				}
 				if a.Platform != accounts.PlatformInstagram {
 					continue
 				}
@@ -1064,6 +1093,12 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 		Warnings:          warnings,
 		InstagramAccounts: igAccounts,
 		Confirm:           confirmSection,
+		DMStatus: &diagDMStatus{
+			Enabled:           s.opts.Config.IGDM.Enabled,
+			HumanAgentEnabled: s.opts.Config.IGDM.HumanAgentEnabled,
+			SetupDocURL:       igDMSetupDocURL,
+		},
+		DefaultAccountSummary: defaultAcctSummary,
 	}
 
 	b, err := json.Marshal(out)

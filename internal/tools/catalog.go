@@ -681,6 +681,26 @@ func serverDiagnosticsEntry() Entry {
 					"required":             []string{"channels"},
 					"additionalProperties": false,
 				},
+				"dm_status": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"enabled":             map[string]any{"type": "boolean"},
+						"human_agent_enabled": map[string]any{"type": "boolean"},
+						"setup_doc_url":       map[string]any{"type": "string"},
+					},
+					"required":             []string{"enabled", "human_agent_enabled", "setup_doc_url"},
+					"additionalProperties": false,
+				},
+				"default_account_summary": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"platform":     map[string]any{"type": "string"},
+						"handle":       map[string]any{"type": "string"},
+						"auth_profile": map[string]any{"type": "string"},
+					},
+					"required":             []string{"platform", "handle", "auth_profile"},
+					"additionalProperties": false,
+				},
 			},
 			"required":             []string{"version", "commit", "era", "mode", "toolsets", "readonly", "media", "quotas", "problems", "warnings"},
 			"additionalProperties": false,

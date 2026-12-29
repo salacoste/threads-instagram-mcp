@@ -3343,6 +3343,46 @@
           ],
           "type": "object"
         },
+        "default_account_summary": {
+          "additionalProperties": false,
+          "properties": {
+            "auth_profile": {
+              "type": "string"
+            },
+            "handle": {
+              "type": "string"
+            },
+            "platform": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "platform",
+            "handle",
+            "auth_profile"
+          ],
+          "type": "object"
+        },
+        "dm_status": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "human_agent_enabled": {
+              "type": "boolean"
+            },
+            "setup_doc_url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "enabled",
+            "human_agent_enabled",
+            "setup_doc_url"
+          ],
+          "type": "object"
+        },
         "era": {
           "type": "string"
         },

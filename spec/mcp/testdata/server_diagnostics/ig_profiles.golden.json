@@ -48,5 +48,10 @@
         }
       ]
     }
-  ]
+  ],
+  "dm_status": {
+    "enabled": false,
+    "human_agent_enabled": false,
+    "setup_doc_url": "docs/guides/instagram-dms.md"
+  }
 }

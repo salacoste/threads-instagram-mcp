@@ -1,5 +1,10 @@
 {
   "commit": "0000000",
+  "dm_status": {
+    "enabled": false,
+    "human_agent_enabled": false,
+    "setup_doc_url": "docs/guides/instagram-dms.md"
+  },
   "era": "\u003cnon-empty\u003e",
   "instagram_accounts": [
     {

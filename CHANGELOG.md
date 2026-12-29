@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
+### Added
+
+#### Local-First Drafts, Idea Bank & Pre-Publish Linter (`EPIC-26`, +4 tools, `drafts` toolset)
+- **Draft CRUD & Promotion (`internal/drafts`)**: Added `draft_save` (`local`), `draft_list` (`read`), `draft_delete` (`local`), and `draft_promote` (`write`, routed through `confirm.Gate`, quota guard, and durable FSM into `threads_post` or `ig_publish`), plus the `threads-instagram-mcp://drafts` MCP resource.
+- **Deterministic Pre-Publish Linter**: `draft_save` validates Threads 500-char / Instagram 2,200-char UTF-8 limits, carousel item bounds, hashtag counts, and near-duplicate content via bigram Jaccard similarity (`>= 0.45` warning threshold, CJK-safe) with zero Meta API calls.
+
+#### Unified Cross-Platform Triage Inbox & Batch Moderation (`EPIC-27`, +3 tools)
+- **Cross-Platform Inbox (`inbox_list`, `inbox_mark_handled`)**: Upgraded `inbox_list` to merge persisted webhooks with live Instagram comments and tags (`include_live`, `unanswered_only`, `platform`, `kind`) and added `inbox_mark_handled` (`ops`, `local`) backed by durable handled state.
+- **Batch Moderation (`ig_batch_comment_actions`, `threads_batch_reply_actions`)**: Execute 1 to 50 comment or reply moderation actions sequentially with partial-failure isolation (`outcomes[]`), per-reply quota tracking, and `dry_run` preview. `ig_batch_comment_actions` dynamically escalates to `destructive` human-only confirmation (forbidding `tool_code` and `scheduled`) whenever any item in `actions[]` uses `op: "delete"`.
+
+#### Computed Creator Analytics & Sponsorship Media Kit (`EPIC-28`, +4 tools)
+- **Longitudinal Snapshots & Scheduler**: Added `analytics_snapshot` (`insights`, `local`) to capture follower counts, period metrics, and up to 50 recent media items, plus optional periodic background snapshots via `--analytics-snapshot-interval-hours` (`0` = manual, `1..168`).
+- **Growth, Best-Time & Media Kit Engines**: Added `analytics_growth_report` (period-over-period deltas, format breakdown, top/bottom post rankings), `analytics_best_time` (`(weekday, hour)` scoring in any IANA timezone with optional IG `online_followers`), and `analytics_media_kit` (multi-account sponsorship Media Kit with top-3 demographics, 30d/90d format stats, top 5 posts, and ready-to-paste Markdown).
+
+#### Context-Window Economics, Zero-Friction CLI & Publishing Pipeline (`EPIC-29`)
+- **Tool Profiles (`--tools`) & Compact List Output (`format: "compact"`)**: Added `--tools=<threads|instagram|read|creator|all>` schema profiles (reducing exposed tool schemas from 66 down to 27–50 tools) and `format: "compact"` across 6 list tools (`threads_list_posts`, `threads_list_replies`, `inbox_list`, `ig_list_media`, `ig_list_comments`, `draft_list`), shrinking 25-post list output by **68.50%** while preserving strict `<untrusted-content>` escaping.
+- **Zero-Friction CLI Installer & Direct Runner**: Added `threads-instagram-mcp install <client>` (`claude-desktop`, `claude-code`, `cursor`, `vscode`, `codex`) with atomic writes, timestamped `.bak` backups, and `--dry-run` unified diff preview, plus `threads-instagram-mcp call <tool>` for direct terminal execution (`0` idle MCP tokens) with deterministic exit codes (`0, 2, 3, 4, 5, 6`).
+- **Global `--dry-run`, Policy Deny-List, Pre-Creation & Direct Local Video `rupload`**: Added global `--dry-run`, `--disabled-actions` / `policy.disabled_actions`, 3-phase scheduled IG container pre-creation (`--precreate-lead-minutes`), and direct local video byte streaming via `rupload.facebook.com` without an external HTTPS/S3 `video_url`.
+
+#### Storage Migrations
+- Added paired SQLite and PostgreSQL 17 migrations `0012_drafts.sql`, `0013_inbox_handled.sql`, and `0014_analytics_snapshots.sql`.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
@@ -85,7 +109,8 @@ Initial open-source release of **Threads & Instagram MCP Server** (`io.github.sa
 ### Notes
 - **MCP Tasks (`EPIC-19`)**: Deferred pending upstream `modelcontextprotocol/go-sdk#626` (`docs/spikes/S-tasks-go-sdk.md`). Operations remain accessible via `op_id`, `operation_get`, and `threads-instagram-mcp://operations/{id}`.
 
-[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.1...v1.0.2

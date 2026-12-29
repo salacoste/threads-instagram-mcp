@@ -3,7 +3,7 @@
   "manifest_version": "0.2",
   "name": "threads-instagram-mcp",
   "display_name": "Threads & Instagram MCP Server",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local-first MCP server for Meta Threads and Instagram APIs",
   "author": {
     "name": "salacoste",
@@ -75,6 +75,50 @@
     {
       "name": "meta_account_status",
       "description": "Inspect connected accounts, token health, and publishing quota budgets"
+    },
+    {
+      "name": "draft_save",
+      "description": "Create or update a local-first Threads or Instagram draft/idea with pre-publish linting"
+    },
+    {
+      "name": "draft_list",
+      "description": "List local-first drafts and ideas with optional compact formatting"
+    },
+    {
+      "name": "draft_delete",
+      "description": "Idempotently delete a local-first draft owned by the current principal"
+    },
+    {
+      "name": "draft_promote",
+      "description": "Promote a local draft into threads_post or ig_publish via confirmation gate and durable FSM"
+    },
+    {
+      "name": "inbox_mark_handled",
+      "description": "Mark or unmark unified inbox items as handled for cross-platform triage"
+    },
+    {
+      "name": "ig_batch_comment_actions",
+      "description": "Execute 1 to 50 Instagram comment actions sequentially with dynamic destructive escalation"
+    },
+    {
+      "name": "threads_batch_reply_actions",
+      "description": "Execute 1 to 50 Threads reply moderation actions sequentially with per-reply quota tracking"
+    },
+    {
+      "name": "analytics_snapshot",
+      "description": "Capture and persist a read-only longitudinal analytics snapshot for Threads or Instagram"
+    },
+    {
+      "name": "analytics_growth_report",
+      "description": "Compute period-over-period follower, reach, engagement, and format growth reports"
+    },
+    {
+      "name": "analytics_best_time",
+      "description": "Recommend top (weekday, hour) publishing windows in any IANA timezone"
+    },
+    {
+      "name": "analytics_media_kit",
+      "description": "Generate a multi-account sponsorship Media Kit with demographics, format stats, and top posts"
     }
   ]
 }

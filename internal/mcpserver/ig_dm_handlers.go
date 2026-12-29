@@ -640,7 +640,7 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 			preview = fmt.Sprintf("Send Instagram DM to %s as @%s", resolvedRecipient, acct.Handle)
 		}
 
-		if parsed.DryRun {
+		if parsed.DryRun || s.isDryRun() {
 			digest, dErr := domain.PayloadDigest(intent)
 			if dErr != nil {
 				return nil, errs.InvalidArgument("arguments", dErr.Error())
@@ -968,7 +968,7 @@ func (s *Server) handleIGPrivateReply(ctx context.Context, call Call) (Reply, er
 			preview = fmt.Sprintf("Send private reply DM to comment %s as @%s", parsed.CommentID, acct.Handle)
 		}
 
-		if parsed.DryRun {
+		if parsed.DryRun || s.isDryRun() {
 			return Result{
 				Text: fmt.Sprintf("DRY_RUN (ig_private_reply): %s", preview),
 				Structured: igDryRunOutput{

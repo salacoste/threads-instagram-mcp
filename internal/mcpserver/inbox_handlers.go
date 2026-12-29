@@ -32,6 +32,7 @@ type inboxListArgs struct {
 	UnansweredOnly        bool   `json:"unanswered_only"`
 	IncludeHandled        *bool  `json:"include_handled"`
 	IncludeLiveIGComments bool   `json:"include_live_ig_comments"`
+	Format                string `json:"format"`
 }
 
 type inboxItemUntrusted struct {
@@ -82,6 +83,10 @@ func (s *Server) handleInboxList(ctx context.Context, call Call) (Reply, error) 
 	}
 	var args inboxListArgs
 	if err := decodeArgs(call.Args, &args); err != nil {
+		return nil, err
+	}
+	format, err := ParseFormatArg(args.Format)
+	if err != nil {
 		return nil, err
 	}
 
@@ -151,8 +156,12 @@ func (s *Server) handleInboxList(ctx context.Context, call Call) (Reply, error) 
 		return nil, err
 	}
 
+	text := formatInboxText(out.Items, out.NextCursor)
+	if format == string(FormatCompact) {
+		text = FormatCompactInbox(out.Items, out.NextCursor)
+	}
 	return Result{
-		Text:       formatInboxText(out.Items, out.NextCursor),
+		Text:       text,
 		Structured: out,
 	}, nil
 }

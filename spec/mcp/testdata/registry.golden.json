@@ -143,6 +143,17 @@
     }
   },
   {
+    "name": "ig_batch_comment_actions",
+    "toolset": "ig.moderation",
+    "class": "write",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
     "name": "ig_business_discovery",
     "toolset": "ig.read",
     "class": "read",
@@ -448,6 +459,17 @@
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": false
+    }
+  },
+  {
+    "name": "threads_batch_reply_actions",
+    "toolset": "threads.moderation",
+    "class": "write",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
     }
   },
   {

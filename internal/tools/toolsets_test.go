@@ -34,7 +34,7 @@ var (
 		"ig_me", "ig_search_hashtag",
 	}
 	setIGWrite      = []string{"ig_publish", "ig_reply_comment", "ig_respond_collab_invite"}
-	setIGModeration = []string{"ig_hide_comment", "ig_toggle_comments"}
+	setIGModeration = []string{"ig_batch_comment_actions", "ig_hide_comment", "ig_toggle_comments"}
 	setIGDelete     = []string{"ig_delete_comment", "ig_delete_media"}
 	setIGInsights   = []string{"ig_get_insights"}
 )

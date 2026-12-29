@@ -73,7 +73,7 @@ func (s *Server) runIGEngagementOp(ctx context.Context, call Call, spec igEngage
 			return nil, s.handleIGCallError(ctx, acct, preErr)
 		}
 
-		if spec.dryRun {
+		if spec.dryRun || s.isDryRun() {
 			return Result{
 				Text: fmt.Sprintf("DRY_RUN (%s): %s", spec.toolName, preview),
 				Structured: igDryRunOutput{

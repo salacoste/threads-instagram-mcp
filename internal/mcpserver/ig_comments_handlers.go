@@ -103,6 +103,24 @@ func (s *Server) handleIGListComments(ctx context.Context, call Call) (Reply, er
 		NextCursor: nextCursor,
 	}
 
+	if parsed.Format == string(FormatCompact) {
+		compactItems := make([]CompactIGCommentItem, 0, len(comments))
+		for _, cm := range comments {
+			compactItems = append(compactItems, CompactIGCommentItem{
+				ID:        cm.ID,
+				Timestamp: cm.Timestamp,
+				LikeCount: cm.LikeCount,
+				Hidden:    cm.Hidden,
+				Username:  cm.Username.Text,
+				Text:      cm.Text.Text,
+			})
+		}
+		return Result{
+			Text:       FormatCompactIGComments(compactItems, nextCursor),
+			Structured: out,
+		}, nil
+	}
+
 	var b strings.Builder
 	_, _ = fmt.Fprintf(&b, "Instagram comments on %s (%d):", parsed.MediaID, len(comments))
 	for _, cm := range comments {
@@ -212,7 +230,7 @@ func (s *Server) runIGCommentOp(ctx context.Context, call Call, spec igCommentOp
 		}
 
 		preview := spec.buildPrev(acct, target)
-		if spec.dryRun {
+		if spec.dryRun || s.isDryRun() {
 			return Result{
 				Text: fmt.Sprintf("DRY_RUN (%s): %s", spec.toolName, preview),
 				Structured: igDryRunOutput{

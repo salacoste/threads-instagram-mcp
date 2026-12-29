@@ -186,7 +186,9 @@ func (k Kind) isKnown() bool {
 		KindIGPrivateReply,
 		KindIGToggleComments,
 		KindIGDeleteMedia,
-		KindIGCollabRespond:
+		KindIGCollabRespond,
+		KindIGBatchCommentActions,
+		KindThreadsBatchReplyActions:
 		return true
 	default:
 		return false
@@ -200,7 +202,8 @@ func (k Kind) NeedsContainer() bool {
 		return true
 	case KindRepost, KindHideReply, KindUnhideReply, KindDeletePost, KindReviewReply, KindDisconnect,
 		KindIGCommentReply, KindIGCommentHide, KindIGCommentDelete, KindIGDMSend,
-		KindIGPrivateReply, KindIGToggleComments, KindIGDeleteMedia, KindIGCollabRespond:
+		KindIGPrivateReply, KindIGToggleComments, KindIGDeleteMedia, KindIGCollabRespond,
+		KindIGBatchCommentActions, KindThreadsBatchReplyActions:
 		return false
 	default:
 		return false

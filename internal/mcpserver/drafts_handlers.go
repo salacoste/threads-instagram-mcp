@@ -287,9 +287,9 @@ func (s *Server) handleDraftList(ctx context.Context, call Call) (Reply, error) 
 		return nil, err
 	}
 
-	format := strings.TrimSpace(args.Format)
-	if format != "" && format != "json" && format != "compact" {
-		return nil, errs.InvalidArgument("format", "format must be 'json' or 'compact'")
+	format, err := ParseFormatArg(args.Format)
+	if err != nil {
+		return nil, err
 	}
 
 	limit := drafts.DefaultLimit
@@ -323,8 +323,25 @@ func (s *Server) handleDraftList(ctx context.Context, call Call) (Reply, error) 
 		NextCursor: page.NextCursor,
 	}
 
+	text := formatDraftListText(views, page.NextCursor, false)
+	if format == string(FormatCompact) {
+		compactItems := make([]CompactDraftItem, 0, len(views))
+		for _, v := range views {
+			compactItems = append(compactItems, CompactDraftItem{
+				ID:               v.ID,
+				Platform:         v.Platform,
+				Status:           v.Status,
+				Account:          v.Account,
+				Title:            v.Title,
+				TargetScheduleAt: v.TargetScheduleAt,
+				UpdatedAt:        v.UpdatedAt,
+			})
+		}
+		text = FormatCompactDrafts(compactItems, page.NextCursor)
+	}
+
 	return Result{
-		Text:       formatDraftListText(views, page.NextCursor, format == "compact"),
+		Text:       text,
 		Structured: out,
 	}, nil
 }
@@ -471,8 +488,10 @@ func (s *Server) handleDraftPromote(ctx context.Context, call Call) (Reply, erro
 		}
 	}
 
-	isDryRun := false
-	if args.DryRun != nil {
+	isDryRun := s.isDryRun()
+	if isDryRun {
+		merged["dry_run"] = true
+	} else if args.DryRun != nil {
 		merged["dry_run"] = *args.DryRun
 		isDryRun = *args.DryRun
 	} else if dr, ok := merged["dry_run"].(bool); ok {

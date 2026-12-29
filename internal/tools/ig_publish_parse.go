@@ -62,6 +62,7 @@ type igPublishWireMedia struct {
 	StagedMediaID string          `json:"staged_media_id,omitempty"`
 	StagedID      string          `json:"staged_id,omitempty"`
 	URL           string          `json:"url,omitempty"`
+	Path          string          `json:"path,omitempty"`
 	Kind          string          `json:"kind,omitempty"`
 	AltText       string          `json:"alt_text,omitempty"`
 	UserTags      []igUserTagWire `json:"user_tags,omitempty"`
@@ -654,7 +655,7 @@ func parseIGMediaItem(idx int, igKind domain.IGKind, item igPublishWireMedia, st
 		)
 	}
 
-	stagedID, rawURL, info, err := resolveIGMediaItemInfo(idx, item, staged)
+	stagedID, rawURL, info, err := resolveIGMediaItemInfo(idx, igKind, itemKind, item, staged)
 	if err != nil {
 		return domain.MediaRef{}, err
 	}
@@ -702,7 +703,22 @@ func parseIGMediaItem(idx int, igKind domain.IGKind, item igPublishWireMedia, st
 	}, nil
 }
 
-func resolveIGMediaItemInfo(idx int, item igPublishWireMedia, staged media.Lookup) (stagedID, rawURL string, info media.LookupInfo, err error) {
+func isIGLocalPathRef(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return false
+	}
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://") {
+		return false
+	}
+	return strings.HasPrefix(lower, "file://") ||
+		strings.HasPrefix(s, "/") ||
+		strings.HasPrefix(s, "./") ||
+		strings.HasPrefix(s, "../")
+}
+
+func resolveIGMediaItemInfo(idx int, igKind domain.IGKind, itemKind string, item igPublishWireMedia, staged media.Lookup) (stagedID, rawURL string, info media.LookupInfo, err error) {
 	stagedID = strings.TrimSpace(item.StagedMediaID)
 	if stagedID == "" {
 		stagedID = strings.TrimSpace(item.MediaID)
@@ -711,11 +727,22 @@ func resolveIGMediaItemInfo(idx int, item igPublishWireMedia, staged media.Looku
 		stagedID = strings.TrimSpace(item.StagedID)
 	}
 	rawURL = strings.TrimSpace(item.URL)
+	rawPath := strings.TrimSpace(item.Path)
 
-	if (stagedID == "") == (rawURL == "") {
+	sources := 0
+	if stagedID != "" {
+		sources++
+	}
+	if rawURL != "" {
+		sources++
+	}
+	if rawPath != "" {
+		sources++
+	}
+	if sources != 1 {
 		return "", "", media.LookupInfo{}, errs.InvalidArgument(
 			"media",
-			fmt.Sprintf("media[%d] must specify exactly one of staged_media_id/media_id or url", idx),
+			fmt.Sprintf("media[%d] must specify exactly one of staged_media_id/media_id, url, or path", idx),
 		)
 	}
 
@@ -732,6 +759,20 @@ func resolveIGMediaItemInfo(idx int, item igPublishWireMedia, staged media.Looku
 			return "", "", media.LookupInfo{}, err
 		}
 		return stagedID, "", info, nil
+	}
+
+	if rawPath != "" {
+		if igKind == domain.IGKindImage || itemKind == "image" {
+			return "", "", media.LookupInfo{}, errs.InvalidArgument(
+				"path",
+				fmt.Sprintf("media[%d].path direct local upload is only supported for video/reel/story video items", idx),
+			)
+		}
+		return "", rawPath, media.LookupInfo{ContentType: "video/mp4"}, nil
+	}
+
+	if isIGLocalPathRef(rawURL) && igKind != domain.IGKindImage && itemKind != "image" {
+		return "", rawURL, media.LookupInfo{ContentType: "video/mp4"}, nil
 	}
 
 	u, uErr := url.Parse(rawURL)

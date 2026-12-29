@@ -1,0 +1,27 @@
+# Wave 8B: CLI call subcommand JSON output and deterministic exit codes (FR-238).
+
+env THREADS_INSTAGRAM_MCP_KEK=ERERERERERERERERERERERERERERERERERERERERERE=
+
+# 1. call server_diagnostics --json exits 0 with valid JSON.
+exitcode 0 $BIN call server_diagnostics --db-path=$WORK/call.db --json
+stdout '"mode":\s*"local"'
+stdout '"toolsets":'
+
+# 2. Start metafake and import the seeded Threads account, then call threads_me --json -> exit 0.
+startfake THREADS_INSTAGRAM_MCP_META_BASE_URL post-with-thread
+stdin token.txt
+exitcode 0 $BIN accounts import --platform=threads --db-path=$WORK/call.db --token-stdin --base-url=$THREADS_INSTAGRAM_MCP_META_BASE_URL
+
+exitcode 0 $BIN call threads_me --db-path=$WORK/call.db --json
+stdout '"username":\s*"metafake_one"'
+
+# 3. Non-TTY destructive call fails closed with exit code 5 (confirmation denied).
+exitcode 5 $BIN call threads_delete_post --db-path=$WORK/call.db --toolsets=threads.read,threads.delete,ops --args='{"post_id":"P1"}' --json
+stdout '"confirmation_denied"'
+
+# 4. Adding --dry-run succeeds with exit 0 and phase DRY_RUN.
+exitcode 0 $BIN call threads_delete_post --db-path=$WORK/call.db --toolsets=threads.read,threads.delete,ops --args='{"post_id":"P1"}' --dry-run --json
+stdout '"phase":\s*"DRY_RUN"'
+
+-- token.txt --
+THMETAFAKETOKENONE000000

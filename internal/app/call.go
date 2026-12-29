@@ -86,16 +86,11 @@ type callFlags struct {
 	argsFileSet     bool
 	jsonOutput      bool
 	dryRun          bool
-	toolsFilter     string
 	kekFile         string
 	confirmToolCode bool
 	metaAppID       string
 	metaAppSecret   string
 	cfgArgs         []string
-}
-
-func runCall(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return runCallWithEnv(ctx, args, osEnvMap(), stdin, stdout, stderr)
 }
 
 func runCallWithEnv(ctx context.Context, args []string, env map[string]string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -128,16 +123,15 @@ func runCallWithEnv(ctx context.Context, args []string, env map[string]string, s
 		return exitCodeInvalidInput
 	}
 
-	if cf.dryRun {
-		argMap["dry_run"] = true
-	}
-
 	cfg, err := loadConfig(cf.cfgArgs, env)
 	if err != nil {
 		writeCallError(stdout, stderr, secReg, cf.jsonOutput, errs.CodeInvalidArgument, err.Error())
 		return exitCodeInvalidInput
 	}
 	cfg.Mode = "local"
+	if cf.dryRun {
+		cfg.DryRun = true
+	}
 
 	if cf.metaAppSecret != "" {
 		secReg.Register(cf.metaAppSecret)
@@ -230,14 +224,6 @@ func parseCallArgs(args []string, env map[string]string) (callFlags, bool, error
 			i = next
 			continue
 		}
-		if val, next, matched, err := matchValueFlag(args, i, "tools"); matched {
-			if err != nil {
-				return cf, false, err
-			}
-			cf.toolsFilter = val
-			i = next
-			continue
-		}
 		if val, next, matched, err := matchValueFlag(args, i, "kek-file", "kek_file"); matched {
 			if err != nil {
 				return cf, false, err
@@ -318,7 +304,7 @@ func parseCallArgs(args []string, env map[string]string) (callFlags, bool, error
 func isValueConfigFlag(arg string) bool {
 	trimmed := strings.TrimLeft(arg, "-")
 	switch strings.ReplaceAll(trimmed, "-", "_") {
-	case "config", "db", "db_path", "toolsets", "log_level", "mode", "public_url", "analytics_snapshot_interval_hours":
+	case "config", "db", "db_path", "tools", "toolsets", "disabled_actions", "precreate_lead_minutes", "log_level", "mode", "public_url", "analytics_snapshot_interval_hours":
 		return true
 	default:
 		return false
@@ -454,6 +440,12 @@ func buildCallServer(
 		}
 	}
 
+	effToolsets, tsErr := resolveEffectiveToolsets(cfg)
+	if tsErr != nil {
+		return nil, tsErr
+	}
+	ruploadClient := newRuploadClient(env)
+
 	metaBaseURL := strings.TrimSpace(env["THREADS_INSTAGRAM_MCP_META_BASE_URL"])
 	auditLog := audit.NewLog(db, audit.WithClock(clk), audit.WithRegistry(secReg))
 	acctReg := accounts.NewRegistry(
@@ -461,7 +453,7 @@ func buildCallServer(
 		tokStore,
 		clk,
 		ids,
-		accounts.WithRequiredToolsets(cfg.Toolsets),
+		accounts.WithRequiredToolsets(effToolsets),
 		accounts.WithIGBaseURL(metaBaseURL),
 	)
 	thClient := threads.New(&graph.Client{
@@ -473,7 +465,7 @@ func buildCallServer(
 	connector := accounts.NewConnector(db, acctReg, tokStore, thClient, clk, accounts.OAuthConfig{
 		ClientID:        cf.metaAppID,
 		ClientSecret:    cf.metaAppSecret,
-		DefaultToolsets: cfg.Toolsets,
+		DefaultToolsets: effToolsets,
 	})
 
 	ledger := quota.NewLedger(db, clk, ids, nil)
@@ -520,7 +512,7 @@ func buildCallServer(
 		AuditHook:             auditAdapter,
 		IGClientFactory:       igClientFactory,
 		IGDMHumanAgentEnabled: cfg.IGDM.HumanAgentEnabled,
-	})
+	}).WithRemoteMode(cfg.Mode == "remote").WithRuploadClient(ruploadClient)
 	reconciler := publish.NewReconciler(publish.ReconcilerDeps{
 		DB:              db,
 		API:             thClient,
@@ -555,6 +547,9 @@ func buildCallServer(
 		Executor:        executor,
 		Reconciler:      reconciler,
 		StateCodec:      &stateCodec,
+		DryRun:          cfg.DryRun || cf.dryRun,
+		DisabledActions: cfg.Policy.DisabledActions,
+		RuploadClient:   ruploadClient,
 	})
 	if err != nil {
 		return nil, err
@@ -968,16 +963,4 @@ func exitCodeForErrorKind(code errs.Code) int {
 	default:
 		return exitCodeUpstream
 	}
-}
-
-func osEnvMap() map[string]string {
-	raw := os.Environ()
-	out := make(map[string]string, len(raw))
-	for _, kv := range raw {
-		k, v, ok := strings.Cut(kv, "=")
-		if ok {
-			out[k] = v
-		}
-	}
-	return out
 }

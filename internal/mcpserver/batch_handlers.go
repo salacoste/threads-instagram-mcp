@@ -94,9 +94,10 @@ func (s *Server) handleIGBatchCommentActions(ctx context.Context, call Call) (Re
 
 	if !isRoundTwo {
 		preRes, preErr := publish.PreflightIGBatch(ctx, client, s.opts.Clock, intent, publish.IGBatchPreflightOptions{
-			AccountID:   acct.ID,
-			IGDMEnabled: s.opts.Config.IGDM.Enabled,
-			Breaker:     s.opts.Breaker,
+			AccountID:        acct.ID,
+			IGDMEnabled:      s.opts.Config.IGDM.Enabled,
+			IsActionDisabled: s.isActionDisabled,
+			Breaker:          s.opts.Breaker,
 		})
 		if preErr != nil {
 			return nil, s.handleIGCallError(ctx, acct, preErr)
@@ -104,7 +105,7 @@ func (s *Server) handleIGBatchCommentActions(ctx context.Context, call Call) (Re
 
 		preview := buildIGBatchPreview(acct, intent, preRes)
 		planned := buildIGBatchPlannedCalls(intent)
-		if intent.DryRun {
+		if intent.DryRun || s.isDryRun() {
 			return Result{
 				Text: fmt.Sprintf("DRY_RUN (ig_batch_comment_actions): %s", preview),
 				Structured: batchActionOutput{
@@ -284,8 +285,9 @@ func (s *Server) finishIGBatchOp(ctx context.Context, acct accounts.Account, app
 	}
 
 	finalOp, outcomes, execErr := s.opts.Executor.ExecuteIGBatchCommentActions(ctx, approval, publish.IGBatchExecOptions{
-		IGDMEnabled: s.opts.Config.IGDM.Enabled,
-		Breaker:     s.opts.Breaker,
+		IGDMEnabled:      s.opts.Config.IGDM.Enabled,
+		IsActionDisabled: s.isActionDisabled,
+		Breaker:          s.opts.Breaker,
 	})
 	s.notifyResourceUpdated(ctx, ops.OperationResourceURI(approvedOp.ID))
 	if execErr != nil {
@@ -365,9 +367,10 @@ func (s *Server) handleThreadsBatchReplyActions(ctx context.Context, call Call) 
 			quotaReader = s.opts.Quota
 		}
 		warnings, preErr := publish.PreflightThreadsBatch(ctx, intent, publish.ThreadsBatchPreflightOptions{
-			AccountID:  ref.ID,
-			Breaker:    s.opts.Breaker,
-			QuotaUsage: quotaReader,
+			AccountID:        ref.ID,
+			IsActionDisabled: s.isActionDisabled,
+			Breaker:          s.opts.Breaker,
+			QuotaUsage:       quotaReader,
 		})
 		if preErr != nil {
 			return nil, preErr
@@ -375,7 +378,7 @@ func (s *Server) handleThreadsBatchReplyActions(ctx context.Context, call Call) 
 
 		preview := buildThreadsBatchPreview(ref, intent, warnings)
 		planned := buildThreadsBatchPlannedCalls(intent)
-		if intent.DryRun {
+		if intent.DryRun || s.isDryRun() {
 			return Result{
 				Text: fmt.Sprintf("DRY_RUN (threads_batch_reply_actions): %s", preview),
 				Structured: batchActionOutput{
@@ -554,8 +557,9 @@ func (s *Server) finishThreadsBatchOp(ctx context.Context, ref domain.AccountRef
 	}
 
 	finalOp, outcomes, execErr := s.opts.Executor.ExecuteThreadsBatchReplyActions(ctx, approval, publish.ThreadsBatchExecOptions{
-		Breaker: s.opts.Breaker,
-		Ledger:  s.opts.Quota,
+		IsActionDisabled: s.isActionDisabled,
+		Breaker:          s.opts.Breaker,
+		Ledger:           s.opts.Quota,
 	})
 	s.notifyResourceUpdated(ctx, ops.OperationResourceURI(approvedOp.ID))
 	if execErr != nil {

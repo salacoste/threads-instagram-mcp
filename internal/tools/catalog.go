@@ -98,6 +98,7 @@ func Catalog() []Entry {
 	}
 	out = append(out, DraftsCatalog()...)
 	out = append(out, AnalyticsCatalog()...)
+	out = append(out, BatchCatalog()...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
@@ -620,8 +621,10 @@ func serverDiagnosticsEntry() Entry {
 				"commit":   map[string]any{"type": "string"},
 				"era":      map[string]any{"type": "string"},
 				"mode":     map[string]any{"type": "string"},
-				"toolsets": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-				"readonly": map[string]any{"type": "boolean"},
+				"toolsets":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+				"readonly":         map[string]any{"type": "boolean"},
+				"dry_run":          map[string]any{"type": "boolean"},
+				"disabled_actions": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 				"media": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -881,6 +884,7 @@ func threadsListPostsEntry() Entry {
 				"cursor":  map[string]any{"type": "string"},
 				"since":   map[string]any{"type": "string"},
 				"until":   map[string]any{"type": "string"},
+				"format":  map[string]any{"type": "string", "enum": []string{"json", "compact"}},
 			},
 			"additionalProperties": false,
 		},
@@ -916,6 +920,7 @@ func threadsListRepliesEntry() Entry {
 				"limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
 				"cursor":  map[string]any{"type": "string"},
 				"account": map[string]any{"type": "string"},
+				"format":  map[string]any{"type": "string", "enum": []string{"json", "compact"}},
 			},
 			"required":             []string{"post_id"},
 			"additionalProperties": false,
@@ -1373,6 +1378,7 @@ func inboxListEntry() Entry {
 				"unanswered_only":          map[string]any{"type": "boolean"},
 				"include_handled":          map[string]any{"type": "boolean"},
 				"include_live_ig_comments": map[string]any{"type": "boolean"},
+				"format":                   map[string]any{"type": "string", "enum": []string{"json", "compact"}},
 			},
 			"additionalProperties": false,
 		},

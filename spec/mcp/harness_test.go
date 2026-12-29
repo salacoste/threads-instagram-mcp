@@ -106,6 +106,11 @@ type serverSpec struct {
 	// Wave 6 fields.
 	enableIGDM     bool
 	igDMHumanAgent bool
+
+	// Wave 8B fields.
+	toolsProfile    string
+	dryRun          bool
+	disabledActions []string
 }
 
 type extraTool struct {
@@ -127,6 +132,18 @@ func withEnableIGDM() serverOpt {
 
 func withIGDMHumanAgent() serverOpt {
 	return func(s *serverSpec) { s.igDMHumanAgent = true }
+}
+
+func withToolsProfile(profile string) serverOpt {
+	return func(s *serverSpec) { s.toolsProfile = profile }
+}
+
+func withDryRun() serverOpt {
+	return func(s *serverSpec) { s.dryRun = true }
+}
+
+func withDisabledActions(names ...string) serverOpt {
+	return func(s *serverSpec) { s.disabledActions = append([]string(nil), names...) }
 }
 
 func withVersion(version, commit string) serverOpt {
@@ -454,10 +471,15 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 			Commit:  spec.commit,
 			Config: config.Config{
 				Mode:     spec.mode,
+				Tools:    spec.toolsProfile,
 				Toolsets: spec.toolsets,
 				ReadOnly: spec.readonly,
+				DryRun:   spec.dryRun,
 				IGDM:     config.IGDM{Enabled: spec.enableIGDM, HumanAgentEnabled: spec.igDMHumanAgent},
+				Policy:   config.PolicyConfig{DisabledActions: spec.disabledActions},
 			},
+			DryRun:          spec.dryRun,
+			DisabledActions: spec.disabledActions,
 		})
 		if err != nil {
 			t.Fatalf("mcpserver.New: %v", err)
@@ -652,19 +674,23 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 			client, _, igErr := acctReg.IGClient(callCtx, domain.AccountID(accountID))
 			return client, igErr
 		}
+		ruploadClient := instagram.NewRuploadClient(
+			instagram.WithRuploadBaseURL("https://rupload.facebook.com"),
+			instagram.WithRuploadHTTPClient(&http.Client{Transport: mf.RoundTripper()}),
+		)
 		executor = publish.NewExecutor(publish.ExecutorDeps{
-			DB:              db.DB,
-			API:             thClient,
-			Accounts:        acctReg,
-			Quota:           ledger,
-			Guard:           guard,
-			Media:           stager,
-			Clock:           execClk,
-			Notifier:        notifAdapter,
-			AuditHook:       auditAdapter,
+			DB:                    db.DB,
+			API:                   thClient,
+			Accounts:              acctReg,
+			Quota:                 ledger,
+			Guard:                 guard,
+			Media:                 stager,
+			Clock:                 execClk,
+			Notifier:              notifAdapter,
+			AuditHook:             auditAdapter,
 			IGClientFactory:       igClientFactory,
 			IGDMHumanAgentEnabled: spec.igDMHumanAgent,
-		})
+		}).WithRemoteMode(spec.mode == "remote").WithRuploadClient(ruploadClient)
 		reconciler = publish.NewReconciler(publish.ReconcilerDeps{
 			DB:              db.DB,
 			API:             thClient,
@@ -728,9 +754,12 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		Commit:  spec.commit,
 		Config: config.Config{
 			Mode:     spec.mode,
+			Tools:    spec.toolsProfile,
 			Toolsets: spec.toolsets,
 			ReadOnly: spec.readonly,
-			IGDM:     config.IGDM{Enabled: spec.enableIGDM},
+			DryRun:   spec.dryRun,
+			IGDM:     config.IGDM{Enabled: spec.enableIGDM, HumanAgentEnabled: spec.igDMHumanAgent},
+			Policy:   config.PolicyConfig{DisabledActions: spec.disabledActions},
 		},
 		Clock:            clk,
 		DB:               db.DB,
@@ -757,6 +786,8 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		StateCodec:       stateCodec,
 		Jobs:             sched,
 		Metrics:          metrics,
+		DryRun:           spec.dryRun,
+		DisabledActions:  spec.disabledActions,
 	})
 	if err != nil {
 		t.Fatalf("mcpserver.New: %v", err)

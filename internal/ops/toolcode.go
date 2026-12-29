@@ -2,6 +2,7 @@ package ops
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -42,13 +43,33 @@ func KindClass(kind domain.Kind) confirm.Class {
 		domain.KindIGDMSend,
 		domain.KindIGPrivateReply,
 		domain.KindIGToggleComments,
-		domain.KindIGCollabRespond:
+		domain.KindIGCollabRespond,
+		domain.KindIGBatchCommentActions,
+		domain.KindThreadsBatchReplyActions:
 		return confirm.ClassWrite
 	case domain.KindDeletePost, domain.KindDisconnect, domain.KindIGCommentDelete, domain.KindIGDeleteMedia:
 		return confirm.ClassDestructive
 	default:
 		return confirm.ClassDestructive
 	}
+}
+
+// OperationClass resolves the effective confirmation class for op, including dynamic
+// destructive escalation for ig_batch_comment_actions containing any delete sub-op.
+func OperationClass(op domain.Operation) confirm.Class {
+	kind := domain.Kind(op.Kind)
+	if kind == domain.KindIGBatchCommentActions {
+		var intent domain.IGBatchCommentActionsIntent
+		if err := json.Unmarshal([]byte(op.IntentJSON), &intent); err != nil {
+			// Fail closed if intent cannot be parsed.
+			return confirm.ClassDestructive
+		}
+		if intent.HasDestructive() {
+			return confirm.ClassDestructive
+		}
+		return confirm.ClassWrite
+	}
+	return KindClass(kind)
 }
 
 // RequestCode issues a single-use tool_code for a PREPARED write operation in local mode
@@ -67,7 +88,7 @@ func (s *Service) RequestCode(ctx context.Context, principal, opID string, mode 
 		return RequestCodeResult{}, err
 	}
 
-	if KindClass(domain.Kind(op.Kind)) == confirm.ClassDestructive {
+	if OperationClass(op) == confirm.ClassDestructive {
 		return RequestCodeResult{}, destructiveToolCodeDenied()
 	}
 	if mode != confirm.ModeLocal || !toolCodeEnabled {
@@ -121,7 +142,7 @@ func (s *Service) ConfirmWithCode(ctx context.Context, principal, opID, code str
 		return domain.Operation{}, err
 	}
 
-	if KindClass(domain.Kind(op.Kind)) == confirm.ClassDestructive {
+	if OperationClass(op) == confirm.ClassDestructive {
 		return domain.Operation{}, destructiveToolCodeDenied()
 	}
 	if mode != confirm.ModeLocal || !toolCodeEnabled {

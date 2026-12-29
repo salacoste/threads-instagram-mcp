@@ -212,6 +212,7 @@ func (e *Executor) resumeFromContainer(
 		domain.HideReplyIntent, domain.IGPostIntent, domain.IGCommentReply,
 		domain.IGCommentHide, domain.IGCommentDelete, domain.IGDMSend,
 		domain.IGPrivateReply, domain.IGToggleComments, domain.IGDeleteMedia, domain.IGCollabRespond,
+		domain.IGBatchCommentActionsIntent, domain.ThreadsBatchReplyActionsIntent,
 		domain.RepostIntent, domain.ReviewReplyIntent, domain.UnhideReplyIntent:
 	}
 

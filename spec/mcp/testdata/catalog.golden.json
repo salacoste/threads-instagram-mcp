@@ -1623,6 +1623,161 @@
     }
   },
   {
+    "name": "ig_batch_comment_actions",
+    "toolset": "ig.moderation",
+    "class": "write",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "actions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "comment_id": {
+                "type": "string"
+              },
+              "media_id": {
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "reply",
+                  "comment",
+                  "hide",
+                  "unhide",
+                  "delete",
+                  "private_reply"
+                ],
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "op"
+            ],
+            "type": "object"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+        },
+        "dry_run": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "actions"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "approval_url": {
+          "type": "string"
+        },
+        "confirm_channel": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string"
+        },
+        "failed_count": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "op_id": {
+          "type": "string"
+        },
+        "outcomes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "index": {
+                "type": "integer"
+              },
+              "op": {
+                "type": "string"
+              },
+              "result_id": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "succeeded",
+                  "failed",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              "target_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "index",
+              "op",
+              "target_id",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "payload_digest": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "planned_calls": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "preview_text": {
+          "type": "string"
+        },
+        "succeeded_count": {
+          "type": "integer"
+        },
+        "unknown_count": {
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "phase"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "ig_business_discovery",
     "toolset": "ig.read",
     "class": "read",
@@ -2633,6 +2788,13 @@
         "cursor": {
           "type": "string"
         },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
+          "type": "string"
+        },
         "include_hidden": {
           "type": "boolean"
         },
@@ -2762,6 +2924,13 @@
           "type": "string"
         },
         "cursor": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
           "type": "string"
         },
         "limit": {
@@ -3291,6 +3460,9 @@
                 ],
                 "type": "string"
               },
+              "path": {
+                "type": "string"
+              },
               "staged_media_id": {
                 "type": "string"
               },
@@ -3784,6 +3956,13 @@
           "type": "string"
         },
         "cursor": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
           "type": "string"
         },
         "include_handled": {
@@ -4708,6 +4887,12 @@
           ],
           "type": "object"
         },
+        "disabled_actions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "dm_status": {
           "additionalProperties": false,
           "properties": {
@@ -4727,6 +4912,9 @@
             "setup_doc_url"
           ],
           "type": "object"
+        },
+        "dry_run": {
+          "type": "boolean"
         },
         "era": {
           "type": "string"
@@ -4900,6 +5088,160 @@
         "quotas",
         "problems",
         "warnings"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "threads_batch_reply_actions",
+    "toolset": "threads.moderation",
+    "class": "write",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "actions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "enum": [
+                  "reply",
+                  "hide",
+                  "unhide",
+                  "approve_pending",
+                  "ignore_pending"
+                ],
+                "type": "string"
+              },
+              "post_id": {
+                "type": "string"
+              },
+              "reply_id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "op"
+            ],
+            "type": "object"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+        },
+        "dry_run": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "actions"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "approval_url": {
+          "type": "string"
+        },
+        "confirm_channel": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string"
+        },
+        "failed_count": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "op_id": {
+          "type": "string"
+        },
+        "outcomes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "index": {
+                "type": "integer"
+              },
+              "op": {
+                "type": "string"
+              },
+              "result_id": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "succeeded",
+                  "failed",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              "target_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "index",
+              "op",
+              "target_id",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "payload_digest": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "planned_calls": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "preview_text": {
+          "type": "string"
+        },
+        "succeeded_count": {
+          "type": "integer"
+        },
+        "unknown_count": {
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "phase"
       ],
       "type": "object"
     }
@@ -6090,6 +6432,13 @@
         "cursor": {
           "type": "string"
         },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
+          "type": "string"
+        },
         "limit": {
           "maximum": 100,
           "minimum": 1,
@@ -6269,6 +6618,13 @@
           "type": "string"
         },
         "cursor": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
           "type": "string"
         },
         "limit": {

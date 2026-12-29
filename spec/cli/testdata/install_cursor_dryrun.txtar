@@ -1,0 +1,20 @@
+# Wave 8B: CLI install subcommand dry-run diff, atomic write, and .bak backup on subsequent update.
+
+# 1. --dry-run prints a unified diff without creating the target config file.
+exitcode 0 $BIN install cursor --config-path=$WORK/cursor-mcp.json --dry-run
+stdout 'dry-run: cursor'
+stdout '\+\s*"threads-instagram-mcp"'
+! exists $WORK/cursor-mcp.json
+
+# 2. Without --dry-run, creates valid JSON config file.
+exitcode 0 $BIN install cursor --config-path=$WORK/cursor-mcp.json
+stdout 'installed cursor config:'
+exists $WORK/cursor-mcp.json
+grep '"threads-instagram-mcp"' $WORK/cursor-mcp.json
+grep '"--mode=local"' $WORK/cursor-mcp.json
+
+# 3. Second run with updated flag writes a .bak backup and updates the config atomically.
+exitcode 0 $BIN install cursor --config-path=$WORK/cursor-mcp.json --readonly
+stdout 'installed cursor config:'
+stdout 'backup:.*\.bak'
+grep '"--readonly"' $WORK/cursor-mcp.json

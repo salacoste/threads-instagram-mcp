@@ -36,6 +36,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/quota"
 	"github.com/salacoste/threads-instagram-mcp/internal/secrets"
 	"github.com/salacoste/threads-instagram-mcp/internal/store"
+	"github.com/salacoste/threads-instagram-mcp/internal/tools"
 	"github.com/salacoste/threads-instagram-mcp/internal/transport"
 	"github.com/salacoste/threads-instagram-mcp/internal/webhook"
 )
@@ -72,7 +73,7 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 	}
 
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: threads-instagram-mcp <serve|config show|keys|accounts|audit|breaker|daemon|doctor|--version>")
+		_, _ = fmt.Fprintln(stderr, "usage: threads-instagram-mcp <serve|install|call|config show|keys|accounts|audit|breaker|daemon|doctor|--version>")
 		return 2
 	}
 
@@ -82,6 +83,12 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 			switch args[1] {
 			case "serve":
 				writeServeHelp(stdout)
+				return 0
+			case "install":
+				writeInstallHelp(stdout)
+				return 0
+			case "call":
+				writeCallHelp(stdout)
 				return 0
 			case "config":
 				writeConfigHelp(stdout)
@@ -119,6 +126,12 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 	case "serve":
 		return runServe(ctx, ver, com, args[1:], env, stdin, stdout, stderr)
 
+	case "install":
+		return runInstall(ctx, args[1:], stdout, stderr)
+
+	case "call":
+		return runCallWithEnv(ctx, args[1:], env, stdin, stdout, stderr)
+
 	case "keys":
 		return runKeys(ctx, args[1:], env, stdout, stderr)
 
@@ -138,7 +151,7 @@ func Run(ctx context.Context, info BuildInfo, args []string, env map[string]stri
 		return runDoctor(ctx, args[1:], env, stdout, stderr)
 
 	default:
-		_, _ = fmt.Fprintf(stderr, "unknown command %q; use one of: serve, config show, keys, accounts, audit, breaker, daemon, doctor, --version, --help\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "unknown command %q; use one of: serve, install, call, config show, keys, accounts, audit, breaker, daemon, doctor, --version, --help\n", args[0])
 		return 2
 	}
 }
@@ -148,6 +161,8 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "Commands:")
 	_, _ = fmt.Fprintln(w, "  serve            Start the MCP server (local stdio, daemon HTTP, or remote HTTPS)")
+	_, _ = fmt.Fprintln(w, "  install          Configure a local MCP client (claude-desktop, claude-code, cursor, vscode, codex)")
+	_, _ = fmt.Fprintln(w, "  call             Invoke an MCP tool directly from the terminal")
 	_, _ = fmt.Fprintln(w, "  config show      Print effective configuration")
 	_, _ = fmt.Fprintln(w, "  keys rotate      Rotate the Key Encryption Key (KEK)")
 	_, _ = fmt.Fprintln(w, "  accounts import  Import a long-lived Meta Threads token")
@@ -160,8 +175,12 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Global / Config Flags:")
 	_, _ = fmt.Fprintln(w, "  --mode=local|daemon|remote   Server mode (default: local)")
 	_, _ = fmt.Fprintln(w, "  --log-level=debug|info|warn|error")
+	_, _ = fmt.Fprintln(w, "  --tools=PROFILE              High-level tool profile (threads|instagram|read|creator|all)")
 	_, _ = fmt.Fprintln(w, "  --toolsets=LIST              Comma-separated enabled toolsets")
 	_, _ = fmt.Fprintln(w, "  --readonly                   Disable all write and destructive tools")
+	_, _ = fmt.Fprintln(w, "  --dry-run                    Force all write and destructive tools into non-mutating DRY_RUN mode")
+	_, _ = fmt.Fprintln(w, "  --disabled-actions=LIST      Comma-separated tool names blocked by policy")
+	_, _ = fmt.Fprintln(w, "  --precreate-lead-minutes=N   Lead time in minutes before schedule_at for IG container pre-creation (1..60)")
 	_, _ = fmt.Fprintln(w, "  --enable-ig-dm               Enable Instagram Direct Messaging tools (ig.dm)")
 	_, _ = fmt.Fprintln(w, "  --ig-dm-human-agent          Allow HUMAN_AGENT tag for 7-day Instagram DM window")
 	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
@@ -174,7 +193,7 @@ func writeRootHelp(w io.Writer) {
 }
 
 func writeConfigHelp(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--toolsets=LIST] [--readonly] [--enable-ig-dm] [--ig-dm-human-agent] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--tools=PROFILE] [--toolsets=LIST] [--readonly] [--dry-run] [--disabled-actions=LIST] [--precreate-lead-minutes=N] [--enable-ig-dm] [--ig-dm-human-agent] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
 }
 
 func writeServeHelp(w io.Writer) {
@@ -183,8 +202,12 @@ func writeServeHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Config Flags:")
 	_, _ = fmt.Fprintln(w, "  --mode=local|daemon|remote   Server mode (default: local)")
 	_, _ = fmt.Fprintln(w, "  --log-level=debug|info|warn|error")
+	_, _ = fmt.Fprintln(w, "  --tools=PROFILE              High-level tool profile (threads|instagram|read|creator|all)")
 	_, _ = fmt.Fprintln(w, "  --toolsets=LIST              Comma-separated enabled toolsets")
 	_, _ = fmt.Fprintln(w, "  --readonly                   Disable all write and destructive tools")
+	_, _ = fmt.Fprintln(w, "  --dry-run                    Force all write and destructive tools into non-mutating DRY_RUN mode")
+	_, _ = fmt.Fprintln(w, "  --disabled-actions=LIST      Comma-separated tool names blocked by policy")
+	_, _ = fmt.Fprintln(w, "  --precreate-lead-minutes=N   Lead time in minutes before schedule_at for IG container pre-creation (1..60)")
 	_, _ = fmt.Fprintln(w, "  --enable-ig-dm               Enable Instagram Direct Messaging tools (ig.dm)")
 	_, _ = fmt.Fprintln(w, "  --ig-dm-human-agent          Allow HUMAN_AGENT tag for 7-day Instagram DM window")
 	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
@@ -524,13 +547,19 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 				tokStore = accounts.NewTokenStore(db, secrets.NewEnvelope(kp), clk, secReg)
 			}
 		}
+		effToolsets, tsErr := resolveEffectiveToolsets(cfg)
+		if tsErr != nil {
+			_ = db.Close()
+			writeConfigError(stderr, tsErr)
+			return 2
+		}
 		igBaseURL := strings.TrimSpace(env["THREADS_INSTAGRAM_MCP_META_BASE_URL"])
 		acctReg := accounts.NewRegistry(
 			db,
 			tokStore,
 			clk,
 			ids,
-			accounts.WithRequiredToolsets(cfg.Toolsets),
+			accounts.WithRequiredToolsets(effToolsets),
 			accounts.WithIGBaseURL(igBaseURL),
 		)
 		srv, initErr := mcpserver.New(mcpserver.Options{
@@ -543,6 +572,9 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 			ToolCodeEnabled: sf.confirmToolCode,
 			Stderr:          stderr,
 			Logger:          logger,
+			DryRun:          cfg.DryRun,
+			DisabledActions: cfg.Policy.DisabledActions,
+			RuploadClient:   newRuploadClient(env),
 		})
 		if initErr != nil {
 			_ = db.Close()
@@ -720,6 +752,13 @@ func serveHTTPMode(
 		metrics, metricsHandler = obs.NewPrometheus()
 	}
 
+	effToolsets, tsErr := resolveEffectiveToolsets(cfg)
+	if tsErr != nil {
+		writeConfigError(stderr, tsErr)
+		return 2, tsErr
+	}
+	ruploadClient := newRuploadClient(procEnv)
+
 	metaBaseURL := strings.TrimSpace(procEnv["THREADS_INSTAGRAM_MCP_META_BASE_URL"])
 	auditLog := audit.NewLog(db, audit.WithClock(clk), audit.WithRegistry(secReg))
 	tokStore := accounts.NewTokenStore(db, env, clk, secReg)
@@ -728,7 +767,7 @@ func serveHTTPMode(
 		tokStore,
 		clk,
 		ids,
-		accounts.WithRequiredToolsets(cfg.Toolsets),
+		accounts.WithRequiredToolsets(effToolsets),
 		accounts.WithIGBaseURL(metaBaseURL),
 	)
 	thClient := threads.New(&graph.Client{
@@ -741,7 +780,7 @@ func serveHTTPMode(
 		ClientID:        sf.metaAppID,
 		ClientSecret:    sf.metaAppSecret,
 		RedirectURI:     strings.TrimRight(cfg.PublicURL, "/") + "/oauth/meta/callback",
-		DefaultToolsets: cfg.Toolsets,
+		DefaultToolsets: effToolsets,
 	})
 
 	ledger := quota.NewLedger(db, clk, ids, nil)
@@ -803,7 +842,7 @@ func serveHTTPMode(
 		AuditHook:             auditAdapter,
 		IGClientFactory:       igClientFactory,
 		IGDMHumanAgentEnabled: cfg.IGDM.HumanAgentEnabled,
-	})
+	}).WithRemoteMode(cfg.Mode == "remote").WithRuploadClient(ruploadClient)
 	reconciler := publish.NewReconciler(publish.ReconcilerDeps{
 		DB:              db,
 		API:             thClient,
@@ -855,6 +894,9 @@ func serveHTTPMode(
 		StateCodec:       &stateCodec,
 		Jobs:             sched,
 		Metrics:          metrics,
+		DryRun:           cfg.DryRun,
+		DisabledActions:  cfg.Policy.DisabledActions,
+		RuploadClient:    ruploadClient,
 	})
 	if err != nil {
 		var ke *config.KeyError
@@ -868,17 +910,18 @@ func serveHTTPMode(
 	proxyAudit = srv.OpsAuditHook().RecordOpEvent
 
 	sched.Register(jobs.KindPublishScheduled, publish.NewScheduledHandler(publish.ScheduledDeps{
-		DB:          db,
-		Exec:        executor,
-		Guard:       guard,
-		Accounts:    acctReg,
-		Codec:       &stateCodec,
-		Enqueuer:    sched,
-		Notifier:    notifAdapter,
-		AuditHook:   auditAdapter,
-		AuditLog:    auditLog,
-		MissedGrace: time.Duration(cfg.Scheduler.MissedGraceMinutes) * time.Minute,
-		Clock:       clk,
+		DB:            db,
+		Exec:          executor,
+		Guard:         guard,
+		Accounts:      acctReg,
+		Codec:         &stateCodec,
+		Enqueuer:      sched,
+		Notifier:      notifAdapter,
+		AuditHook:     auditAdapter,
+		AuditLog:      auditLog,
+		MissedGrace:   time.Duration(cfg.Scheduler.MissedGraceMinutes) * time.Minute,
+		PrecreateLead: time.Duration(cfg.Scheduler.PrecreateLeadMinutes) * time.Minute,
+		Clock:         clk,
 	}))
 	sched.Register(jobs.KindExecuteApproved, publish.NewApprovedHandler(publish.ApprovedDeps{
 		DB:        db,
@@ -975,7 +1018,7 @@ func serveHTTPMode(
 				ClientID:        sf.metaAppID,
 				ClientSecret:    sf.metaAppSecret,
 				RedirectURI:     strings.TrimRight(cfg.PublicURL, "/") + "/oauth/meta/callback",
-				DefaultToolsets: cfg.Toolsets,
+				DefaultToolsets: effToolsets,
 			},
 			Sessions:  sessions,
 			Audit:     auditLog,
@@ -1156,6 +1199,20 @@ func withRouteMetrics(m obs.Metrics, routeTemplate string, next http.Handler) ht
 		next.ServeHTTP(sr, r)
 		m.HTTPRequest(routeTemplate, sr.code)
 	})
+}
+
+func resolveEffectiveToolsets(cfg config.Config) ([]string, error) {
+	if profile := strings.TrimSpace(cfg.Tools); profile != "" {
+		return tools.ResolveToolsProfile(profile, cfg.IGDM.Enabled)
+	}
+	return cfg.Toolsets, nil
+}
+
+func newRuploadClient(env map[string]string) *instagram.RuploadClient {
+	if base := strings.TrimSpace(env[config.EnvPrefix+"RUPLOAD_BASE_URL"]); base != "" {
+		return instagram.NewRuploadClient(instagram.WithRuploadBaseURL(base))
+	}
+	return instagram.NewRuploadClient()
 }
 
 func loadConfig(args []string, env map[string]string) (config.Config, error) {

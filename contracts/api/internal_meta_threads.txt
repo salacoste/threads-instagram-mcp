@@ -3,8 +3,11 @@ field Client.Graph *github.com/salacoste/threads-instagram-mcp/internal/meta/gra
 field ContainerStatusResult.ErrorMessage string "json:\"error_message,omitempty\""
 field ContainerStatusResult.ID string "json:\"id\""
 field ContainerStatusResult.Status string "json:\"status\""
+field CreateContainerRequest.AllowlistedCountryCodes []string
 field CreateContainerRequest.AltText string
 field CreateContainerRequest.Children []string
+field CreateContainerRequest.CrossreshareToIG bool
+field CreateContainerRequest.CrossreshareToIGDarkMode bool
 field CreateContainerRequest.EnableReplyApprovals bool
 field CreateContainerRequest.GIF *github.com/salacoste/threads-instagram-mcp/internal/domain.GIFRef
 field CreateContainerRequest.Ghost bool
@@ -45,6 +48,14 @@ field ListPostsOptions.Fields []string
 field ListPostsOptions.Limit int
 field ListPostsOptions.Since time.Time
 field ListPostsOptions.Until time.Time
+field Location.Address string "json:\"address,omitempty\""
+field Location.City string "json:\"city,omitempty\""
+field Location.Country string "json:\"country,omitempty\""
+field Location.ID string "json:\"id\""
+field Location.Latitude *float64 "json:\"latitude,omitempty\""
+field Location.Longitude *float64 "json:\"longitude,omitempty\""
+field Location.Name string "json:\"name,omitempty\""
+field Location.PostalCode string "json:\"postal_code,omitempty\""
 field LongLivedToken.AccessToken string "json:\"access_token\""
 field LongLivedToken.ExpiresIn int64 "json:\"expires_in\""
 field LongLivedToken.TokenType string "json:\"token_type\""
@@ -98,6 +109,17 @@ field Profile.IsVerified bool "json:\"is_verified\""
 field Profile.Name string "json:\"name,omitempty\""
 field Profile.ProfilePictureURL string "json:\"threads_profile_picture_url,omitempty\""
 field Profile.Username string "json:\"username\""
+field PublicProfile.Biography string "json:\"biography,omitempty\""
+field PublicProfile.FollowerCount int "json:\"follower_count,omitempty\""
+field PublicProfile.IsVerified bool "json:\"is_verified\""
+field PublicProfile.LikesCount int "json:\"likes_count,omitempty\""
+field PublicProfile.Name string "json:\"name,omitempty\""
+field PublicProfile.ProfilePictureURL string "json:\"profile_picture_url,omitempty\""
+field PublicProfile.QuotesCount int "json:\"quotes_count,omitempty\""
+field PublicProfile.RepliesCount int "json:\"replies_count,omitempty\""
+field PublicProfile.RepostsCount int "json:\"reposts_count,omitempty\""
+field PublicProfile.Username string "json:\"username\""
+field PublicProfile.ViewsCount int "json:\"views_count,omitempty\""
 field Reply.HasReplies bool "json:\"has_replies,omitempty\""
 field Reply.HideStatus string "json:\"hide_status,omitempty\""
 field Reply.ID string "json:\"id\""
@@ -146,6 +168,7 @@ method (*Client) DebugToken(ctx context.Context, token string, inputToken string
 method (*Client) Delete(ctx context.Context, token string, postID string) (DeleteResult, error)
 method (*Client) ExchangeCode(ctx context.Context, req ExchangeCodeRequest) (ShortLivedToken, error)
 method (*Client) ExchangeLongLived(ctx context.Context, shortToken string, clientSecret string) (LongLivedToken, error)
+method (*Client) GetLocation(ctx context.Context, token string, locationID string) (Location, error)
 method (*Client) GetPost(ctx context.Context, token string, postID string, fields []string) (Post, error)
 method (*Client) HideReply(ctx context.Context, token string, replyID string) error
 method (*Client) KeywordSearch(ctx context.Context, token string, opts SearchOptions) (PostPage, error)
@@ -155,11 +178,14 @@ method (*Client) Me(ctx context.Context, token string) (Profile, error)
 method (*Client) MediaInsights(ctx context.Context, token string, postID string, metrics []string) ([]InsightMetric, error)
 method (*Client) Mentions(ctx context.Context, token string, userID string, opts PageOptions) (PostPage, error)
 method (*Client) PendingReplies(ctx context.Context, token string, postID string, opts PageOptions) (PendingReplyPage, error)
+method (*Client) ProfileLookup(ctx context.Context, token string, username string) (PublicProfile, error)
+method (*Client) ProfilePosts(ctx context.Context, token string, username string, limit int, after string) (PostPage, error)
 method (*Client) Publish(ctx context.Context, token string, userID string, creationID string) (string, error)
 method (*Client) PublishingLimit(ctx context.Context, token string, userID string) (github.com/salacoste/threads-instagram-mcp/internal/domain.LimitSnapshot, error)
 method (*Client) RefreshToken(ctx context.Context, token string) (LongLivedToken, error)
 method (*Client) Replies(ctx context.Context, token string, postID string, opts PageOptions) (ReplyPage, error)
 method (*Client) Repost(ctx context.Context, token string, postID string) (string, error)
+method (*Client) SearchLocations(ctx context.Context, token string, query string, lat *float64, lng *float64) ([]Location, error)
 method (*Client) UnhideReply(ctx context.Context, token string, replyID string) error
 method (*Client) UserInsights(ctx context.Context, token string, userID string, opts UserInsightsOptions) ([]InsightMetric, error)
 method (*FlexID) UnmarshalJSON(b []byte) error
@@ -171,6 +197,7 @@ method (ThreadsAPI) DebugToken(ctx context.Context, token string, inputToken str
 method (ThreadsAPI) Delete(ctx context.Context, token string, postID string) (DeleteResult, error)
 method (ThreadsAPI) ExchangeCode(ctx context.Context, req ExchangeCodeRequest) (ShortLivedToken, error)
 method (ThreadsAPI) ExchangeLongLived(ctx context.Context, shortToken string, clientSecret string) (LongLivedToken, error)
+method (ThreadsAPI) GetLocation(ctx context.Context, token string, locationID string) (Location, error)
 method (ThreadsAPI) GetPost(ctx context.Context, token string, postID string, fields []string) (Post, error)
 method (ThreadsAPI) HideReply(ctx context.Context, token string, replyID string) error
 method (ThreadsAPI) KeywordSearch(ctx context.Context, token string, opts SearchOptions) (PostPage, error)
@@ -180,11 +207,14 @@ method (ThreadsAPI) Me(ctx context.Context, token string) (Profile, error)
 method (ThreadsAPI) MediaInsights(ctx context.Context, token string, postID string, metrics []string) ([]InsightMetric, error)
 method (ThreadsAPI) Mentions(ctx context.Context, token string, userID string, opts PageOptions) (PostPage, error)
 method (ThreadsAPI) PendingReplies(ctx context.Context, token string, postID string, opts PageOptions) (PendingReplyPage, error)
+method (ThreadsAPI) ProfileLookup(ctx context.Context, token string, username string) (PublicProfile, error)
+method (ThreadsAPI) ProfilePosts(ctx context.Context, token string, username string, limit int, after string) (PostPage, error)
 method (ThreadsAPI) Publish(ctx context.Context, token string, userID string, creationID string) (string, error)
 method (ThreadsAPI) PublishingLimit(ctx context.Context, token string, userID string) (github.com/salacoste/threads-instagram-mcp/internal/domain.LimitSnapshot, error)
 method (ThreadsAPI) RefreshToken(ctx context.Context, token string) (LongLivedToken, error)
 method (ThreadsAPI) Replies(ctx context.Context, token string, postID string, opts PageOptions) (ReplyPage, error)
 method (ThreadsAPI) Repost(ctx context.Context, token string, postID string) (string, error)
+method (ThreadsAPI) SearchLocations(ctx context.Context, token string, query string, lat *float64, lng *float64) ([]Location, error)
 method (ThreadsAPI) UnhideReply(ctx context.Context, token string, replyID string) error
 method (ThreadsAPI) UserInsights(ctx context.Context, token string, userID string, opts UserInsightsOptions) ([]InsightMetric, error)
 type ChildrenEdge struct
@@ -198,6 +228,7 @@ type IDRef struct
 type InsightMetric struct
 type InsightValue struct
 type ListPostsOptions struct
+type Location struct
 type LongLivedToken struct
 type PageOptions struct
 type PendingReply struct
@@ -205,6 +236,7 @@ type PendingReplyPage struct
 type Post struct
 type PostPage struct
 type Profile struct
+type PublicProfile struct
 type Reply struct
 type ReplyPage struct
 type SearchOptions struct
@@ -212,8 +244,10 @@ type ShortLivedToken struct
 type ThreadsAPI interface
 type TokenDebug struct
 type UserInsightsOptions struct
+var DefaultLocationFields []string
 var DefaultPendingReplyFields []string
 var DefaultPostFields []string
 var DefaultReplyFields []string
 var DefaultSearchFields []string
 var ProfileFields []string
+var PublicProfileFields []string

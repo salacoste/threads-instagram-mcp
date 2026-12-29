@@ -23,17 +23,22 @@ const KindChain Kind = "chain"
 const KindDeletePost Kind = "delete_post"
 const KindDisconnect Kind = "disconnect"
 const KindHideReply Kind = "hide_reply"
+const KindIGCollabRespond Kind = "ig_collab_respond"
 const KindIGCommentDelete Kind = "ig_comment_delete"
 const KindIGCommentHide Kind = "ig_comment_hide"
 const KindIGCommentReply Kind = "ig_comment_reply"
 const KindIGDMSend Kind = "ig_dm_send"
+const KindIGDeleteMedia Kind = "ig_delete_media"
+const KindIGPrivateReply Kind = "ig_private_reply"
 const KindIGPublish Kind = "ig_publish"
+const KindIGToggleComments Kind = "ig_toggle_comments"
 const KindPost Kind = "post"
 const KindQuote Kind = "quote"
 const KindReply Kind = "reply"
 const KindRepost Kind = "repost"
 const KindReviewReply Kind = "review_reply"
 const KindUnhideReply Kind = "unhide_reply"
+const MISSED Phase = "MISSED"
 const MediaKindCarousel MediaKind = "carousel"
 const MediaKindImage MediaKind = "image"
 const MediaKindText MediaKind = "text"
@@ -63,6 +68,9 @@ field GIFRef.ID string "json:\"id\""
 field GIFRef.Provider string "json:\"provider\""
 field HideReplyIntent.Account string "json:\"account,omitempty\""
 field HideReplyIntent.ReplyID string "json:\"reply_id\""
+field IGCollabRespond.Accept bool "json:\"accept\""
+field IGCollabRespond.AccountID AccountID "json:\"account_id,omitempty\""
+field IGCollabRespond.MediaID string "json:\"media_id\""
 field IGCommentDelete.AccountID AccountID "json:\"account_id,omitempty\""
 field IGCommentDelete.CommentID string "json:\"comment_id\""
 field IGCommentHide.AccountID AccountID "json:\"account_id,omitempty\""
@@ -76,13 +84,37 @@ field IGDMSend.HumanAgent bool "json:\"human_agent,omitempty\""
 field IGDMSend.RecipientIGSID string "json:\"recipient_igsid\""
 field IGDMSend.Text string "json:\"text\""
 field IGDMSend.ThreadID string "json:\"thread_id,omitempty\""
+field IGDeleteMedia.AccountID AccountID "json:\"account_id,omitempty\""
+field IGDeleteMedia.MediaID string "json:\"media_id\""
 field IGPostIntent.Account string "json:\"account,omitempty\""
 field IGPostIntent.AltText string "json:\"alt_text,omitempty\""
+field IGPostIntent.BrandedContentSponsorIDs []string "json:\"branded_content_sponsor_ids,omitempty\""
 field IGPostIntent.Caption string "json:\"caption,omitempty\""
+field IGPostIntent.Collaborators []string "json:\"collaborators,omitempty\""
 field IGPostIntent.Cover *MediaRef "json:\"cover,omitempty\""
+field IGPostIntent.DryRun bool "json:\"-\""
 field IGPostIntent.IGKind IGKind "json:\"ig_kind\""
+field IGPostIntent.IsAIGenerated bool "json:\"is_ai_generated,omitempty\""
+field IGPostIntent.IsPaidPartnership bool "json:\"is_paid_partnership,omitempty\""
+field IGPostIntent.ItemAltTexts map[int]string "json:\"item_alt_texts,omitempty\""
+field IGPostIntent.ItemUserTags map[int][]IGUserTag "json:\"item_user_tags,omitempty\""
 field IGPostIntent.Items []MediaRef "json:\"items,omitempty\""
+field IGPostIntent.LocationID string "json:\"location_id,omitempty\""
+field IGPostIntent.ScheduleAt *time.Time "json:\"schedule_at,omitempty\""
 field IGPostIntent.ShareToFeed *bool "json:\"share_to_feed,omitempty\""
+field IGPostIntent.ThumbOffset *int "json:\"thumb_offset,omitempty\""
+field IGPostIntent.TrialParams *IGTrialParams "json:\"trial_params,omitempty\""
+field IGPostIntent.UserTags []IGUserTag "json:\"user_tags,omitempty\""
+field IGPrivateReply.AccountID AccountID "json:\"account_id,omitempty\""
+field IGPrivateReply.CommentID string "json:\"comment_id\""
+field IGPrivateReply.Text string "json:\"text\""
+field IGToggleComments.AccountID AccountID "json:\"account_id,omitempty\""
+field IGToggleComments.CommentEnabled bool "json:\"comment_enabled\""
+field IGToggleComments.MediaID string "json:\"media_id\""
+field IGTrialParams.GraduationStrategy string "json:\"graduation_strategy\""
+field IGUserTag.Username string "json:\"username\""
+field IGUserTag.X float64 "json:\"x\""
+field IGUserTag.Y float64 "json:\"y\""
 field LimitSnapshot.ConfigJSON string "json:\"config_json,omitempty\""
 field LimitSnapshot.DeleteQuotaTotal int "json:\"delete_quota_total\""
 field LimitSnapshot.DeleteQuotaUsage int "json:\"delete_quota_usage\""
@@ -123,7 +155,10 @@ field Operation.Version int64
 field PollSpec.DurationSeconds int "json:\"duration_seconds,omitempty\""
 field PollSpec.Options []string "json:\"options\""
 field PostIntent.Account string "json:\"account,omitempty\""
+field PostIntent.AllowlistedCountryCodes []string "json:\"allowlisted_country_codes,omitempty\""
 field PostIntent.AltText string "json:\"alt_text,omitempty\""
+field PostIntent.CrossreshareToIG bool "json:\"crossreshare_to_ig,omitempty\""
+field PostIntent.CrossreshareToIGDarkMode bool "json:\"crossreshare_to_ig_dark_mode,omitempty\""
 field PostIntent.DryRun bool "json:\"dry_run,omitempty\""
 field PostIntent.EnableReplyApprovals bool "json:\"enable_reply_approvals,omitempty\""
 field PostIntent.GIF *GIFRef "json:\"gif,omitempty\""
@@ -192,6 +227,8 @@ method (ChainIntent) Kind() Kind
 method (DeletePostIntent) Kind() Kind
 method (DisconnectIntent) Kind() Kind
 method (HideReplyIntent) Kind() Kind
+method (IGCollabRespond) Digest() [32]byte
+method (IGCollabRespond) Kind() Kind
 method (IGCommentDelete) Digest() [32]byte
 method (IGCommentDelete) Kind() Kind
 method (IGCommentHide) Digest() [32]byte
@@ -200,8 +237,14 @@ method (IGCommentReply) Digest() [32]byte
 method (IGCommentReply) Kind() Kind
 method (IGDMSend) Digest() [32]byte
 method (IGDMSend) Kind() Kind
+method (IGDeleteMedia) Digest() [32]byte
+method (IGDeleteMedia) Kind() Kind
 method (IGPostIntent) Digest() [32]byte
 method (IGPostIntent) Kind() Kind
+method (IGPrivateReply) Digest() [32]byte
+method (IGPrivateReply) Kind() Kind
+method (IGToggleComments) Digest() [32]byte
+method (IGToggleComments) Kind() Kind
 method (Intent) Kind() Kind
 method (Kind) NeedsContainer() bool
 method (Kind) String() string
@@ -222,12 +265,18 @@ type DeletePostIntent struct
 type DisconnectIntent struct
 type GIFRef struct
 type HideReplyIntent struct
+type IGCollabRespond struct
 type IGCommentDelete struct
 type IGCommentHide struct
 type IGCommentReply struct
 type IGDMSend struct
+type IGDeleteMedia struct
 type IGKind string
 type IGPostIntent struct
+type IGPrivateReply struct
+type IGToggleComments struct
+type IGTrialParams struct
+type IGUserTag struct
 type Intent interface
 type Kind string
 type LimitSnapshot struct

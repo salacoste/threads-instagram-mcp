@@ -269,4 +269,25 @@ func TestParsePost_DigestStable(t *testing.T) {
 	if d1 == "" || d1 != d2 {
 		t.Fatalf("digests differ or empty: %q vs %q", d1, d2)
 	}
+
+	// Setting any Wave 7B field must change the canonical digest.
+	intentWithFlags, err := tools.ParsePost(tools.PostDTO{
+		Text:                     "Hello world",
+		Account:                  "main",
+		DryRun:                   true,
+		Media:                    []tools.MediaDTO{{Kind: "image", URL: "https://cdn.example/1.jpg", AltText: "photo"}},
+		CrossreshareToIG:         true,
+		CrossreshareToIGDarkMode: true,
+		AllowlistedCountryCodes:  []string{"US", "CA"},
+	})
+	if err != nil {
+		t.Fatalf("ParsePost(with flags): %v", err)
+	}
+	d3, err := domain.Digest(intentWithFlags)
+	if err != nil {
+		t.Fatalf("Digest(intentWithFlags): %v", err)
+	}
+	if d3 == d1 {
+		t.Fatalf("expected digest to change when crossreshare/geo-gating flags are set")
+	}
 }

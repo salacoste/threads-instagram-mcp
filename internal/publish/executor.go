@@ -963,9 +963,12 @@ func buildParentContainerRequest(intent domain.PostIntent, resolvedMedia []domai
 		SpoilerMedia:         intent.SpoilerMedia,
 		TextSpoilers:         intent.TextSpoilers,
 		TextAttachment:       intent.TextAttachment,
-		IsMadeWithAI:         intent.IsMadeWithAI,
-		LocationID:           intent.LocationID,
-		EnableReplyApprovals: intent.EnableReplyApprovals,
+		IsMadeWithAI:             intent.IsMadeWithAI,
+		LocationID:               intent.LocationID,
+		EnableReplyApprovals:     intent.EnableReplyApprovals,
+		CrossreshareToIG:         intent.CrossreshareToIG,
+		CrossreshareToIGDarkMode: intent.CrossreshareToIGDarkMode,
+		AllowlistedCountryCodes:  intent.AllowlistedCountryCodes,
 	}
 
 	switch {

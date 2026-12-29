@@ -12,6 +12,7 @@ import (
 
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
+	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/graph"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/threads"
 	"github.com/salacoste/threads-instagram-mcp/metafake"
@@ -332,4 +333,155 @@ func TestThreadsClient_Wave2MethodsAnd2026ContainerFields(t *testing.T) {
 	if textAtt.Plaintext != "long form text" || textAtt.LinkURL != "https://example.com/more" || len(textAtt.Styling) != 1 {
 		t.Errorf("text_attachment = %+v", textAtt)
 	}
+}
+
+func TestThreadsClient_Wave7B_CrossreshareGeoGatingAndCarouselChildAILabel(t *testing.T) {
+	ctx := context.Background()
+	var forms []url.Values
+
+	c := threads.New(&graph.Client{
+		Doer: &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				raw, _ := io.ReadAll(r.Body)
+				_ = r.Body.Close()
+				f, _ := url.ParseQuery(string(raw))
+				forms = append(forms, f)
+				return jsonResponse(http.StatusOK, `{"id":"cid_1"}`), nil
+			}),
+		},
+		Clock: clock.Real{},
+	})
+
+	// Parent container gets crossreshare, geo-gating, and is_ai_generated.
+	if _, err := c.CreateContainer(ctx, "tok", "user_1", threads.CreateContainerRequest{
+		MediaType:                "CAROUSEL",
+		Children:                 []string{"c1", "c2"},
+		IsMadeWithAI:             true,
+		CrossreshareToIG:         true,
+		CrossreshareToIGDarkMode: true,
+		AllowlistedCountryCodes:  []string{"US", "CA"},
+	}); err != nil {
+		t.Fatalf("CreateContainer parent: %v", err)
+	}
+
+	// Carousel child container must NEVER emit is_ai_generated, crossreshare_to_ig, or allowlisted_country_codes.
+	if _, err := c.CreateContainer(ctx, "tok", "user_1", threads.CreateContainerRequest{
+		MediaType:                "IMAGE",
+		ImageURL:                 "https://cdn.example/1.jpg",
+		IsCarouselItem:           true,
+		IsMadeWithAI:             true,
+		CrossreshareToIG:         true,
+		CrossreshareToIGDarkMode: true,
+		AllowlistedCountryCodes:  []string{"US"},
+	}); err != nil {
+		t.Fatalf("CreateContainer child: %v", err)
+	}
+
+	if len(forms) != 2 {
+		t.Fatalf("expected 2 requests, got %d", len(forms))
+	}
+	parentForm, childForm := forms[0], forms[1]
+
+	if parentForm.Get("is_ai_generated") != "true" {
+		t.Errorf("parent is_ai_generated = %q, want true", parentForm.Get("is_ai_generated"))
+	}
+	if parentForm.Get("crossreshare_to_ig") != "true" || parentForm.Get("crossreshare_to_ig_dark_mode") != "true" {
+		t.Errorf("parent crossreshare flags = %q / %q", parentForm.Get("crossreshare_to_ig"), parentForm.Get("crossreshare_to_ig_dark_mode"))
+	}
+	if parentForm.Get("allowlisted_country_codes") != `["US","CA"]` {
+		t.Errorf("parent allowlisted_country_codes = %q, want [\"US\",\"CA\"]", parentForm.Get("allowlisted_country_codes"))
+	}
+
+	for _, forbidden := range []string{"is_ai_generated", "is_made_with_ai", "crossreshare_to_ig", "crossreshare_to_ig_dark_mode", "allowlisted_country_codes"} {
+		if got := childForm.Get(forbidden); got != "" {
+			t.Errorf("child container must not emit %s, got %q", forbidden, got)
+		}
+	}
+}
+
+func TestThreadsClient_Wave7B_DiscoveryAndLocationFallback(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("location_search_q_to_query_fallback", func(t *testing.T) {
+		var seenQueries []url.Values
+		c := threads.New(&graph.Client{
+			Doer: &http.Client{
+				Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					q := r.URL.Query()
+					seenQueries = append(seenQueries, q)
+					if q.Get("q") != "" {
+						return jsonResponse(http.StatusBadRequest, `{"error":{"message":"Invalid parameter q","type":"OAuthException","code":100}}`), nil
+					}
+					if q.Get("query") == "Tokyo" {
+						return jsonResponse(http.StatusOK, `{"data":[{"id":"104022926303756","name":"Tokyo","city":"Tokyo","country":"Japan"}]}`), nil
+					}
+					return jsonResponse(http.StatusBadRequest, `{"error":{"message":"missing query","code":100}}`), nil
+				}),
+			},
+			Clock: clock.Real{},
+		})
+
+		locs, err := c.SearchLocations(ctx, "tok", "Tokyo", nil, nil)
+		if err != nil {
+			t.Fatalf("SearchLocations: %v", err)
+		}
+		if len(seenQueries) != 2 {
+			t.Fatalf("expected 2 attempts (q then query), got %d", len(seenQueries))
+		}
+		if seenQueries[0].Get("q") != "Tokyo" || seenQueries[1].Get("query") != "Tokyo" || seenQueries[1].Get("q") != "" {
+			t.Fatalf("unexpected queries: first=%v second=%v", seenQueries[0], seenQueries[1])
+		}
+		if len(locs) != 1 || locs[0].ID != "104022926303756" || locs[0].Name != "Tokyo" {
+			t.Fatalf("locs = %+v", locs)
+		}
+	})
+
+	t.Run("profile_lookup_enriches_discovery_hint", func(t *testing.T) {
+		c := threads.New(&graph.Client{
+			Doer: &http.Client{
+				Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					return jsonResponse(http.StatusBadRequest, `{"error":{"message":"Profile not accessible","type":"OAuthException","code":100}}`), nil
+				}),
+			},
+			Clock: clock.Real{},
+		})
+		_, err := c.ProfileLookup(ctx, "tok", "@someone")
+		e, ok := errs.As(err)
+		if !ok {
+			t.Fatalf("expected *errs.Error, got %v", err)
+		}
+		if !strings.Contains(e.Hint, "threads_profile_discovery") {
+			t.Fatalf("expected hint to mention threads_profile_discovery, got %q", e.Hint)
+		}
+	})
+
+	t.Run("metafake_profile_and_locations_end_to_end", func(t *testing.T) {
+		mf := metafake.New(t)
+		mf.Seed("post-with-thread")
+		c := newThreadsClient(mf)
+		tok := metafake.OneAccountToken
+
+		prof, err := c.ProfileLookup(ctx, tok, "@"+metafake.OneAccountHandle)
+		if err != nil {
+			t.Fatalf("ProfileLookup: %v", err)
+		}
+		if prof.Username != metafake.OneAccountHandle {
+			t.Fatalf("Username = %q, want %q", prof.Username, metafake.OneAccountHandle)
+		}
+
+		posts, err := c.ProfilePosts(ctx, tok, "@"+metafake.OneAccountHandle, 5, "")
+		if err != nil || len(posts.Posts) == 0 {
+			t.Fatalf("ProfilePosts: len=%d err=%v", len(posts.Posts), err)
+		}
+
+		locs, err := c.SearchLocations(ctx, tok, "Tokyo", nil, nil)
+		if err != nil || len(locs) != 1 || locs[0].ID != "104022926303756" {
+			t.Fatalf("SearchLocations: locs=%+v err=%v", locs, err)
+		}
+
+		loc, err := c.GetLocation(ctx, tok, "104022926303756")
+		if err != nil || loc.Name != "Tokyo" {
+			t.Fatalf("GetLocation: loc=%+v err=%v", loc, err)
+		}
+	})
 }

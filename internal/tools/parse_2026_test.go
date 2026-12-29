@@ -484,3 +484,80 @@ func TestCatalog_CompatTableGolden(t *testing.T) {
 		t.Fatalf("CompatRules() does not match %s:\ngot:\n%s\nwant:\n%s", goldenPath, got, want)
 	}
 }
+
+func TestParsePost_Wave7B_CrossreshareAndGeoGating(t *testing.T) {
+	t.Run("crossreshare_to_ig_ok", func(t *testing.T) {
+		intent, err := tools.ParsePost(tools.PostDTO{
+			Text:             "hello",
+			CrossreshareToIG: true,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !intent.CrossreshareToIG || intent.CrossreshareToIGDarkMode {
+			t.Fatalf("got crossreshare=%v dark=%v, want true/false", intent.CrossreshareToIG, intent.CrossreshareToIGDarkMode)
+		}
+	})
+
+	t.Run("crossreshare_to_ig_dark_mode_ok", func(t *testing.T) {
+		intent, err := tools.ParsePost(tools.PostDTO{
+			Text:                     "hello",
+			CrossreshareToIG:         true,
+			CrossreshareToIGDarkMode: true,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !intent.CrossreshareToIG || !intent.CrossreshareToIGDarkMode {
+			t.Fatalf("got crossreshare=%v dark=%v, want true/true", intent.CrossreshareToIG, intent.CrossreshareToIGDarkMode)
+		}
+	})
+
+	t.Run("crossreshare_dark_mode_without_crossreshare_rejected", func(t *testing.T) {
+		_, err := tools.ParsePost(tools.PostDTO{
+			Text:                     "hello",
+			CrossreshareToIGDarkMode: true,
+		})
+		requireInvalidArg(t, err, "crossreshare_to_ig_dark_mode")
+	})
+
+	t.Run("allowlisted_country_codes_valid_and_deduped", func(t *testing.T) {
+		intent, err := tools.ParsePost(tools.PostDTO{
+			Text:                    "hello",
+			AllowlistedCountryCodes: []string{"US", "DE", "US"},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(intent.AllowlistedCountryCodes) != 2 || intent.AllowlistedCountryCodes[0] != "US" || intent.AllowlistedCountryCodes[1] != "DE" {
+			t.Fatalf("AllowlistedCountryCodes = %v, want [US DE]", intent.AllowlistedCountryCodes)
+		}
+	})
+
+	t.Run("allowlisted_country_codes_50_ok_51_rejected", func(t *testing.T) {
+		codes := make([]string, 50)
+		for i := range codes {
+			codes[i] = string([]byte{byte('A' + i/26), byte('A' + i%26)})
+		}
+		if _, err := tools.ParsePost(tools.PostDTO{Text: "hello", AllowlistedCountryCodes: codes}); err != nil {
+			t.Fatalf("50 codes unexpected error: %v", err)
+		}
+
+		codes51 := append(append([]string(nil), codes...), "ZZ")
+		_, err := tools.ParsePost(tools.PostDTO{Text: "hello", AllowlistedCountryCodes: codes51})
+		e := requireInvalidArg(t, err, "allowlisted_country_codes")
+		if gotLimit, _ := e.Details["limit"].(int); gotLimit != 50 {
+			t.Fatalf("details.limit = %v, want 50", e.Details["limit"])
+		}
+	})
+
+	t.Run("allowlisted_country_codes_invalid_format_rejected", func(t *testing.T) {
+		for _, bad := range []string{"USA", "us", "U1", "", "U"} {
+			_, err := tools.ParsePost(tools.PostDTO{
+				Text:                    "hello",
+				AllowlistedCountryCodes: []string{bad},
+			})
+			requireInvalidArg(t, err, "allowlisted_country_codes[0]")
+		}
+	})
+}

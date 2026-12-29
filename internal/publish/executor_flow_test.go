@@ -583,3 +583,86 @@ func TestFlow_PermalinkLookupFailure_SucceedsAsPublishedWithWarning(t *testing.T
 		assertContains(t, detailJSON, "permalink_fetch_failed")
 	})
 }
+
+// STORY-21-03: Carousel emits is_ai_generated, crossreshare_to_ig*, and allowlisted_country_codes
+// exclusively on the parent CAROUSEL container, never on carousel child containers.
+func TestFlow_CarouselAILabelAndWave7BFlags_ParentOnly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newTestEnv(t, envOpts{})
+		type recordedCreate struct {
+			isItem     bool
+			mediaType  string
+			aiGen      string
+			aiMade     string
+			crossIG    string
+			crossDark  string
+			countries  string
+		}
+		var creates []recordedCreate
+		e.mf.Faults().Add(metafake.Fault{
+			Endpoint: "threads_create",
+			OnRequest: func(req metafake.Request) {
+				creates = append(creates, recordedCreate{
+					isItem:    req.Form.Get("is_carousel_item") == "true",
+					mediaType: req.Form.Get("media_type"),
+					aiGen:     req.Form.Get("is_ai_generated"),
+					aiMade:    req.Form.Get("is_made_with_ai"),
+					crossIG:   req.Form.Get("crossreshare_to_ig"),
+					crossDark: req.Form.Get("crossreshare_to_ig_dark_mode"),
+					countries: req.Form.Get("allowlisted_country_codes"),
+				})
+			},
+		})
+
+		_, approval := prepareAndApprove(t, e, domain.PostIntent{
+			Text:                     "carousel with AI + crossreshare + geo",
+			MediaKind:                domain.MediaKindCarousel,
+			IsMadeWithAI:             true,
+			CrossreshareToIG:         true,
+			CrossreshareToIGDarkMode: true,
+			AllowlistedCountryCodes:  []string{"US", "CA"},
+			Media: []domain.MediaRef{
+				{URL: "https://media.example.invalid/a.jpg", Kind: domain.MediaKindImage},
+				{URL: "https://media.example.invalid/b.jpg", Kind: domain.MediaKindImage},
+			},
+		})
+
+		op, err := e.exec.Execute(context.Background(), approval)
+		if err != nil {
+			t.Fatalf("Execute carousel: %v", err)
+		}
+		if op.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED", op.Phase)
+		}
+		if len(creates) != 3 {
+			t.Fatalf("expected 3 threads_create calls (2 children + 1 parent), got %d", len(creates))
+		}
+
+		for i := 0; i < 2; i++ {
+			c := creates[i]
+			if !c.isItem {
+				t.Errorf("create[%d]: expected is_carousel_item=true", i)
+			}
+			if c.aiGen != "" || c.aiMade != "" {
+				t.Errorf("create[%d] child must not emit AI label, got is_ai_generated=%q is_made_with_ai=%q", i, c.aiGen, c.aiMade)
+			}
+			if c.crossIG != "" || c.crossDark != "" || c.countries != "" {
+				t.Errorf("create[%d] child must not emit crossreshare/geo flags, got %+v", i, c)
+			}
+		}
+
+		parent := creates[2]
+		if parent.isItem || parent.mediaType != "CAROUSEL" {
+			t.Errorf("parent create = %+v, want CAROUSEL non-item", parent)
+		}
+		if parent.aiGen != "true" {
+			t.Errorf("parent is_ai_generated = %q, want true", parent.aiGen)
+		}
+		if parent.crossIG != "true" || parent.crossDark != "true" {
+			t.Errorf("parent crossreshare flags = %q/%q, want true/true", parent.crossIG, parent.crossDark)
+		}
+		if parent.countries != `["US","CA"]` {
+			t.Errorf("parent allowlisted_country_codes = %q, want [\"US\",\"CA\"]", parent.countries)
+		}
+	})
+}

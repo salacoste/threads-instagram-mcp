@@ -52,6 +52,9 @@ var handlers = map[string]handler{
 	"repost":               handleRepost,
 	"pending_replies":      handlePendingReplies,
 	"manage_pending_reply": handleManagePendingReply,
+	"profile_lookup":       handleProfileLookup,
+	"profile_posts":        handleProfilePosts,
+	"location_search":      handleLocationSearch,
 }
 
 // handleMe serves GET /me and GET /{user-id}. The body has exactly the fixture keys, whatever fields= asks.
@@ -106,6 +109,12 @@ func handleCreate(x *exchange) response {
 		replyControl:   p.Get("reply_control"),
 		altText:        p.Get("alt_text"),
 		linkAttachment: p.Get("link_attachment"),
+	}
+	if ct.isItem && ct.isMadeWithAI {
+		return x.fail("error_invalid_param")
+	}
+	if p.Get("crossreshare_to_ig_dark_mode") == "true" && p.Get("crossreshare_to_ig") != "true" {
+		return x.fail("error_invalid_param")
 	}
 	if _, known := mediaTypes[ct.mediaType]; !known || utf8.RuneCountInString(ct.text) > maxTextRunes {
 		return x.fail("error_invalid_param")
@@ -448,13 +457,125 @@ func handleList(x *exchange) response {
 	return x.page("threads_list", ps)
 }
 
-// handleThreadGet serves GET /{post-id}.
+// handleThreadGet serves GET /{post-id}, as well as single-segment discovery endpoints
+// (profile_lookup, profile_posts, location_search, and location IDs) when routed via thread_get.
 func handleThreadGet(x *exchange) response {
+	switch x.parts[0] {
+	case "profile_lookup":
+		return handleProfileLookup(x)
+	case "profile_posts":
+		return handleProfilePosts(x)
+	case "location_search":
+		return handleLocationSearch(x)
+	}
 	p := x.livePost(x.parts[0])
 	if p == nil {
+		if locResp, ok := handleLocationGet(x); ok {
+			return locResp
+		}
 		return x.failGraph(http.StatusNotFound, 100, 33, "Unsupported get request. Object with ID does not exist.")
 	}
 	return x.ok(x.c.renderPost(x.tmpl("thread_get"), p))
+}
+
+// handleProfileLookup serves GET /profile_lookup?username=... (FR-210).
+func handleProfileLookup(x *exchange) response {
+	u := strings.TrimPrefix(strings.TrimSpace(x.params.Get("username")), "@")
+	if u == "" {
+		return x.fail("error_invalid_param")
+	}
+	body := x.tmpl("profile_lookup")
+	set(body, "username", u)
+	for _, id := range x.c.accountOrder {
+		if a := x.c.accounts[id]; a != nil && strings.EqualFold(a.Handle, u) {
+			set(body, "username", a.Handle)
+			if a.Biography != "" {
+				set(body, "biography", a.Biography)
+			}
+			if a.Followers > 0 {
+				set(body, "follower_count", a.Followers)
+			}
+			break
+		}
+	}
+	return x.ok(body)
+}
+
+// handleProfilePosts serves GET /profile_posts?username=... (FR-210).
+func handleProfilePosts(x *exchange) response {
+	u := strings.TrimPrefix(strings.TrimSpace(x.params.Get("username")), "@")
+	if u == "" {
+		return x.fail("error_invalid_param")
+	}
+	var ps []*post
+	for i := len(x.c.postOrder) - 1; i >= 0; i-- {
+		p := x.c.posts[x.c.postOrder[i]]
+		if p.deleted || p.replyTo != "" {
+			continue
+		}
+		handle := p.authorHandle
+		if a := x.c.accounts[p.acct]; a != nil {
+			handle = a.Handle
+		}
+		if strings.EqualFold(handle, u) {
+			ps = append(ps, p)
+		}
+	}
+	return x.page("threads_list", ps)
+}
+
+// handleLocationSearch serves GET /location_search?q=... or ?query=... or ?latitude=&longitude= (FR-211).
+func handleLocationSearch(x *exchange) response {
+	q := strings.TrimSpace(x.params.Get("q"))
+	if q == "" {
+		q = strings.TrimSpace(x.params.Get("query"))
+	}
+	lat := strings.TrimSpace(x.params.Get("latitude"))
+	lng := strings.TrimSpace(x.params.Get("longitude"))
+	if q == "" && (lat == "" || lng == "") {
+		return x.fail("error_invalid_param")
+	}
+	body := x.tmpl("location_search")
+	if q != "" {
+		rawItems, _ := body["data"].([]any)
+		filtered := make([]any, 0, len(rawItems))
+		lowerQ := strings.ToLower(q)
+		for _, it := range rawItems {
+			m, ok := it.(map[string]any)
+			if !ok {
+				continue
+			}
+			name, _ := m["name"].(string)
+			city, _ := m["city"].(string)
+			country, _ := m["country"].(string)
+			if strings.Contains(strings.ToLower(name), lowerQ) ||
+				strings.Contains(strings.ToLower(city), lowerQ) ||
+				strings.Contains(strings.ToLower(country), lowerQ) {
+				filtered = append(filtered, m)
+			}
+		}
+		body["data"] = filtered
+	}
+	return x.ok(body)
+}
+
+// handleLocationGet serves GET /{location_id} when the ID matches a fixture location (FR-211).
+func handleLocationGet(x *exchange) (response, bool) {
+	fx := x.c.fx["location_search"]
+	if fx == nil {
+		return response{}, false
+	}
+	rawItems, _ := fx.body["data"].([]any)
+	for _, it := range rawItems {
+		m, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		if id, _ := m["id"].(string); id == x.parts[0] {
+			return x.ok(cloneMap(m)), true
+		}
+	}
+	return response{}, false
 }
 
 // handleReplies serves GET /{post-id}/replies: direct replies, oldest first.

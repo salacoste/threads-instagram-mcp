@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -15,8 +16,12 @@ import (
 const (
 	defaultReadLimit         = 25
 	maxReadLimit             = 100
+	defaultProfilePostsLimit = 10
+	maxProfilePostsLimit     = 50
 	demographicsMinFollowers = 100
 )
+
+var threadsUsernamePattern = regexp.MustCompile(`^[A-Za-z0-9._]{1,30}$`)
 
 var allowedGetPostFields = map[string]bool{
 	"id":                  true,
@@ -518,6 +523,18 @@ func (s *Server) handleThreadsSearch(ctx context.Context, call Call) (Reply, err
 	if !hasKeywordScope {
 		out.ScopeLimited = "own_posts_only"
 		out.Hint = "Results are limited to your own posts because the account lacks the threads_keyword_search scope. Reconnect with accounts_connect to grant threads_keyword_search."
+	} else if searchMode == "KEYWORD" && len(page.Posts) >= 1 && !strings.EqualFold(author, ref.Handle) {
+		allSelf := true
+		for _, p := range page.Posts {
+			if p.Username == "" || !strings.EqualFold(p.Username, ref.Handle) {
+				allSelf = false
+				break
+			}
+		}
+		if allSelf {
+			out.ScopeLimited = "self_only_suspected"
+			out.Hint = "All returned posts belong to your own account. Meta silently narrows KEYWORD search to your own posts when the app lacks Advanced Access for threads_keyword_search; request Advanced Access in Meta App Review to search public posts."
+		}
 	}
 
 	return Result{
@@ -722,4 +739,238 @@ func (s *Server) handleThreadsGetInsights(ctx context.Context, call Call) (Reply
 		Hint:    hint,
 	}
 	return Result{Structured: out}, nil
+}
+
+// ---- threads_lookup_profile (FR-210) -------------------------------------------------
+
+type threadsLookupProfileArgs struct {
+	Username     string `json:"username"`
+	IncludePosts bool   `json:"include_posts"`
+	PostsLimit   *int   `json:"posts_limit"`
+	Cursor       string `json:"cursor"`
+	Account      string `json:"account"`
+}
+
+type threadsLookupProfileOutput struct {
+	Username          string           `json:"username"`
+	IsVerified        bool             `json:"is_verified"`
+	ProfilePictureURL string           `json:"profile_picture_url,omitempty"`
+	FollowerCount     int              `json:"follower_count,omitempty"`
+	LikesCount        int              `json:"likes_count,omitempty"`
+	QuotesCount       int              `json:"quotes_count,omitempty"`
+	RepliesCount      int              `json:"replies_count,omitempty"`
+	RepostsCount      int              `json:"reposts_count,omitempty"`
+	ViewsCount        int              `json:"views_count,omitempty"`
+	Untrusted         profileUntrusted `json:"untrusted"`
+	Posts             []postView       `json:"posts,omitempty"`
+	NextCursor        string           `json:"next_cursor,omitempty"`
+}
+
+func (s *Server) handleThreadsLookupProfile(ctx context.Context, call Call) (Reply, error) {
+	var args threadsLookupProfileArgs
+	if err := decodeArgs(call.Args, &args); err != nil {
+		return nil, err
+	}
+
+	username := strings.TrimPrefix(strings.TrimSpace(args.Username), "@")
+	if !threadsUsernamePattern.MatchString(username) {
+		return nil, errs.InvalidArgument("username", "username must be 1-30 characters matching [A-Za-z0-9._] (leading '@' is stripped)")
+	}
+
+	postsLimit := defaultProfilePostsLimit
+	if args.PostsLimit != nil {
+		if *args.PostsLimit < 1 || *args.PostsLimit > maxProfilePostsLimit {
+			return nil, errs.InvalidArgument("posts_limit", fmt.Sprintf("posts_limit must be between 1 and %d", maxProfilePostsLimit))
+		}
+		postsLimit = *args.PostsLimit
+	}
+
+	var (
+		profile threads.PublicProfile
+		page    threads.PostPage
+	)
+	if _, err := s.withThreadsAccount(ctx, args.Account, "", func(ctx context.Context, api threads.ThreadsAPI, _ domain.AccountRef, tok accounts.Token) error {
+		p, err := api.ProfileLookup(ctx, tok.Value, username)
+		if err != nil {
+			return err
+		}
+		profile = p
+		if args.IncludePosts {
+			pp, err := api.ProfilePosts(ctx, tok.Value, username, postsLimit, args.Cursor)
+			if err != nil {
+				return err
+			}
+			page = pp
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	out := threadsLookupProfileOutput{
+		Username:          profile.Username,
+		IsVerified:        profile.IsVerified,
+		ProfilePictureURL: profile.ProfilePictureURL,
+		FollowerCount:     profile.FollowerCount,
+		LikesCount:        profile.LikesCount,
+		QuotesCount:       profile.QuotesCount,
+		RepliesCount:      profile.RepliesCount,
+		RepostsCount:      profile.RepostsCount,
+		ViewsCount:        profile.ViewsCount,
+		Untrusted: profileUntrusted{
+			Untrusted: true,
+			Source:    untrustedSource,
+			Notice:    untrustedNotice,
+			Name:      profile.Name,
+			Biography: profile.Biography,
+		},
+	}
+
+	var b strings.Builder
+	_, _ = fmt.Fprintf(&b, "Profile @%s (verified=%t, followers=%d)\n", profile.Username, profile.IsVerified, profile.FollowerCount)
+	_, _ = fmt.Fprintf(&b, "name: %s\n", wrapUntrustedText(profile.Name))
+	_, _ = fmt.Fprintf(&b, "biography: %s", wrapUntrustedText(profile.Biography))
+
+	if args.IncludePosts {
+		views := make([]postView, 0, len(page.Posts))
+		for _, p := range page.Posts {
+			views = append(views, buildPostView(p, nil))
+		}
+		out.Posts = views
+		out.NextCursor = page.NextCursor
+		b.WriteByte('\n')
+		b.WriteString(formatPostsText(views, page.NextCursor))
+	}
+
+	return Result{
+		Text:       b.String(),
+		Structured: out,
+	}, nil
+}
+
+// ---- threads_search_locations (FR-211) -----------------------------------------------
+
+type threadsSearchLocationsArgs struct {
+	Q          string   `json:"q"`
+	Latitude   *float64 `json:"latitude"`
+	Longitude  *float64 `json:"longitude"`
+	LocationID string   `json:"location_id"`
+	Account    string   `json:"account"`
+}
+
+type locationView struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name,omitempty"`
+	Address    string   `json:"address,omitempty"`
+	City       string   `json:"city,omitempty"`
+	Country    string   `json:"country,omitempty"`
+	Latitude   *float64 `json:"latitude,omitempty"`
+	Longitude  *float64 `json:"longitude,omitempty"`
+	PostalCode string   `json:"postal_code,omitempty"`
+}
+
+type threadsSearchLocationsOutput struct {
+	Locations []locationView `json:"locations"`
+	Location  *locationView  `json:"location,omitempty"`
+}
+
+func toLocationView(loc threads.Location) locationView {
+	return locationView{
+		ID:         loc.ID,
+		Name:       loc.Name,
+		Address:    loc.Address,
+		City:       loc.City,
+		Country:    loc.Country,
+		Latitude:   loc.Latitude,
+		Longitude:  loc.Longitude,
+		PostalCode: loc.PostalCode,
+	}
+}
+
+func (s *Server) handleThreadsSearchLocations(ctx context.Context, call Call) (Reply, error) {
+	var args threadsSearchLocationsArgs
+	if err := decodeArgs(call.Args, &args); err != nil {
+		return nil, err
+	}
+
+	locID := strings.TrimSpace(args.LocationID)
+	q := strings.TrimSpace(args.Q)
+
+	if locID != "" {
+		if !isValidMetaID(locID) {
+			return nil, errs.InvalidArgument("location_id", "location_id must be a non-empty alphanumeric/underscore ID")
+		}
+		var loc threads.Location
+		if _, err := s.withThreadsAccount(ctx, args.Account, "", func(ctx context.Context, api threads.ThreadsAPI, _ domain.AccountRef, tok accounts.Token) error {
+			l, err := api.GetLocation(ctx, tok.Value, locID)
+			if err != nil {
+				return err
+			}
+			loc = l
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		v := toLocationView(loc)
+		out := threadsSearchLocationsOutput{
+			Locations: []locationView{v},
+			Location:  &v,
+		}
+		text := fmt.Sprintf("Location %s: %s", v.ID, wrapUntrustedText(v.Name))
+		if v.Address != "" {
+			text += fmt.Sprintf(" (%s)", wrapUntrustedText(v.Address))
+		}
+		return Result{
+			Text:       text,
+			Structured: out,
+		}, nil
+	}
+
+	if (args.Latitude != nil) != (args.Longitude != nil) {
+		return nil, errs.InvalidArgument("latitude", "latitude and longitude must both be provided together")
+	}
+	if args.Latitude != nil && (*args.Latitude < -90 || *args.Latitude > 90) {
+		return nil, errs.InvalidArgument("latitude", "latitude must be between -90 and 90")
+	}
+	if args.Longitude != nil && (*args.Longitude < -180 || *args.Longitude > 180) {
+		return nil, errs.InvalidArgument("longitude", "longitude must be between -180 and 180")
+	}
+	if q == "" && args.Latitude == nil {
+		return nil, errs.InvalidArgument("q", "q or latitude/longitude (or location_id) is required")
+	}
+
+	var locs []threads.Location
+	ref, err := s.withThreadsAccount(ctx, args.Account, "", func(ctx context.Context, api threads.ThreadsAPI, _ domain.AccountRef, tok accounts.Token) error {
+		ls, err := api.SearchLocations(ctx, tok.Value, q, args.Latitude, args.Longitude)
+		if err != nil {
+			return err
+		}
+		locs = ls
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if s.opts.Quota != nil {
+		if recErr := s.opts.Quota.Record(ctx, ref.ID, domain.BucketLocationSearch); recErr != nil {
+			return nil, recErr
+		}
+	}
+
+	views := make([]locationView, 0, len(locs))
+	var b strings.Builder
+	_, _ = fmt.Fprintf(&b, "Locations (%d):", len(locs))
+	for _, l := range locs {
+		v := toLocationView(l)
+		views = append(views, v)
+		_, _ = fmt.Fprintf(&b, "\n- id=%s name=%s", v.ID, wrapUntrustedText(v.Name))
+		if v.Address != "" {
+			_, _ = fmt.Fprintf(&b, " address=%s", wrapUntrustedText(v.Address))
+		}
+	}
+	return Result{
+		Text:       b.String(),
+		Structured: threadsSearchLocationsOutput{Locations: views},
+	}, nil
 }

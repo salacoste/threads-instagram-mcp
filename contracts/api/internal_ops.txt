@@ -71,6 +71,7 @@ field ScheduledJobPayload.OpID string "json:\"op_id\""
 func HumanActor(principal string) string
 func KindClass(kind github.com/salacoste/threads-instagram-mcp/internal/domain.Kind) github.com/salacoste/threads-instagram-mcp/internal/confirm.Class
 func New(db *github.com/salacoste/threads-instagram-mcp/internal/store.DB, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, ids github.com/salacoste/threads-instagram-mcp/internal/idgen.IDGen, releaser Releaser, opts ...Option) *Service
+func OperationClass(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) github.com/salacoste/threads-instagram-mcp/internal/confirm.Class
 func OperationResourceURI(opID string) string
 func ScheduledJobDedupeKey(opID string) string
 func ValidateScheduleAt(now time.Time, runAt time.Time) error

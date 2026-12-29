@@ -3,6 +3,9 @@ const AuthFBLoginPage AuthProfile = "fb_login_page"
 const AuthIGLogin AuthProfile = "ig_login"
 const AuthThreads AuthProfile = "threads"
 const AuthUnified AuthProfile = "unified"
+const BatchStatusFailed untyped string = "failed"
+const BatchStatusSucceeded untyped string = "succeeded"
+const BatchStatusUnknown untyped string = "unknown"
 const BucketDeletes Bucket = "deletes"
 const BucketIGPosts Bucket = "ig_posts"
 const BucketKeywordSearch Bucket = "keyword_search"
@@ -14,6 +17,12 @@ const CONTAINER_CREATED Phase = "CONTAINER_CREATED"
 const CONTAINER_READY Phase = "CONTAINER_READY"
 const EXPIRED Phase = "EXPIRED"
 const FAILED Phase = "FAILED"
+const IGBatchOpComment untyped string = "comment"
+const IGBatchOpDelete untyped string = "delete"
+const IGBatchOpHide untyped string = "hide"
+const IGBatchOpPrivateReply untyped string = "private_reply"
+const IGBatchOpReply untyped string = "reply"
+const IGBatchOpUnhide untyped string = "unhide"
 const IGKindCarousel IGKind = "carousel"
 const IGKindImage IGKind = "image"
 const IGKindReel IGKind = "reel"
@@ -23,6 +32,7 @@ const KindChain Kind = "chain"
 const KindDeletePost Kind = "delete_post"
 const KindDisconnect Kind = "disconnect"
 const KindHideReply Kind = "hide_reply"
+const KindIGBatchCommentActions Kind = "ig_batch_comment_actions"
 const KindIGCollabRespond Kind = "ig_collab_respond"
 const KindIGCommentDelete Kind = "ig_comment_delete"
 const KindIGCommentHide Kind = "ig_comment_hide"
@@ -37,6 +47,7 @@ const KindQuote Kind = "quote"
 const KindReply Kind = "reply"
 const KindRepost Kind = "repost"
 const KindReviewReply Kind = "review_reply"
+const KindThreadsBatchReplyActions Kind = "threads_batch_reply_actions"
 const KindUnhideReply Kind = "unhide_reply"
 const MISSED Phase = "MISSED"
 const MediaKindCarousel MediaKind = "carousel"
@@ -53,10 +64,21 @@ const ReplyControlFollowersOnly ReplyControl = "followers_only"
 const ReplyControlMentionedOnly ReplyControl = "mentioned_only"
 const ReplyControlParentPostAuthorOnly ReplyControl = "parent_post_author_only"
 const SCHEDULED Phase = "SCHEDULED"
+const ThreadsBatchOpApprovePending untyped string = "approve_pending"
+const ThreadsBatchOpHide untyped string = "hide"
+const ThreadsBatchOpIgnorePending untyped string = "ignore_pending"
+const ThreadsBatchOpReply untyped string = "reply"
+const ThreadsBatchOpUnhide untyped string = "unhide"
 field AccountRef.Handle string
 field AccountRef.ID string
 field AccountRef.MetaUserID string
 field AccountRef.Platform string
+field BatchItemOutcome.Error string "json:\"error,omitempty\""
+field BatchItemOutcome.Index int "json:\"index\""
+field BatchItemOutcome.Op string "json:\"op\""
+field BatchItemOutcome.ResultID string "json:\"result_id,omitempty\""
+field BatchItemOutcome.Status string "json:\"status\""
+field BatchItemOutcome.TargetID string "json:\"target_id\""
 field ChainIntent.Account string "json:\"account,omitempty\""
 field ChainIntent.DryRun bool "json:\"dry_run,omitempty\""
 field ChainIntent.Links []PostIntent "json:\"links\""
@@ -68,6 +90,13 @@ field GIFRef.ID string "json:\"id\""
 field GIFRef.Provider string "json:\"provider\""
 field HideReplyIntent.Account string "json:\"account,omitempty\""
 field HideReplyIntent.ReplyID string "json:\"reply_id\""
+field IGBatchCommentAction.CommentID string "json:\"comment_id,omitempty\""
+field IGBatchCommentAction.MediaID string "json:\"media_id,omitempty\""
+field IGBatchCommentAction.Op string "json:\"op\""
+field IGBatchCommentAction.Text string "json:\"text,omitempty\""
+field IGBatchCommentActionsIntent.Account string "json:\"account,omitempty\""
+field IGBatchCommentActionsIntent.Actions []IGBatchCommentAction "json:\"actions\""
+field IGBatchCommentActionsIntent.DryRun bool "json:\"-\""
 field IGCollabRespond.Accept bool "json:\"accept\""
 field IGCollabRespond.AccountID AccountID "json:\"account_id,omitempty\""
 field IGCollabRespond.MediaID string "json:\"media_id\""
@@ -209,6 +238,13 @@ field TextSpoiler.Offset int "json:\"offset\""
 field TextStyling.Length int "json:\"length\""
 field TextStyling.Offset int "json:\"offset\""
 field TextStyling.Style string "json:\"style\""
+field ThreadsBatchReplyAction.Op string "json:\"op\""
+field ThreadsBatchReplyAction.PostID string "json:\"post_id,omitempty\""
+field ThreadsBatchReplyAction.ReplyID string "json:\"reply_id,omitempty\""
+field ThreadsBatchReplyAction.Text string "json:\"text,omitempty\""
+field ThreadsBatchReplyActionsIntent.Account string "json:\"account,omitempty\""
+field ThreadsBatchReplyActionsIntent.Actions []ThreadsBatchReplyAction "json:\"actions\""
+field ThreadsBatchReplyActionsIntent.DryRun bool "json:\"-\""
 field Transition.From Phase
 field Transition.To Phase
 field UnhideReplyIntent.Account string "json:\"account,omitempty\""
@@ -227,6 +263,11 @@ method (ChainIntent) Kind() Kind
 method (DeletePostIntent) Kind() Kind
 method (DisconnectIntent) Kind() Kind
 method (HideReplyIntent) Kind() Kind
+method (IGBatchCommentActionsIntent) Digest() [32]byte
+method (IGBatchCommentActionsIntent) HasDestructive() bool
+method (IGBatchCommentActionsIntent) HasPrivateReply() bool
+method (IGBatchCommentActionsIntent) Kind() Kind
+method (IGBatchCommentActionsIntent) PayloadDigest() (string, error)
 method (IGCollabRespond) Digest() [32]byte
 method (IGCollabRespond) Kind() Kind
 method (IGCommentDelete) Digest() [32]byte
@@ -255,16 +296,22 @@ method (PostIntent) Kind() Kind
 method (ReplyIntent) Kind() Kind
 method (RepostIntent) Kind() Kind
 method (ReviewReplyIntent) Kind() Kind
+method (ThreadsBatchReplyActionsIntent) Digest() [32]byte
+method (ThreadsBatchReplyActionsIntent) Kind() Kind
+method (ThreadsBatchReplyActionsIntent) PayloadDigest() (string, error)
 method (UnhideReplyIntent) Kind() Kind
 type AccountID string
 type AccountRef struct
 type AuthProfile string
+type BatchItemOutcome struct
 type Bucket string
 type ChainIntent struct
 type DeletePostIntent struct
 type DisconnectIntent struct
 type GIFRef struct
 type HideReplyIntent struct
+type IGBatchCommentAction struct
+type IGBatchCommentActionsIntent struct
 type IGCollabRespond struct
 type IGCommentDelete struct
 type IGCommentHide struct
@@ -295,6 +342,8 @@ type ReviewReplyIntent struct
 type TextAttachment struct
 type TextSpoiler struct
 type TextStyling struct
+type ThreadsBatchReplyAction struct
+type ThreadsBatchReplyActionsIntent struct
 type Transition struct
 type UnhideReplyIntent struct
 var Transitions map[Transition]bool

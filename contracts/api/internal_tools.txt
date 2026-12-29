@@ -12,6 +12,7 @@ const DefaultIGListCollabInvitesLimit untyped int = 20
 const DefaultIGListCommentsLimit untyped int = 20
 const DefaultIGListMediaLimit untyped int = 25
 const MaxAllowlistedCountryCodes untyped int = 50
+const MaxBatchActions untyped int = 50
 const MaxChainLinks untyped int = 20
 const MaxIGAltTextLen untyped int = 1000
 const MaxIGBrandedSponsors untyped int = 2
@@ -39,10 +40,15 @@ const MaxPostLinks untyped int = 5
 const MaxPostTextLen untyped int = 500
 const MaxTextAttachmentLen untyped int = 10000
 const MaxTopicTagLen untyped int = 50
+const MinBatchActions untyped int = 1
 const MinChainLinks untyped int = 2
 const MinIGCarouselItems untyped int = 2
 const MinIGScheduleLead time.Duration = 120000000000
 const MinPollOptions untyped int = 2
+const ToolsetDrafts untyped string = "drafts"
+const ToolsetIGModeration untyped string = "ig.moderation"
+const ToolsetInsights untyped string = "insights"
+const ToolsetThreadsModeration untyped string = "threads.moderation"
 field Annotations.DestructiveHint bool
 field Annotations.IdempotentHint bool
 field Annotations.OpenWorldHint bool
@@ -102,11 +108,13 @@ field IGListCollabInvitesArgs.Cursor string
 field IGListCollabInvitesArgs.Limit int
 field IGListCommentsArgs.Account string
 field IGListCommentsArgs.Cursor string
+field IGListCommentsArgs.Format string
 field IGListCommentsArgs.IncludeHidden bool
 field IGListCommentsArgs.Limit int
 field IGListCommentsArgs.MediaID string
 field IGListMediaArgs.Account string
 field IGListMediaArgs.Cursor string
+field IGListMediaArgs.Format string
 field IGListMediaArgs.Limit int
 field IGListMentionsArgs.Account string
 field IGListMentionsArgs.CommentID string
@@ -201,16 +209,21 @@ field TextSpoilerDTO.Offset int "json:\"offset\""
 field TextStylingDTO.Length int "json:\"length\""
 field TextStylingDTO.Offset int "json:\"offset\""
 field TextStylingDTO.Style string "json:\"style,omitempty\""
+func AnalyticsCatalog() []Entry
+func BatchCatalog() []Entry
 func Catalog() []Entry
 func CompatRules() []CompatRule
 func DecideIGDMSend(w github.com/salacoste/threads-instagram-mcp/internal/meta/instagram/dmwindow.Window, humanAgentRequested bool, humanAgentEnabled bool, text string) (DMDecision, error)
+func DraftsCatalog() []Entry
 func Enabled(reg []Entry, cfg github.com/salacoste/threads-instagram-mcp/internal/config.Config) ([]Entry, error)
 func EncodeIGCursor(acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID, after string) string
+func FilterDisabled(entries []Entry, disabled []string) (enabled []Entry, blocked map[string]bool)
 func IGAvailability(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile, scopes []string) map[string]Availability
 func IGAvailabilityForProfile(prof github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Profile, toolNames []string, scopes []string) map[string]Availability
 func IGDMCatalog() []Entry
 func NormalizeIGHashtag(raw string) (string, error)
 func ParseChain(dto ChainDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ChainIntent, error)
+func ParseIGBatchCommentActions(raw map[string]any) (github.com/salacoste/threads-instagram-mcp/internal/domain.IGBatchCommentActionsIntent, error)
 func ParseIGBusinessDiscoveryArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGBusinessDiscoveryArgs, error)
 func ParseIGDMGetThreadArgs(raw encoding/json.RawMessage) (IGDMGetThreadArgs, error)
 func ParseIGDMListThreadsArgs(raw encoding/json.RawMessage, acct github.com/salacoste/threads-instagram-mcp/internal/domain.AccountID) (IGDMListThreadsArgs, error)
@@ -233,7 +246,10 @@ func ParseIGToggleCommentsArgs(raw encoding/json.RawMessage) (IGToggleCommentsAr
 func ParsePost(dto PostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.PostIntent, error)
 func ParseReply(dto ReplyDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.ReplyIntent, error)
 func ParseRepost(dto RepostDTO) (github.com/salacoste/threads-instagram-mcp/internal/domain.RepostIntent, error)
+func ParseThreadsBatchReplyActions(raw map[string]any) (github.com/salacoste/threads-instagram-mcp/internal/domain.ThreadsBatchReplyActionsIntent, error)
 func Registry() []Entry
+func ResolveToolsProfile(profile string, igDMEnabled bool) ([]string, error)
+func SubOpToPolicyAction(platform string, op string) string
 func TextLen(s string) int
 func ValidateIGScheduleAt(now time.Time, runAt time.Time) error
 method (*TopicTagField) UnmarshalJSON(data []byte) error

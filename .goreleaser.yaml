@@ -108,6 +108,12 @@ homebrew_casks:
     homepage: "https://github.com/salacoste/threads-instagram-mcp"
     description: "Local-first MCP server for Meta Threads and Instagram APIs"
     license: MIT
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/threads-instagram-mcp"]
+          end
     skip_upload: '{{ if eq (envOrDefault "HOMEBREW_TAP_GITHUB_TOKEN" "") "" }}true{{ else }}auto{{ end }}'
     repository:
       owner: "{{ .Env.GITHUB_REPOSITORY_OWNER }}"

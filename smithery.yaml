@@ -1,0 +1,57 @@
+# Smithery configuration for threads-instagram-mcp
+# See https://smithery.ai/docs/config#smitheryyaml
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      toolsProfile:
+        type: string
+        title: "Tool Profile"
+        description: "Scoped startup tool profile: default (27 tools), threads, instagram, read, creator, or all."
+        default: "default"
+        enum: ["default", "threads", "instagram", "read", "creator", "all"]
+      readonly:
+        type: boolean
+        title: "Read-Only Mode"
+        description: "Disable all external Meta write and destructive tools."
+        default: false
+      dryRun:
+        type: boolean
+        title: "Dry-Run Mode"
+        description: "Force all write and destructive calls into non-mutating DRY_RUN validation."
+        default: false
+      metaAppId:
+        type: string
+        title: "Meta App ID"
+        description: "Optional Meta App ID for OAuth and appsecret_proof signing."
+      metaAppSecret:
+        type: string
+        title: "Meta App Secret"
+        description: "Optional Meta App Secret for appsecret_proof signing (never logged)."
+    required: []
+  commandFunction: |-
+    (config) => {
+      const args = ["serve", "--mode=local"];
+      if (config.toolsProfile && config.toolsProfile !== "default") {
+        args.push(`--tools=${config.toolsProfile}`);
+      }
+      if (config.readonly) {
+        args.push("--readonly");
+      }
+      if (config.dryRun) {
+        args.push("--dry-run");
+      }
+      const env = {};
+      if (config.metaAppId) {
+        env.THREADS_INSTAGRAM_MCP_META_APP_ID = config.metaAppId;
+      }
+      if (config.metaAppSecret) {
+        env.THREADS_INSTAGRAM_MCP_META_APP_SECRET = config.metaAppSecret;
+      }
+      return {
+        command: "/usr/local/bin/threads-instagram-mcp",
+        args,
+        env
+      };
+    }

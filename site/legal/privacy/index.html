@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — Threads &amp; Instagram MCP Server</title>
+  <meta name="description" content="Privacy Policy for threads-instagram-mcp, an open-source Model Context Protocol (MCP) server for official Meta Threads and Instagram Graph APIs.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://salacoste.github.io/threads-instagram-mcp/legal/privacy/">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/tokens.css">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script>try{if(localStorage.getItem('timcp_theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
+  <style>
+    .legal-wrap { max-width: 820px; margin: 0 auto; padding: 48px 20px 80px; }
+    .legal-card { background: var(--tk-bg-surface, #fff); border: 1px solid var(--tk-border, #e5e7eb); border-radius: 16px; padding: 32px; box-shadow: var(--tk-shadow-sm, 0 1px 3px rgba(0,0,0,.06)); }
+    .legal-card h1 { margin-top: 0; font-size: 2rem; line-height: 1.2; }
+    .legal-card h2 { margin-top: 2rem; font-size: 1.25rem; border-bottom: 1px solid var(--tk-border, #e5e7eb); padding-bottom: 8px; }
+    .legal-card p, .legal-card li { line-height: 1.65; }
+    .legal-meta { color: var(--tk-text-secondary, #6b7280); font-size: 0.95rem; margin-bottom: 24px; }
+    .legal-nav { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; font-size: 0.95rem; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-container site-header__row">
+      <a class="site-logo" href="../../en/">threads-instagram-mcp</a>
+      <nav class="site-nav" aria-label="Legal Navigation">
+        <a href="../../en/">Home</a>
+        <a href="./">Privacy Policy</a>
+        <a href="../data-deletion/">Data Deletion</a>
+        <a href="https://github.com/salacoste/threads-instagram-mcp">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="legal-wrap">
+    <article class="legal-card">
+      <h1>Privacy Policy</h1>
+      <p class="legal-meta">
+        <strong>Application:</strong> threads-instagram-mcp (Threads &amp; Instagram MCP Server)<br>
+        <strong>Maintainer / Project:</strong> salacoste (Open-Source MIT Project)<br>
+        <strong>Effective Date:</strong> December 29, 2026<br>
+        <strong>Official Repository:</strong> <a href="https://github.com/salacoste/threads-instagram-mcp">https://github.com/salacoste/threads-instagram-mcp</a>
+      </p>
+
+      <h2>1. Overview &amp; Self-Hosted Architecture</h2>
+      <p>
+        <strong>threads-instagram-mcp</strong> is a self-hosted, open-source Model Context Protocol (MCP) server that connects user-authorized
+        <strong>Meta Threads</strong> and <strong>Instagram Professional (Business or Creator)</strong> accounts exclusively through official
+        Meta Graph APIs (<code>graph.threads.net</code>, <code>graph.instagram.com</code>, <code>graph.facebook.com</code>).
+        The project does not operate a shared cloud SaaS backend and does not collect, sell, rent, or transfer user data to third parties.
+        All operational data stays inside the operator's own local or self-hosted SQLite WAL or PostgreSQL 17 database.
+      </p>
+
+      <h2>2. Data Accessed via Official Meta APIs</h2>
+      <p>Strictly according to the permissions explicitly granted by the user during Meta OAuth authorization and enabled operator flags, the application may process:</p>
+      <ul>
+        <li><strong>Account &amp; Profile Metadata:</strong> Account IDs, usernames, display names, account types, linked Facebook Page IDs (<code>pages_show_list</code>, <code>business_management</code>), and granted OAuth scopes.</li>
+        <li><strong>Content, Comments &amp; Collaboration Data:</strong> Threads posts, replies, pending replies, and mentions; Instagram media items, Reels, captions, comments, tags, and collaboration invitations.</li>
+        <li><strong>Analytics &amp; Publishing Quotas:</strong> Account and media insights metrics (views, reach, engagement, watch time, audience demographics) and rolling Meta API publishing quotas.</li>
+        <li><strong>Public Discovery &amp; Competitive Intelligence (Opt-In):</strong> Public professional creator profiles and public hashtag/keyword posts accessed strictly via official Meta discovery endpoints (<code>threads_profile_discovery</code>, <code>threads_keyword_search</code>, <code>ig_business_discovery</code>, Instagram Public Content Access) and the official Meta Ad Library API (<code>ads_archive</code>). Zero unofficial scraping or private-account access is performed.</li>
+        <li><strong>Instagram Direct Messages &amp; Human Support (Opt-In Only):</strong> When explicitly enabled by the operator (<code>--enable-ig-dm</code>), inbound conversation thread metadata, reply-window timestamps (24-hour standard window / 7-day <code>HUMAN_AGENT</code> window for human customer-support agents only / 7-day Private Reply window), and message text required to display conversations or deliver human-confirmed replies.</li>
+        <li><strong>Consented Lead CRM Records (Double Opt-In Only):</strong> When <code>--enable-ig-dm</code> and <code>--enable-ig-autodm</code> are both enabled, user-consented contact fields (such as an email address explicitly submitted after a consent notice) are encrypted at rest with per-record AES-256-GCM envelope encryption.</li>
+        <li><strong>Authentication Credentials:</strong> Meta OAuth access tokens and refresh metadata required to execute user-authorized Graph API requests.</li>
+      </ul>
+
+      <h2>3. How Data Is Used</h2>
+      <p>Data retrieved from Meta APIs is used solely to perform actions explicitly initiated or approved by the authenticated account owner or authorized operator:</p>
+      <ul>
+        <li>Drafting, scheduling, previewing, publishing, and deleting posts, carousels, and Reels after explicit human-in-the-loop confirmation bound by a SHA-256 operation digest.</li>
+        <li>Moderating comments, replies, and mentions with human confirmation.</li>
+        <li>Generating account analytics, best-time recommendations, and PDF Media Kits.</li>
+        <li>Responding to inbound Instagram Direct Messages inside Meta's messaging windows (cold automated outreach and automated <code>HUMAN_AGENT</code> sends are structurally blocked in software).</li>
+      </ul>
+      <p>Meta user data is <strong>never</strong> used to train third-party AI models, sold to advertisers, or shared with data brokers.</p>
+
+      <h2>4. Security, Encryption &amp; Prompt-Injection Containment</h2>
+      <ul>
+        <li><strong>AES-256-GCM Encrypted Vault:</strong> All OAuth tokens, signing secrets, and consented CRM PII fields are encrypted at rest using envelope encryption protected by a 256-bit Key Encryption Key (KEK).</li>
+        <li><strong>App Secret Proof:</strong> Outbound Graph API calls support automatic HMAC-SHA256 <code>appsecret_proof</code> signing.</li>
+        <li><strong>Mandatory Human Confirmation:</strong> All external write and destructive mutations require explicit human approval; Bearer tokens cannot self-approve operations in the Embedded Web Studio.</li>
+        <li><strong>Untrusted Data Fencing:</strong> External social text (comments, captions, DMs, mentions, ad creatives) is fenced in <code>&lt;untrusted-content&gt;</code> metadata to prevent prompt-injection abuse.</li>
+        <li><strong>Zero Token Leakage:</strong> Secrets and raw tokens are redacted from structured logs, error responses, and <code>ad_snapshot_url</code> query strings.</li>
+      </ul>
+
+      <h2>5. Data Retention &amp; Automatic Pruning</h2>
+      <ul>
+        <li><strong>OAuth Tokens &amp; Account Records:</strong> Retained only while the account remains connected; immediately purged when the user runs <code>accounts_disconnect</code>.</li>
+        <li><strong>Competitor Snapshots &amp; Trend Radars:</strong> Cached external text payloads are automatically scrubbed after <strong>30 days</strong>, and full snapshot rows are pruned after <strong>90 days</strong>.</li>
+        <li><strong>Consented CRM Contacts:</strong> Immediately and atomically erased (contact, tags, session variables, pending outbox entries) upon running <code>crm_lead_delete</code> or the Web Studio GDPR Erase action.</li>
+      </ul>
+
+      <h2>6. User Rights &amp; Data Deletion</h2>
+      <p>
+        Users may disconnect their accounts, revoke Meta permissions, and permanently delete all stored credentials and operational data at any time.
+        Full step-by-step instructions are published on our <a href="../data-deletion/">User Data Deletion Instructions</a> page.
+      </p>
+
+      <h2>7. Contact</h2>
+      <p>
+        For privacy inquiries, security disclosures, or data-deletion assistance regarding the official open-source project, please open a report via
+        <a href="https://github.com/salacoste/threads-instagram-mcp/security/advisories">GitHub Security Advisories</a> or
+        <a href="https://github.com/salacoste/threads-instagram-mcp/issues">GitHub Issues</a>.
+        For third-party self-hosted deployments, contact the operator hosting that instance directly.
+      </p>
+    </article>
+  </main>
+</body>
+</html>

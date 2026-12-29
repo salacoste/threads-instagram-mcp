@@ -67,15 +67,16 @@ func (s *Server) principalForDraftCall(ctx context.Context) string {
 // ---- draft_save ----------------------------------------------------------------------
 
 type draftSaveArgs struct {
-	ID               string          `json:"id"`
-	Platform         string          `json:"platform"`
-	Account          *string         `json:"account"`
-	Status           string          `json:"status"`
-	Title            *string         `json:"title"`
-	Payload          json.RawMessage `json:"payload"`
-	Tags             []string        `json:"tags"`
-	Notes            *string         `json:"notes"`
-	TargetScheduleAt *string         `json:"target_schedule_at"`
+	ID                  string          `json:"id"`
+	Platform            string          `json:"platform"`
+	Account             *string         `json:"account"`
+	Status              string          `json:"status"`
+	Title               *string         `json:"title"`
+	Payload             json.RawMessage `json:"payload"`
+	Tags                []string        `json:"tags"`
+	Notes               *string         `json:"notes"`
+	TargetScheduleAt    *string         `json:"target_schedule_at"`
+	SourceInspirationID string          `json:"source_inspiration_id"`
 }
 
 type draftSaveOutput struct {
@@ -155,6 +156,27 @@ func (s *Server) handleDraftSave(ctx context.Context, call Call) (Reply, error) 
 	}
 	if args.Tags != nil {
 		tags = args.Tags
+	}
+
+	if srcInspID := strings.TrimSpace(args.SourceInspirationID); srcInspID != "" {
+		inspStore, err := s.intelStore()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := inspStore.GetInspiration(ctx, principal, srcInspID); err != nil {
+			return nil, err
+		}
+		provTag := "inspired-by:" + srcInspID
+		hasProv := false
+		for _, existingTag := range tags {
+			if strings.EqualFold(strings.TrimSpace(existingTag), provTag) {
+				hasProv = true
+				break
+			}
+		}
+		if !hasProv {
+			tags = append(append([]string(nil), tags...), provTag)
+		}
 	}
 
 	if !drafts.ValidPlatform(platform) {

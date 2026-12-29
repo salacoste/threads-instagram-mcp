@@ -1,19 +1,19 @@
 # threads-instagram-mcp
 
-> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 89 MCP tools across 19 toolsets (75 catalog + 13 opt-in `ig.dm`: 5 behind `--enable-ig-dm` + 8 double-opt-in behind `--enable-ig-dm --enable-ig-autodm` + 1 opt-in `intel.byok` behind `--enable-intel-byok --intel-byok-ack`; 27 tools on default startup), 6 MCP prompts, and 9 MCP resources (+ 2 experimental opt-in `ui://` preview resources via `--enable-mcp-ui`), optional `ffmpeg` media prep (HW encoders + contact sheets) + pure-Go/Typst PDF Media Kits, opt-in Embedded Web Studio (`--enable-web-ui` with Remote Client Review Links, `Flows` & `Leads`), multi-step DM Lead-Capture FSM + Calendar-to-Flow Auto-Binding + encrypted CRM + signed webhook outbox, official-API Competitor Intel, Trend Radars & Meta Ad Library (`intel`), and neutral `/v1` BYOK external enrichment (`intel.byok`).
+> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 91 MCP tools across 19 toolsets (77 catalog + 13 opt-in `ig.dm`: 5 behind `--enable-ig-dm` + 8 double-opt-in behind `--enable-ig-dm --enable-ig-autodm` + 1 opt-in `intel.byok` behind `--enable-intel-byok --intel-byok-ack`; 27 tools on default startup), 12 MCP prompts (6 core + 6 Wave 10–12 workflow prompts), and 9 MCP resources (+ 2 experimental opt-in `ui://` preview resources via `--enable-mcp-ui`), Threads Polls & GIFs (`poll_attachment`, `gif_attachment`), Instagram Stories & Story insights (`ig_list_stories`, `ig_get_story_insights`), optional `ffmpeg` media prep (HW encoders + contact sheets) + pure-Go/Typst PDF Media Kits, opt-in Embedded Web Studio (`--enable-web-ui` with zero-credential `--demo` mode, Dark Theme `studio_dark.css`, Remote Client Review Links, `Flows` & `Leads`), multi-step DM Lead-Capture FSM + Calendar-to-Flow Auto-Binding + encrypted CRM + signed webhook outbox, official-API Competitor Intel, Trend Radars & Meta Ad Library (`intel`), and neutral `/v1` BYOK external enrichment (`intel.byok`).
 
 ## Install, CLI & Run
 
 - npx: `npx -y threads-instagram-mcp serve --mode=local`
-- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.6.0 serve --mode=local`
+- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.7.0 serve --mode=local`
 - Homebrew: `brew install salacoste/tap/threads-instagram-mcp`
 - Configure client: `threads-instagram-mcp install <claude-desktop|claude-code|cursor|vscode|codex>` (`--dry-run` for diff preview)
 - Direct tool runner: `threads-instagram-mcp call <tool> --args='{...}' --json` (zero idle MCP context tokens)
-- Embedded Web Studio: `threads-instagram-mcp serve --mode=daemon --enable-web-ui` + `threads-instagram-mcp studio open` (60s single-use loopback bootstrap; add `--enable-ig-dm --enable-ig-autodm` for `Flows` & `Leads` tabs; `--mode=remote --enable-web-ui` enables Client Review Links)
+- Embedded Web Studio: `threads-instagram-mcp serve --mode=daemon --enable-web-ui` + `threads-instagram-mcp studio open` (60s single-use loopback bootstrap; add `--demo` for zero-credential in-memory sandbox, hard-blocked in `--mode=remote`; built-in Dark Theme `studio_dark.css`; add `--enable-ig-dm --enable-ig-autodm` for `Flows` & `Leads` tabs; `--mode=remote --enable-web-ui` enables Client Review Links)
 - Seal Meta Ad Library / BYOK keys: `threads-instagram-mcp intel ad-library set-token --token-stdin` (or `--token-env=VAR`) and `threads-instagram-mcp intel byok set-key --key-stdin` (or `--key-env=VAR`)
 - Check health: `threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mcp/kek.key"` (or `--check=app-review`, `--check=media`, `--check=intel`; 51 total codes)
 - Default toolsets when `--toolsets` and `--tools` are omitted: `threads.read,threads.write,media,accounts,ops` (27 tools)
-- Tool profiles (`--tools`): `threads` (33), `instagram` (33, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`), `read` (52), `creator` (63), `all` (75, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`; add `intel.byok` flags for all 89)
+- Tool profiles (`--tools`): `threads` (33), `instagram` (34, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`), `read` (54), `creator` (65), `all` (77, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`; add `intel.byok` flags for all 91)
 - Enable Instagram toolsets: `--toolsets=threads.read,threads.write,ig.*,media,accounts,ops`
 - Enable optional media prep / intel / BYOK toolsets: `--toolsets=...,media.prep,intel` (`media.prep` and `intel` included in `--tools=creator` and `--tools=all`; `intel` also in `--tools=read`; add `intel.byok` with `--enable-intel-byok --intel-byok-ack --enrichment-provider-url --enrichment-provider-allow-hosts`)
 - Enable Instagram DMs (opt-in): `--enable-ig-dm` (and `--ig-dm-human-agent` only after Meta Human Agent approval)
@@ -32,7 +32,7 @@
 - **Untrusted content framing**: External Meta user text (captions, bios, comments, mentions, DMs, search results, oEmbed/inspiration metadata, trend radar hooks, Meta Ad Library creatives, BYOK external enrichment, competitor snapshots) is wrapped with `<untrusted-content>` and structured `untrusted` metadata (preserved across both `json` and `format: "compact"` list outputs).
 - **Dry-run & direct video rupload**: Pass `dry_run: true` (or global `--dry-run`) to validate without mutating Meta; local Instagram videos/Reels upload directly via `rupload.facebook.com` without an external HTTPS/S3 `video_url`.
 
-## MCP Tools (89 across 19 toolsets)
+## MCP Tools (91 across 19 toolsets)
 
 ### threads.read (10)
 - `threads_me`: Fetch authenticated Threads profile identity and bio.
@@ -47,8 +47,8 @@
 - `threads_search_locations`: Search Threads locations by query/coordinates or fetch a location by ID.
 
 ### threads.write (4)
-- `threads_post`: Publish or schedule a Threads post (text, media, carousel, polls, GIFs, spoilers, AI label, `crossreshare_to_ig`, `allowlisted_country_codes`, `dry_run`).
-- `threads_post_chain`: Publish or schedule a multi-post Threads thread chain.
+- `threads_post`: Publish or schedule a Threads post (text, media, carousel, `poll_attachment`, `gif_attachment`, spoilers, AI label, `crossreshare_to_ig`, `allowlisted_country_codes`, `reply_control`, `dry_run`).
+- `threads_post_chain`: Publish or schedule a multi-post Threads thread chain (supports `poll_attachment` and `gif_attachment` per link).
 - `threads_reply`: Reply to a Threads post.
 - `threads_repost`: Repost a Threads post.
 
@@ -62,16 +62,18 @@
 ### threads.delete (1)
 - `threads_delete_post`: Permanently delete a Threads post (`destructive`).
 
-### insights (5)
+### insights (6)
 - `threads_get_insights`: Fetch Threads user or media insights metrics.
+- `ig_get_story_insights`: Fetch active (24h) Instagram Story insights (`views`, `reach`, `replies`, `shares`, `navigation`; rejects retired `impressions`/`plays`).
 - `analytics_snapshot`: Capture and persist a read-only longitudinal analytics snapshot for Threads or Instagram (`local`).
 - `analytics_growth_report`: Compute period-over-period follower, reach/views, interaction, and format growth reports.
 - `analytics_best_time`: Compute top recommended `(weekday, hour)` publishing windows in any IANA timezone.
 - `analytics_media_kit`: Build a multi-account sponsorship Media Kit with top-3 demographics, 30d/90d format stats, top posts, and optional pure-Go branded Latin+Cyrillic PDF export (`format: "markdown" | "pdf" | "both"`, `threads-instagram-mcp://media-kit/{id}.pdf`).
 
-### ig.read (11)
+### ig.read (12)
 - `ig_me`: Fetch authenticated Instagram Professional profile metadata.
 - `ig_list_media`: List Instagram media items with opaque cursor pagination (`format: "json" | "compact"`).
+- `ig_list_stories`: List active (24h) Instagram Stories with cursor pagination and untrusted caption wrapping (`format: "json" | "compact"`).
 - `ig_get_quota`: Inspect Instagram publishing quota and 30/7-day hashtag budget.
 - `ig_list_comments`: List comments on an Instagram media item (`format: "json" | "compact"`).
 - `ig_business_discovery`: Inspect a public Instagram Business/Creator profile and media (`fb_login_page` / `unified` only).
@@ -161,7 +163,7 @@
 ### audit (1)
 - `audit_query`: Query the tamper-evident SHA-256 hash-chained audit log.
 
-## MCP Prompts (6)
+## MCP Prompts (12)
 
 - `draft-thread` (`topic`, `account?`, `length?`): Draft a Threads post or 2-20 post chain within 500-char UTF-8/grapheme rules.
 - `triage-inbox` (`account?`, `days?`): Prioritize replies, comments, and (if enabled) Instagram DMs across `inbox_list` and read tools.
@@ -169,6 +171,12 @@
 - `repurpose-threads-to-ig` (`post_id`, `ig_account?`, `format?`): Adapt a Threads post or chain into an Instagram Carousel or Trial Reel plan.
 - `analytics-report` (`account?`, `since?`, `until?`): Build a combined Threads and Instagram executive analytics report.
 - `trial-reel-ideation` (`competitor_username?`, `account?`): Propose 3 Instagram Trial Reel hooks using discovery and past winners.
+- `competitor_benchmark_audit` (`account`, `platform?`, `window_days?`): Sync competitor watchlists, benchmark cadence and engagement, capture swipe-file inspirations, and draft an adapted post.
+- `dm_lead_funnel_blueprint` (`account`, `goal`, `keyword`, `destination?`): Design, dry-run validate, and simulate a compliant multi-step IG DM lead-capture DAG with encrypted CRM storage and webhook routing.
+- `ad_library_creative_teardown` (`countries`, `query`, `platform?`): Search the official Meta Ad Library, analyze 30/60/90d creative longevity with EU/UK DSA caveats, and capture winning angles.
+- `sponsor_media_kit_pitch` (`account`, `brand_name`, `window_days?`): Capture analytics snapshots, compute growth and best posting windows, render a JSON+PDF Media Kit, and outline a sponsor pitch.
+- `reels_cover_and_hook_review` (`video_path`, `account`, `topic?`): Prepare a Reel video with `ffmpeg`, generate a cover contact sheet, search licensed audio, and dry-run validate publishing with `first_comment`.
+- `agency_client_approval_batch` (`account`, `campaign_label`, `count?`): Assemble a draft batch, dry-run promote posts, prepare Web Studio Client Review Links, and wire Calendar-to-Flow Auto-Binding.
 
 ## MCP Resources (9 + 2 opt-in `ui://`)
 

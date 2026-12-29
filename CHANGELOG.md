@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-30
+
+### Added
+
+#### Threads Polls & GIFs + Instagram Stories & Story Insights (+2 tools -> 91 total)
+- **Threads Polls & GIFs (`threads_post`, `threads_post_chain`)**: Added official `poll_attachment` (2–4 options, `<= 25` UTF-8 runes each, mutually exclusive with `gif_attachment`) and `gif_attachment` (`gif_id` + `provider` normalized to `TENOR` or `GIPHY`) with strict `reply_control` allowlist validation across `internal/meta/threads`, `internal/tools`, and `internal/publish`.
+- **Instagram Stories (`ig_list_stories`, `ig_get_story_insights`)**: Added `ig_list_stories` (`ig.read`, `ClassRead`) for listing active (24h) Instagram Stories with opaque cursor pagination and `<untrusted-content>` caption framing, and `ig_get_story_insights` (`insights`, `ClassRead`) for querying Story metrics (`views`, `reach`, `replies`, `shares`, `navigation`) while rejecting retired `impressions`/`plays` metrics with migration hints across `unified`, `fb_login_page`, and `ig_login` profiles.
+
+#### 6 New Wave 10–12 Workflow MCP Prompts (12 Prompts Total)
+- **Workflow Prompt Suite (`internal/mcpserver/prompts_v2.go`)**: Added `competitor_benchmark_audit`, `dm_lead_funnel_blueprint`, `ad_library_creative_teardown`, `sponsor_media_kit_pitch`, `reels_cover_and_hook_review`, and `agency_client_approval_batch` alongside the original 6 core prompts (`12` total MCP prompts).
+
+#### Zero-Credential Web Studio `--demo` Mode & Dark Theme (`--enable-web-ui`)
+- **Zero-Credential Demo Mode (`--mode=daemon --enable-web-ui --demo`)**: Boots an ephemeral in-memory SQLite Web Studio sandbox seeded with 2 demo accounts, 3 pending `PREPARED` approvals, 4 drafts (`6+` calendar items), 30-day analytics + baseline, real pure-Go PDF Media Kit rendering, DM Flows + 0-call Simulator (`crm_flows: true`), and CRM Leads (`features.demo_mode: true`) with zero KEK or Meta tokens and zero Meta API calls. Hard-blocked in `--mode=remote` (`policy_violation`), while preserving Cookie + CSRF and Bearer 403 invariants.
+- **Dark Theme Toggle (`studio_dark.css` + `theme.mjs`)**: Added zero-CDN `< 4 KB` dark theme overrides (`studio_dark.css`) and a CSP-safe Preact toggle (`ThemeToggleButton`) persisting `timcp_studio_theme` in `localStorage` with `prefers-color-scheme: dark` fallback.
+
 ## [1.6.1] - 2026-12-30
 
 ### Added & Changed

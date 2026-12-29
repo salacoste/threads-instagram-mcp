@@ -2,7 +2,7 @@
 
 *Read in English: [web-studio.md](web-studio.md)*
 
-В `threads-instagram-mcp` (`v1.6.0`) встроен опциональный SPA-интерфейс Web Studio без внешних CDN (`--enable-web-ui`) для визуального подтверждения ожидающих операций, удалённых клиентских ссылок ревью для агентств, drag-and-drop планирования в календаре, работы с черновиками, выгрузки PDF медиа-китов в один клик, а при включении `--enable-ig-dm --enable-ig-autodm` — визуального конструктора DM-сценариев с готовыми шаблонами, автопривязки к календарю и управления шифрованной CRM.
+В `threads-instagram-mcp` (`v1.7.0`) встроен опциональный SPA-интерфейс Web Studio без внешних CDN (`--enable-web-ui`) с бескуденциальным демо-режимом `--demo`, переключателем светлой и тёмной темы (`studio_dark.css`), визуальным подтверждением ожидающих операций, удалёнными клиентскими ссылками ревью для агентств, drag-and-drop планированием в календаре, работой с черновиками, выгрузкой PDF медиа-китов в один клик, а при включении `--enable-ig-dm --enable-ig-autodm` — визуальным конструктором DM-сценариев с готовыми шаблонами, автопривязкой к календарю и управлением шифрованной CRM.
 
 ## Активация по opt-in и loopback bootstrap
 
@@ -73,3 +73,24 @@ threads-instagram-mcp serve --mode=daemon --enable-web-ui --enable-ig-dm --enabl
 ```text
 default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
 ```
+
+## Бескуденциальный демо-режим (`--demo --enable-web-ui`)
+
+Запустите Web Studio без файла KEK, настройки БД или токенов Meta OAuth с флагом `--demo`:
+
+- **Синтетический набор данных в памяти**: Поднимает эфемерную SQLite-базу в памяти с 2 демо-аккаунтами (`example_studio` в Threads и `example_studio_ig` в Instagram), 3 ожидающими операциями `PREPARED` во входящих одобрениях, 4 реалистичными черновиками (3 запланированных + 1 вне расписания -> 6+ элементов календаря) и 30-дневным рядом аналитики + базовым периодом.
+- **Полные интерактивные локальные сценарии**: Работают drag-and-drop перенос в календаре, редактирование и линтинг черновиков, генерация настоящего PDF медиа-кита на чистом Go (`fpdf`), конструктор DM-сценариев и симулятор без внешних вызовов (`features.crm_flows: true`), таблица лидов CRM + DLQ и живые SSE-обновления (`features.demo_mode: true`) с нулём обращений к Meta API и без записи на диск.
+- **Инварианты R5 сохраняются**: Браузерная cookie-сессия человека (`tim_studio_sess`) и `X-CSRF-Token` остаются обязательными, а самоподтверждение по Bearer и GDPR-удаление по Bearer по-прежнему блокируются (`403 human_session_required`).
+- **Жёсткий запрет в `--mode=remote`**: Запуск с `--demo` в `--mode=remote` отклоняется при старте (`policy_violation`), так как демо-режим предназначен строго для локального демона.
+
+```sh
+# Launch zero-credential Web Studio demo (no KEK or Meta tokens required)
+threads-instagram-mcp serve --mode=daemon --enable-web-ui --demo --bind=127.0.0.1 --port=8765
+```
+
+## Переключатель тёмной темы (`studio_dark.css`)
+
+Web Studio поставляется со стилями тёмной темы без внешних CDN (`studio_dark.css`, `< 4 КБ`) и CSP-безопасным переключателем на Preact (`ThemeToggleButton` в `theme.mjs`):
+
+- **Сохранение выбора и системная тема**: Читает и сохраняет выбор пользователя в `localStorage` под ключом `timcp_studio_theme` (`"light"` или `"dark"`), при отсутствии записи опирается на `prefers-color-scheme: dark` и выставляет `data-theme="dark"` / `"light"` на `<html>`.
+- **Высококонтрастная палитра**: Использует поверхности `#16171a` / `#1f2126` / `#2b2e36`, типографику `#f3f4f6` / `#9ca3af` и сохраняет фирменный акцент `#ffdd2d` с тёмным текстом `#1e1e1e`.

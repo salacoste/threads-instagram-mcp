@@ -2,7 +2,7 @@
 
 *Читать на русском: [web-studio.ru.md](web-studio.ru.md)*
 
-`threads-instagram-mcp` (`v1.6.0`) ships an optional, zero-CDN embedded Web Studio SPA (`--enable-web-ui`) for visual human approval of pending operations, remote agency client review links, drag-and-drop scheduling, draft editing, analytics with 1-click PDF Media Kit downloads, and (when `--enable-ig-dm --enable-ig-autodm` are active) visual DM flow building with 1-click compliant templates, Calendar-to-Flow auto-binding, and encrypted CRM lead management.
+`threads-instagram-mcp` (`v1.7.0`) ships an optional, zero-CDN embedded Web Studio SPA (`--enable-web-ui`) with a zero-credential `--demo` sandbox mode, a built-in light/dark theme toggle (`studio_dark.css`), visual human approval of pending operations, remote agency client review links, drag-and-drop scheduling, draft editing, analytics with 1-click PDF Media Kit downloads, and (when `--enable-ig-dm --enable-ig-autodm` are active) visual DM flow building with 1-click compliant templates, Calendar-to-Flow auto-binding, and encrypted CRM lead management.
 
 ## Opt-In Activation & Loopback Bootstrap
 
@@ -73,3 +73,24 @@ Every Web Studio response enforces a strict zero-CDN `Content-Security-Policy` h
 ```text
 default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
 ```
+
+## Zero-Credential Demo Mode (`--demo --enable-web-ui`)
+
+Run Web Studio without a KEK file, database setup, or Meta OAuth tokens using `--demo`:
+
+- **In-memory synthetic dataset**: Starts an ephemeral in-memory SQLite store seeded with 2 demo accounts (`example_studio` on Threads and `example_studio_ig` on Instagram), 3 pending `PREPARED` operations for Approvals, 4 realistic drafts (3 scheduled + 1 unscheduled -> 6+ Calendar items), and a 30-day analytics series + baseline.
+- **Full interactive local workflows**: Exercises Calendar drag-and-drop rescheduling, Drafts editing/linting, live pure-Go PDF Media Kit downloads (`fpdf`), DM Flow Builder + 0-call Simulator (`features.crm_flows: true`), CRM Leads & Outbox DLQ, and live SSE updates (`features.demo_mode: true`) with zero external Meta API calls and zero disk writes.
+- **R5 security preserved**: Human browser session cookie (`tim_studio_sess`) + `X-CSRF-Token` remain mandatory, and Bearer self-approval / GDPR erasure remain blocked (`403 human_session_required`).
+- **Hard-blocked in `--mode=remote`**: Passing `--demo` with `--mode=remote` fails closed at startup (`policy_violation`), because demo mode is strictly for local daemon evaluation.
+
+```sh
+# Launch zero-credential Web Studio demo (no KEK or Meta tokens required)
+threads-instagram-mcp serve --mode=daemon --enable-web-ui --demo --bind=127.0.0.1 --port=8765
+```
+
+## Dark Theme Toggle (`studio_dark.css`)
+
+Web Studio ships a zero-CDN, `< 4 KB` dark theme stylesheet (`studio_dark.css`) paired with a CSP-safe Preact toggle (`ThemeToggleButton` in `theme.mjs`):
+
+- **Persistence & system fallback**: Reads and persists the user's choice under `localStorage` key `timcp_studio_theme` (`"light"` or `"dark"`), falling back to `prefers-color-scheme: dark` when unset, and applies `data-theme="dark"` / `"light"` on `<html>`.
+- **High-contrast palette**: Uses `#16171a` / `#1f2126` / `#2b2e36` surfaces, `#f3f4f6` / `#9ca3af` typography, and preserves `#ffdd2d` primary accents with `#1e1e1e` dark ink.

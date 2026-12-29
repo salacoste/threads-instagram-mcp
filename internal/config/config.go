@@ -21,13 +21,20 @@ const (
 	defaultMissedGraceMinutes         = 60
 	minMissedGraceMinutes             = 1
 	maxMissedGraceMinutes             = 1440
+	defaultPrecreateLeadMinutes       = 10
+	minPrecreateLeadMinutes           = 1
+	maxPrecreateLeadMinutes           = 60
 	minAnalyticsSnapshotIntervalHours = 0
 	maxAnalyticsSnapshotIntervalHours = 168
 
 	hintMode                           = "use one of: local, daemon, remote"
 	hintLogLevel                       = "use one of: debug, info, warn, error"
 	hintBool                           = "use one of: true, false, 1, 0"
+	hintTools                          = "use one of: threads, instagram, read, creator, all"
+	hintToolsConflict                  = "cannot specify both tools and toolsets; use one or the other"
+	hintDisabledActions                = "use a comma-separated list or YAML sequence of non-empty tool names"
 	hintMissedGraceMinutes             = "use an integer between 1 and 1440"
+	hintPrecreateLeadMinutes           = "use an integer between 1 and 60"
 	hintAnalyticsSnapshotIntervalHours = "use 0 (manual-only) or an integer between 1 and 168"
 )
 
@@ -37,9 +44,15 @@ type IGDM struct {
 	HumanAgentEnabled bool `json:"human_agent_enabled"`
 }
 
-// Scheduler configures background scheduled-job execution (STORY-21-02 / FR-203).
+// Scheduler configures background scheduled-job execution (STORY-21-02 / FR-203, STORY-29-04).
 type Scheduler struct {
-	MissedGraceMinutes int `json:"missed_grace_minutes"`
+	MissedGraceMinutes   int `json:"missed_grace_minutes" yaml:"missed_grace_minutes"`
+	PrecreateLeadMinutes int `json:"precreate_lead_minutes" yaml:"precreate_lead_minutes"`
+}
+
+// PolicyConfig configures runtime tool execution policy (STORY-29-03).
+type PolicyConfig struct {
+	DisabledActions []string `json:"disabled_actions,omitempty" yaml:"disabled_actions,omitempty"`
 }
 
 // Analytics configures periodic longitudinal analytics snapshots (EPIC-28).
@@ -47,18 +60,21 @@ type Analytics struct {
 	SnapshotIntervalHours int `json:"snapshot_interval_hours" yaml:"snapshot_interval_hours"`
 }
 
-// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler + Wave 8 Analytics).
+// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler + Wave 8 Analytics/Context/Policy).
 type Config struct {
-	Mode      string    `json:"mode"`       // local | daemon | remote
-	LogLevel  string    `json:"log_level"`  // debug | info | warn | error
-	Toolsets  []string  `json:"toolsets"`   // enabled toolsets
-	ReadOnly  bool      `json:"readonly"`   // refuse every write tool
-	PublicURL string    `json:"public_url"` // required for mode remote
-	DBPath    string    `json:"db_path"`
-	Config    string    `json:"config"` // path of the config file, if any
-	IGDM      IGDM      `json:"ig_dm,omitempty"`
-	Scheduler Scheduler `json:"scheduler,omitempty"`
-	Analytics Analytics `json:"analytics,omitempty" yaml:"analytics,omitempty"`
+	Mode      string       `json:"mode"`                           // local | daemon | remote
+	LogLevel  string       `json:"log_level"`                      // debug | info | warn | error
+	Tools     string       `json:"tools,omitempty" yaml:"tools"`   // threads | instagram | read | creator | all
+	Toolsets  []string     `json:"toolsets"`                       // enabled toolsets
+	ReadOnly  bool         `json:"readonly"`                       // refuse every write tool
+	DryRun    bool         `json:"dry_run,omitempty" yaml:"dry_run"`
+	PublicURL string       `json:"public_url"` // required for mode remote
+	DBPath    string       `json:"db_path"`
+	Config    string       `json:"config"` // path of the config file, if any
+	IGDM      IGDM         `json:"ig_dm,omitempty"`
+	Scheduler Scheduler    `json:"scheduler,omitempty"`
+	Analytics Analytics    `json:"analytics,omitempty" yaml:"analytics,omitempty"`
+	Policy    PolicyConfig `json:"policy,omitempty" yaml:"policy,omitempty"`
 }
 
 // Warnings returns non-fatal configuration warnings (for example requesting toolset ig.dm
@@ -106,24 +122,41 @@ func (e *KeyError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Key, e.Hint)
 }
 
+type loadState struct {
+	toolsSet    bool
+	toolsetsSet bool
+}
+
 // Load merges the sources by precedence and validates the result. Every error is a *KeyError.
 func Load(src Sources) (Config, error) {
 	cfg := Config{
 		Mode:     defaultMode,
 		LogLevel: defaultLogLevel,
 		Scheduler: Scheduler{
-			MissedGraceMinutes: defaultMissedGraceMinutes,
+			MissedGraceMinutes:   defaultMissedGraceMinutes,
+			PrecreateLeadMinutes: defaultPrecreateLeadMinutes,
 		},
 	}
+	var st loadState
 
-	if err := applyFile(&cfg, src.File); err != nil {
+	if err := applyFile(&cfg, &st, src.File); err != nil {
 		return Config{}, err
 	}
-	if err := applyEnv(&cfg, src.Env); err != nil {
+	if err := applyEnv(&cfg, &st, src.Env); err != nil {
 		return Config{}, err
 	}
-	if err := applyArgs(&cfg, src.Args); err != nil {
+	if err := applyArgs(&cfg, &st, src.Args); err != nil {
 		return Config{}, err
+	}
+	if st.toolsSet && st.toolsetsSet {
+		return Config{}, &KeyError{
+			Key:   "tools",
+			Value: cfg.Tools,
+			Hint:  hintToolsConflict,
+		}
+	}
+	if cfg.Tools == "read" {
+		cfg.ReadOnly = true
 	}
 	if err := validate(cfg); err != nil {
 		return Config{}, err
@@ -131,7 +164,7 @@ func Load(src Sources) (Config, error) {
 	return cfg, nil
 }
 
-func applyFile(cfg *Config, raw []byte) error {
+func applyFile(cfg *Config, st *loadState, raw []byte) error {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return nil
 	}
@@ -200,12 +233,28 @@ func applyFile(cfg *Config, raw []byte) error {
 				return err
 			}
 			cfg.ReadOnly = b
+		case "dry_run":
+			b, err := decodeYAMLBool(key, valNode)
+			if err != nil {
+				return err
+			}
+			cfg.DryRun = b
+		case "tools":
+			s, err := decodeYAMLString(key, valNode)
+			if err != nil {
+				return err
+			}
+			cfg.Tools = strings.TrimSpace(s)
+			if cfg.Tools != "" {
+				st.toolsSet = true
+			}
 		case "toolsets":
 			ts, err := decodeYAMLToolsets(valNode)
 			if err != nil {
 				return err
 			}
 			cfg.Toolsets = ts
+			st.toolsetsSet = true
 		case "ig_dm":
 			if err := decodeYAMLIGDM(&cfg.IGDM, valNode); err != nil {
 				return err
@@ -218,11 +267,15 @@ func applyFile(cfg *Config, raw []byte) error {
 			if err := decodeYAMLAnalytics(&cfg.Analytics, valNode); err != nil {
 				return err
 			}
+		case "policy":
+			if err := decodeYAMLPolicy(&cfg.Policy, valNode); err != nil {
+				return err
+			}
 		default:
 			return &KeyError{
 				Key:   key,
 				Value: valNode.Value,
-				Hint:  "unknown configuration key; allowed keys: mode, log_level, toolsets, readonly, public_url, db, db_path, config, ig_dm, scheduler, analytics",
+				Hint:  "unknown configuration key; allowed keys: mode, log_level, tools, toolsets, readonly, dry_run, public_url, db, db_path, config, ig_dm, scheduler, analytics, policy",
 			}
 		}
 	}
@@ -268,13 +321,13 @@ func decodeYAMLIGDM(dst *IGDM, n *yaml.Node) error {
 
 func decodeYAMLScheduler(dst *Scheduler, n *yaml.Node) error {
 	if n.Kind != yaml.MappingNode {
-		return &KeyError{Key: "scheduler", Hint: "scheduler must be a YAML mapping with keys: missed_grace_minutes"}
+		return &KeyError{Key: "scheduler", Hint: "scheduler must be a YAML mapping with keys: missed_grace_minutes, precreate_lead_minutes"}
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		subKey := n.Content[i].Value
 		subVal := n.Content[i+1]
 		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
-			if subKey != "missed_grace_minutes" {
+			if subKey != "missed_grace_minutes" && subKey != "precreate_lead_minutes" {
 				return &KeyError{Key: "scheduler." + subKey, Hint: "unknown configuration key"}
 			}
 			continue
@@ -286,15 +339,73 @@ func decodeYAMLScheduler(dst *Scheduler, n *yaml.Node) error {
 				return err
 			}
 			dst.MissedGraceMinutes = v
+		case "precreate_lead_minutes":
+			v, err := decodeYAMLInt("scheduler.precreate_lead_minutes", subVal, hintPrecreateLeadMinutes)
+			if err != nil {
+				return err
+			}
+			dst.PrecreateLeadMinutes = v
 		default:
 			return &KeyError{
 				Key:   "scheduler." + subKey,
 				Value: subVal.Value,
-				Hint:  "unknown configuration key; allowed keys under scheduler: missed_grace_minutes",
+				Hint:  "unknown configuration key; allowed keys under scheduler: missed_grace_minutes, precreate_lead_minutes",
 			}
 		}
 	}
 	return nil
+}
+
+func decodeYAMLPolicy(dst *PolicyConfig, n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return &KeyError{Key: "policy", Hint: "policy must be a YAML mapping with keys: disabled_actions"}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		subKey := n.Content[i].Value
+		subVal := n.Content[i+1]
+		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
+			if subKey != "disabled_actions" {
+				return &KeyError{Key: "policy." + subKey, Hint: "unknown configuration key"}
+			}
+			continue
+		}
+		switch subKey {
+		case "disabled_actions":
+			list, err := decodeYAMLDisabledActions(subVal)
+			if err != nil {
+				return err
+			}
+			dst.DisabledActions = list
+		default:
+			return &KeyError{
+				Key:   "policy." + subKey,
+				Value: subVal.Value,
+				Hint:  "unknown configuration key; allowed keys under policy: disabled_actions",
+			}
+		}
+	}
+	return nil
+}
+
+func decodeYAMLDisabledActions(n *yaml.Node) ([]string, error) {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		var s string
+		if err := n.Decode(&s); err != nil {
+			return nil, &KeyError{Key: "policy.disabled_actions", Value: n.Value, Hint: hintDisabledActions}
+		}
+		return parseDisabledActionsComma(s, "policy.disabled_actions")
+	case yaml.SequenceNode:
+		var list []string
+		if err := n.Decode(&list); err != nil {
+			return nil, &KeyError{Key: "policy.disabled_actions", Hint: hintDisabledActions}
+		}
+		return normalizeDisabledActions(list, "policy.disabled_actions")
+	case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode:
+		return nil, &KeyError{Key: "policy.disabled_actions", Hint: hintDisabledActions}
+	default:
+		return nil, &KeyError{Key: "policy.disabled_actions", Hint: hintDisabledActions}
+	}
 }
 
 func decodeYAMLAnalytics(dst *Analytics, n *yaml.Node) error {
@@ -341,7 +452,7 @@ func decodeYAMLInt(key string, n *yaml.Node, hint string) (int, error) {
 
 func isKnownKey(key string) bool {
 	switch key {
-	case "mode", "log_level", "toolsets", "readonly", "public_url", "db", "db_path", "config", "ig_dm", "scheduler", "analytics":
+	case "mode", "log_level", "tools", "toolsets", "readonly", "dry_run", "public_url", "db", "db_path", "config", "ig_dm", "scheduler", "analytics", "policy":
 		return true
 	default:
 		return false
@@ -397,7 +508,7 @@ func decodeYAMLToolsets(n *yaml.Node) ([]string, error) {
 	}
 }
 
-func applyEnv(cfg *Config, env map[string]string) error {
+func applyEnv(cfg *Config, st *loadState, env map[string]string) error {
 	if len(env) == 0 {
 		return nil
 	}
@@ -420,8 +531,15 @@ func applyEnv(cfg *Config, env map[string]string) error {
 	if v := env[EnvPrefix+"DB"]; v != "" {
 		cfg.DBPath = v
 	}
+	if v := env[EnvPrefix+"TOOLS"]; v != "" {
+		cfg.Tools = strings.TrimSpace(v)
+		if cfg.Tools != "" {
+			st.toolsSet = true
+		}
+	}
 	if v := env[EnvPrefix+"TOOLSETS"]; v != "" {
 		cfg.Toolsets = parseCommaList(v)
+		st.toolsetsSet = true
 	}
 	if v := env[EnvPrefix+"READONLY"]; v != "" {
 		b, err := parseBool(v)
@@ -429,6 +547,20 @@ func applyEnv(cfg *Config, env map[string]string) error {
 			return &KeyError{Key: "readonly", Value: v, Hint: hintBool}
 		}
 		cfg.ReadOnly = b
+	}
+	if v := env[EnvPrefix+"DRY_RUN"]; v != "" {
+		b, err := parseBool(v)
+		if err != nil {
+			return &KeyError{Key: "dry_run", Value: v, Hint: hintBool}
+		}
+		cfg.DryRun = b
+	}
+	if v := env[EnvPrefix+"DISABLED_ACTIONS"]; v != "" {
+		list, err := parseDisabledActionsComma(v, "policy.disabled_actions")
+		if err != nil {
+			return err
+		}
+		cfg.Policy.DisabledActions = list
 	}
 	if v := env[EnvPrefix+"ENABLE_IG_DM"]; v != "" {
 		b, err := parseBool(v)
@@ -451,6 +583,13 @@ func applyEnv(cfg *Config, env map[string]string) error {
 		}
 		cfg.Scheduler.MissedGraceMinutes = n
 	}
+	if v := env[EnvPrefix+"PRECREATE_LEAD_MINUTES"]; v != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return &KeyError{Key: "scheduler.precreate_lead_minutes", Value: v, Hint: hintPrecreateLeadMinutes}
+		}
+		cfg.Scheduler.PrecreateLeadMinutes = n
+	}
 	if v := env[EnvPrefix+"ANALYTICS_SNAPSHOT_INTERVAL_HOURS"]; v != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(v))
 		if err != nil {
@@ -461,7 +600,7 @@ func applyEnv(cfg *Config, env map[string]string) error {
 	return nil
 }
 
-func applyArgs(cfg *Config, args []string) error {
+func applyArgs(cfg *Config, st *loadState, args []string) error {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
@@ -489,6 +628,33 @@ func applyArgs(cfg *Config, args []string) error {
 				return &KeyError{Key: "readonly", Value: val, Hint: hintBool}
 			}
 			cfg.ReadOnly = b
+			continue
+		}
+		if key == "dry_run" {
+			if !hasEq {
+				cfg.DryRun = true
+				continue
+			}
+			b, err := parseBool(val)
+			if err != nil {
+				return &KeyError{Key: "dry_run", Value: val, Hint: hintBool}
+			}
+			cfg.DryRun = b
+			continue
+		}
+		if key == "disabled_actions" {
+			if !hasEq {
+				if i+1 >= len(args) {
+					return &KeyError{Key: "policy.disabled_actions", Hint: fmt.Sprintf("missing value for --%s", name)}
+				}
+				i++
+				val = args[i]
+			}
+			list, err := parseDisabledActionsComma(val, "policy.disabled_actions")
+			if err != nil {
+				return err
+			}
+			cfg.Policy.DisabledActions = list
 			continue
 		}
 		if key == "enable_ig_dm" {
@@ -530,6 +696,21 @@ func applyArgs(cfg *Config, args []string) error {
 			cfg.Scheduler.MissedGraceMinutes = n
 			continue
 		}
+		if key == "precreate_lead_minutes" {
+			if !hasEq {
+				if i+1 >= len(args) {
+					return &KeyError{Key: "scheduler.precreate_lead_minutes", Hint: fmt.Sprintf("missing value for --%s", name)}
+				}
+				i++
+				val = args[i]
+			}
+			n, err := strconv.Atoi(strings.TrimSpace(val))
+			if err != nil {
+				return &KeyError{Key: "scheduler.precreate_lead_minutes", Value: val, Hint: hintPrecreateLeadMinutes}
+			}
+			cfg.Scheduler.PrecreateLeadMinutes = n
+			continue
+		}
 		if key == "analytics_snapshot_interval_hours" {
 			if !hasEq {
 				if i+1 >= len(args) {
@@ -546,7 +727,7 @@ func applyArgs(cfg *Config, args []string) error {
 			continue
 		}
 
-		if !isKnownKey(key) {
+		if !isKnownFlagKey(key) {
 			return &KeyError{Key: key, Value: val, Hint: "unknown configuration flag"}
 		}
 
@@ -569,11 +750,26 @@ func applyArgs(cfg *Config, args []string) error {
 			cfg.DBPath = val
 		case "config":
 			cfg.Config = val
+		case "tools":
+			cfg.Tools = strings.TrimSpace(val)
+			if cfg.Tools != "" {
+				st.toolsSet = true
+			}
 		case "toolsets":
 			cfg.Toolsets = parseCommaList(val)
+			st.toolsetsSet = true
 		}
 	}
 	return nil
+}
+
+func isKnownFlagKey(key string) bool {
+	switch key {
+	case "mode", "log_level", "tools", "toolsets", "public_url", "db", "db_path", "config":
+		return true
+	default:
+		return false
+	}
 }
 
 func validate(cfg Config) error {
@@ -587,6 +783,12 @@ func validate(cfg Config) error {
 	case "debug", "info", "warn", "error":
 	default:
 		return &KeyError{Key: "log_level", Value: cfg.LogLevel, Hint: hintLogLevel}
+	}
+
+	switch cfg.Tools {
+	case "", "threads", "instagram", "read", "creator", "all":
+	default:
+		return &KeyError{Key: "tools", Value: cfg.Tools, Hint: hintTools}
 	}
 
 	if cfg.Mode == "remote" && strings.TrimSpace(cfg.PublicURL) == "" {
@@ -609,6 +811,13 @@ func validate(cfg Config) error {
 			Hint:  hintMissedGraceMinutes,
 		}
 	}
+	if cfg.Scheduler.PrecreateLeadMinutes < minPrecreateLeadMinutes || cfg.Scheduler.PrecreateLeadMinutes > maxPrecreateLeadMinutes {
+		return &KeyError{
+			Key:   "scheduler.precreate_lead_minutes",
+			Value: strconv.Itoa(cfg.Scheduler.PrecreateLeadMinutes),
+			Hint:  hintPrecreateLeadMinutes,
+		}
+	}
 	if cfg.Analytics.SnapshotIntervalHours < minAnalyticsSnapshotIntervalHours || cfg.Analytics.SnapshotIntervalHours > maxAnalyticsSnapshotIntervalHours {
 		return &KeyError{
 			Key:   "analytics.snapshot_interval_hours",
@@ -617,6 +826,38 @@ func validate(cfg Config) error {
 		}
 	}
 	return nil
+}
+
+func parseDisabledActionsComma(raw, key string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	parts := strings.Split(raw, ",")
+	return normalizeDisabledActions(parts, key)
+}
+
+func normalizeDisabledActions(items []string, key string) ([]string, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]bool, len(items))
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		norm := strings.ToLower(strings.TrimSpace(item))
+		if norm == "" {
+			return nil, &KeyError{
+				Key:   key,
+				Value: item,
+				Hint:  hintDisabledActions,
+			}
+		}
+		if seen[norm] {
+			continue
+		}
+		seen[norm] = true
+		out = append(out, norm)
+	}
+	return out, nil
 }
 
 func parseBool(s string) (bool, error) {

@@ -263,14 +263,30 @@ func (r *Runner) checkConfig() Check {
 		}
 	}
 
+	disabled := append([]string(nil), r.deps.Config.Policy.DisabledActions...)
+	if disabled == nil {
+		disabled = []string{}
+	}
+
+	var msgParts []string
+	msgParts = append(msgParts, "mode="+mode, "log_level="+logLevel)
+	if r.deps.Config.DryRun {
+		msgParts = append(msgParts, "dry_run=true")
+	}
+	if len(disabled) > 0 {
+		msgParts = append(msgParts, "disabled_actions="+strings.Join(disabled, ","))
+	}
+
 	return Check{
 		Name:    "config",
 		Status:  StatusOK,
 		Code:    CodeConfigOK,
-		Message: fmt.Sprintf("configuration valid (mode=%s, log_level=%s)", mode, logLevel),
+		Message: fmt.Sprintf("configuration valid (%s)", strings.Join(msgParts, ", ")),
 		Details: map[string]any{
-			"mode":      mode,
-			"log_level": logLevel,
+			"mode":             mode,
+			"log_level":        logLevel,
+			"dry_run":          r.deps.Config.DryRun,
+			"disabled_actions": disabled,
 		},
 	}
 }

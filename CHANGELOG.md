@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-29
+
+### Added
+
+#### Neutral `/v1` BYOK External Enrichment Contract (`intel.byok`, +1 opt-in tool)
+- **Double-Opt-In BYOK Adapter (`intel_byok_enrich`)**: Added `intel_byok_enrich` (`ClassRead`) behind `--enable-intel-byok`, `--intel-byok-ack`, `--enrichment-provider-url`, and `--enrichment-provider-allow-hosts` (plus `--enrichment-provider-allow-loopback` for local/daemon sidecars, hard-blocked in `--mode=remote`).
+- **Structural Meta-Credential Firewall & `netguard` SSRF Defense**: `internal/intel/byok_http.go` accepts only a narrow `BYOKKeyProvider` backed by `vault:intel.byok.<principal>` (sealed via `threads-instagram-mcp intel byok set-key --key-stdin|--key-env`), blocks redirects (`MaxRedirects: 0`), enforces `15s` timeout / `2 MiB` body cap / RFC 1918 & metadata IP blocking, strips HTML tags, wraps untrusted fields (`source: "byok_enrichment"`), and tags saved `competitor_snapshots` with `"source": "byok_enrichment"`.
+- **Neutral `/v1` JSON Contract & OpenAPI 3.1 Spec**: Documented `POST /v1/profile/lookup`, `POST /v1/posts/recent`, and `POST /v1/topic/search` plus companion deployment topologies in `docs/byok-enrichment.md` and `docs/byok-enrichment.ru.md`, keeping core `threads-instagram-mcp` free of scraping and third-party vendor SDKs (`R7`).
+
+#### Remote Agency Client Review Links, Calendar-to-Flow Auto-Binding & 3 Compliant Flow Templates
+- **Remote Agency Client Review Links (`--mode=remote --enable-web-ui`)**: Added `POST /api/v1/review-links`, `GET /api/v1/review-links`, `DELETE /api/v1/review-links/{id}`, `GET /studio/review/{token}`, `GET /api/v1/review/{token}`, and `POST /studio/review/{token}/decision` (all routes fail closed with `404` in `daemon` mode). Stores only SHA-256 `token_hash` in `studio_review_links`, permanently forbids `ClassDestructive` operations, routes client approvals through `confirm.StudioDecider` (`ChannelWebStudio`), and records `obs.RedactJSON`-scrubbed client revision notes in `operation_events`.
+- **Calendar-to-Flow Auto-Binding (`pending_op_id` -> `media_id`)**: Attached pre-confirmed DM flows to scheduled Instagram posts via `pending_op_id`. When `publish.ScheduledRunner` transitions the job to `PUBLISHED`, `crm.AutoBinder` atomically binds the minted `media_id` into `trigger_config`, clears `pending_op_id`, enables the flow, records `crm.flow_autobound`, and emits a `flow.autobound` SSE event.
+- **3 One-Click Compliant DM Flow Templates**: Added *Lead Magnet*, *Interactive Quiz*, and *VIP Support* blueprints in Web Studio (`FLOW_TEMPLATES`), each statically validated against `crm.ValidateDAG`.
+
+#### Media Prep & Branded PDF Phase 2 (`media.prep` + `analytics_media_kit`)
+- **Hardware H.264 Encoding with `libx264` Fallback (`--ffmpeg-hwaccel=none|auto`)**: `--ffmpeg-hwaccel=auto` selects `h264_videotoolbox` (macOS) or `h264_nvenc` (Linux/Windows) when supported and automatically retries once with `libx264` on any non-zero hardware encoder exit, recording `warnings[]` on fallback.
+- **Multi-Frame Cover Contact Sheets (`contact_sheet_count=4..6`)**: `media_extract_cover` now samples `4..6` evenly spaced frames into a `2x2` or `3x2` JPEG contact sheet (`<= 8 MiB`) with pure-Go `5x7` bitmap timestamp overlays and `tiles[]` metadata (mutually exclusive with `auto_stage: true`, hard-blocked in `--mode=remote`).
+- **Persisted `<config_dir>/media-kit.yaml`, Custom `.ttf` Override & Opt-In Typst Renderer**: Added `<config_dir>/media-kit.yaml` (`<= 256 KiB`, strict schema) persisted brand defaults, local `brand.font_override_path` (`<= 12 MiB` TrueType validation), and opt-in external Typst compilation (`--pdf-renderer=typst`, `--typst-path`) using `--root <jobDir>` injection-proof `data.json` confinement (`output_path`, `brand.logo_path`, `brand.font_override_path`, and Typst remain hard-blocked in `--mode=remote`).
+
+#### Storage Migrations
+- Added paired SQLite and PostgreSQL 17 migration `0020_studio_review_links.sql` (`studio_review_links`).
+
 ## [1.5.0] - 2026-12-29
 
 ### Added

@@ -1,25 +1,26 @@
 # threads-instagram-mcp
 
-> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 88 MCP tools across 18 toolsets (75 catalog + 13 opt-in `ig.dm`: 5 behind `--enable-ig-dm` + 8 double-opt-in behind `--enable-ig-dm --enable-ig-autodm`; 27 tools on default startup), 6 MCP prompts, and 9 MCP resources (+ 2 experimental opt-in `ui://` preview resources via `--enable-mcp-ui`), optional `ffmpeg` media prep + pure-Go PDF Media Kits, opt-in Embedded Web Studio (`--enable-web-ui` with `Flows` & `Leads`), multi-step DM Lead-Capture FSM + encrypted CRM + signed webhook outbox, and official-API Competitor Intel, Trend Radars & Meta Ad Library (`intel`).
+> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 89 MCP tools across 19 toolsets (75 catalog + 13 opt-in `ig.dm`: 5 behind `--enable-ig-dm` + 8 double-opt-in behind `--enable-ig-dm --enable-ig-autodm` + 1 opt-in `intel.byok` behind `--enable-intel-byok --intel-byok-ack`; 27 tools on default startup), 6 MCP prompts, and 9 MCP resources (+ 2 experimental opt-in `ui://` preview resources via `--enable-mcp-ui`), optional `ffmpeg` media prep (HW encoders + contact sheets) + pure-Go/Typst PDF Media Kits, opt-in Embedded Web Studio (`--enable-web-ui` with Remote Client Review Links, `Flows` & `Leads`), multi-step DM Lead-Capture FSM + Calendar-to-Flow Auto-Binding + encrypted CRM + signed webhook outbox, official-API Competitor Intel, Trend Radars & Meta Ad Library (`intel`), and neutral `/v1` BYOK external enrichment (`intel.byok`).
 
 ## Install, CLI & Run
 
 - npx: `npx -y threads-instagram-mcp serve --mode=local`
-- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.5.0 serve --mode=local`
+- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.6.0 serve --mode=local`
 - Homebrew: `brew install salacoste/tap/threads-instagram-mcp`
 - Configure client: `threads-instagram-mcp install <claude-desktop|claude-code|cursor|vscode|codex>` (`--dry-run` for diff preview)
 - Direct tool runner: `threads-instagram-mcp call <tool> --args='{...}' --json` (zero idle MCP context tokens)
-- Embedded Web Studio: `threads-instagram-mcp serve --mode=daemon --enable-web-ui` + `threads-instagram-mcp studio open` (60s single-use loopback bootstrap; add `--enable-ig-dm --enable-ig-autodm` for `Flows` & `Leads` tabs)
-- Seal Meta Ad Library token: `threads-instagram-mcp intel ad-library set-token --token-stdin` (or `--token-env=VAR`)
+- Embedded Web Studio: `threads-instagram-mcp serve --mode=daemon --enable-web-ui` + `threads-instagram-mcp studio open` (60s single-use loopback bootstrap; add `--enable-ig-dm --enable-ig-autodm` for `Flows` & `Leads` tabs; `--mode=remote --enable-web-ui` enables Client Review Links)
+- Seal Meta Ad Library / BYOK keys: `threads-instagram-mcp intel ad-library set-token --token-stdin` (or `--token-env=VAR`) and `threads-instagram-mcp intel byok set-key --key-stdin` (or `--key-env=VAR`)
 - Check health: `threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mcp/kek.key"` (or `--check=app-review`, `--check=media`, `--check=intel`; 51 total codes)
 - Default toolsets when `--toolsets` and `--tools` are omitted: `threads.read,threads.write,media,accounts,ops` (27 tools)
-- Tool profiles (`--tools`): `threads` (33), `instagram` (33, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`), `read` (52), `creator` (63), `all` (75, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`)
+- Tool profiles (`--tools`): `threads` (33), `instagram` (33, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`), `read` (52), `creator` (63), `all` (75, +5 with `--enable-ig-dm`, +13 with `--enable-ig-dm --enable-ig-autodm`; add `intel.byok` flags for all 89)
 - Enable Instagram toolsets: `--toolsets=threads.read,threads.write,ig.*,media,accounts,ops`
-- Enable optional media prep / intel toolsets: `--toolsets=...,media.prep,intel` (both included in `--tools=creator` and `--tools=all`; `intel` also included in `--tools=read`)
+- Enable optional media prep / intel / BYOK toolsets: `--toolsets=...,media.prep,intel` (`media.prep` and `intel` included in `--tools=creator` and `--tools=all`; `intel` also in `--tools=read`; add `intel.byok` with `--enable-intel-byok --intel-byok-ack --enrichment-provider-url --enrichment-provider-allow-hosts`)
 - Enable Instagram DMs (opt-in): `--enable-ig-dm` (and `--ig-dm-human-agent` only after Meta Human Agent approval)
 - Enable Instagram Comment-to-DM rules (double opt-in): `--enable-ig-dm --enable-ig-autodm`
 - Remote OAuth 2.1 / Web Studio / experimental UI: `--remote-stateless-dcr`, `--enable-web-ui` (`daemon` or `remote` only), `--enable-mcp-ui`
-- Media & PDF flags: `--ffmpeg-path=PATH` (or `disabled`), `--ffprobe-path=PATH`, `--media-kit-dir=PATH`
+- Media & PDF flags: `--ffmpeg-path=PATH` (or `disabled`), `--ffprobe-path=PATH`, `--ffmpeg-hwaccel=none|auto`, `--media-kit-dir=PATH`, `--pdf-renderer=fpdf|typst`, `--typst-path=PATH`
+- BYOK enrichment flags: `--enable-intel-byok`, `--intel-byok-ack`, `--enrichment-provider-url=URL`, `--enrichment-provider-allow-hosts=LIST`, `--enrichment-provider-allow-loopback` (forbidden in `--mode=remote`)
 - Read-only mode: `--readonly` (removes all `write` and `destructive` tools)
 - Global pre-flight / policy controls: `--dry-run`, `--disabled-actions=LIST` (`policy.disabled_actions`), `--precreate-lead-minutes=N`, `--analytics-snapshot-interval-hours=N`
 
@@ -28,10 +29,10 @@
 - **Tool classes**: `read`, `local`, `write`, `destructive` (plus dynamic destructive escalation on `ig_batch_comment_actions` when any action is `delete`).
 - **Fail-closed confirmation**: Every `write` and `destructive` tool requires a minted `confirm.Approval` bound to `(op_id, payload_digest, principal)` via `mrtr`, `elicitation`, `approval_link`, `web_studio` (`StudioDecider` in `--enable-web-ui`, human browser session + CSRF required, Bearer self-approval blocked), `tool_code` (`write` only, opt-in local `--confirm-tool-code`), `scheduled` (`write` only, HMAC `ScheduledGrant`), or `deny`. `destructive` tools (`accounts_disconnect`, `threads_delete_post`, `ig_delete_comment`, `ig_delete_media`, `ig_dm_flow_delete`, `crm_lead_delete`, and delete-containing `ig_batch_comment_actions`) never accept `tool_code` or `scheduled`.
 - **Zero secrets in LLM context**: Tokens are stored encrypted (AES-256-GCM + 256-bit KEK) and never accepted in MCP tool arguments or CLI `--token` flags.
-- **Untrusted content framing**: External Meta user text (captions, bios, comments, mentions, DMs, search results, oEmbed/inspiration metadata, trend radar hooks, Meta Ad Library creatives, competitor snapshots) is wrapped with `<untrusted-content>` and structured `untrusted` metadata (preserved across both `json` and `format: "compact"` list outputs).
+- **Untrusted content framing**: External Meta user text (captions, bios, comments, mentions, DMs, search results, oEmbed/inspiration metadata, trend radar hooks, Meta Ad Library creatives, BYOK external enrichment, competitor snapshots) is wrapped with `<untrusted-content>` and structured `untrusted` metadata (preserved across both `json` and `format: "compact"` list outputs).
 - **Dry-run & direct video rupload**: Pass `dry_run: true` (or global `--dry-run`) to validate without mutating Meta; local Instagram videos/Reels upload directly via `rupload.facebook.com` without an external HTTPS/S3 `video_url`.
 
-## MCP Tools (88 across 18 toolsets)
+## MCP Tools (89 across 19 toolsets)
 
 ### threads.read (10)
 - `threads_me`: Fetch authenticated Threads profile identity and bio.
@@ -125,8 +126,8 @@
 - `media_release`: Release a staged media item.
 
 ### media.prep (2, opt-in via `--tools=creator|all` or `--toolsets=...,media.prep`)
-- `media_prepare_video`: Probe and normalize local video via optional `ffmpeg`/`ffprobe` (`fast_remux`, 9:16 `crop`/`pad_blur`/`pad_black`/`preserve`, `notifications/progress`, confined `output_path`, `auto_stage`, `dry_run`).
-- `media_extract_cover`: Extract a Meta-compliant baseline JPEG cover frame (`<= 8 MiB`) from local video (`offset`/`start`/`middle`/`thumbnail`, `auto_stage`, `dry_run`).
+- `media_prepare_video`: Probe and normalize local video via optional `ffmpeg`/`ffprobe` (`--ffmpeg-hwaccel=none|auto` for `h264_videotoolbox`/`h264_nvenc` with automatic `libx264` fallback, `fast_remux`, 9:16 `crop`/`pad_blur`/`pad_black`/`preserve`, `notifications/progress`, confined `output_path`, `auto_stage`, `dry_run`).
+- `media_extract_cover`: Extract a Meta-compliant baseline JPEG cover frame or 4–6 frame contact sheet (`<= 8 MiB`) from local video (`offset`/`start`/`middle`/`thumbnail`, `contact_sheet_count=4..6` mutually exclusive with `auto_stage: true`, `dry_run`).
 
 ### intel (10, opt-in via `--tools=read|creator|all` or `--toolsets=...,intel`)
 - `intel_watchlist_manage`: Add, pause, resume, remove (cascade erasure), or list up to 25 active competitor watchlists (`local`, 0 Meta calls).
@@ -139,6 +140,9 @@
 - `intel_trend_radar`: Read or budget-guardedly refresh deterministic zero-LLM trend clustering reports (`format: "json" | "compact"`, 5-slot IG reserve floor, 70% Threads cap, 30d stale pruning, `read`).
 - `meta_ad_library_search`: Search official Meta Ad Library (`ads_archive`) with `days_active`, EU/UK DSA transparency metrics, token-stripped snapshot URLs, and mandatory coverage disclaimer (`read`).
 - `intel_quota_status`: Report unified headroom across IG 30/7d hashtag budget (5-slot reserve floor), IG BUC usage, Threads 24h buckets, active watchlists/radars, Ad Library, and oEmbed readiness (`read`, 0 Meta calls).
+
+### intel.byok (1, double-opt-in via `--enable-intel-byok --intel-byok-ack --enrichment-provider-url --enrichment-provider-allow-hosts`)
+- `intel_byok_enrich`: Invoke a neutral `/v1` JSON external enrichment provider (`profile_lookup`, `posts_recent`, `topic_search`) behind a structural Meta-credential firewall and `netguard` SSRF defense, with optional `save_snapshot_watchlist_id` persistence tagged `"source": "byok_enrichment"` (`read`).
 
 ### drafts (4)
 - `draft_save`: Create or update a local-first Threads or Instagram draft/idea (including optional `source_inspiration_id` swipe-file bridge) and run deterministic pre-publish linting (UTF-8/grapheme limits, hashtag budget, bigram Jaccard similarity >= `0.45`).
@@ -189,6 +193,7 @@
 - [Multi-Step IG DM Flows, CRM & Signed Webhook Outbox](docs/dm-flows-crm.md) ([Russian](docs/dm-flows-crm.ru.md))
 - [Competitor Intel & Swipe-File (`intel`)](docs/competitor-intel.md) ([Russian](docs/competitor-intel.ru.md))
 - [Trend Radars, Official Meta Ad Library & `intel` Quotas](docs/trend-radar-ad-library.md) ([Russian](docs/trend-radar-ad-library.ru.md))
+- [BYOK External Enrichment Contract (`/v1`)](docs/byok-enrichment.md) ([Russian](docs/byok-enrichment.ru.md))
 - [Meta App Setup](docs/meta-app-setup.md) ([Russian](docs/meta-app-setup.ru.md))
 - [Meta App Review & Go-Live Playbook](docs/meta-app-review.md) ([Russian](docs/meta-app-review.ru.md))
 - [Instagram Direct Messages Guide](docs/guides/instagram-dms.md) ([Russian](docs/guides/instagram-dms.ru.md))

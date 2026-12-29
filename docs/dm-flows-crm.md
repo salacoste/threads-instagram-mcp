@@ -2,7 +2,7 @@
 
 *Читать на русском: [dm-flows-crm.ru.md](dm-flows-crm.ru.md)*
 
-`threads-instagram-mcp` (`v1.5.0`) adds a policy-safe, multi-step Instagram DM lead-capture FSM, an envelope-encrypted contact CRM with atomic GDPR erasure, and a transactional HMAC-SHA256 signed webhook outbox (`EPIC-34`, `6` tools in `ig.dm`).
+`threads-instagram-mcp` (`v1.6.0`) provides a policy-safe, multi-step Instagram DM lead-capture FSM, an envelope-encrypted contact CRM with atomic GDPR erasure, a transactional HMAC-SHA256 signed webhook outbox (`EPIC-34`, `6` tools in `ig.dm`), Calendar-to-Flow auto-binding (`pending_op_id`), and 3 turnkey Meta-policy-compliant templates.
 
 ## Double Opt-In Activation & 6 Tools
 
@@ -70,6 +70,14 @@ The `crm.outbox` worker seals pending payloads with AES-256-GCM, signs deliverie
 
 - **`netguard` SSRF defense**: Outbound webhook delivery uses HTTPS only, allows `0` HTTP redirects, enforces a `10s` timeout and `64 KiB` response cap, and blocks loopback, RFC 1918, link-local, `169.254.169.254`, and DNS rebinding targets.
 - **Turnkey presets (`webhook_emit.preset`)**: Choose `generic`, `n8n` (`event_type`, `flow`, `contact`, `fields`), `make` (flat top-level fields), `hubspot` (`properties.email`, `hs_lead_status`, `lifecyclestage`, `tim_*`), or `google_sheets` (`columns` + `spreadsheet_row`).
+
+## Calendar-to-Flow Auto-Binding (`pending_op_id`) & 3 Turnkey Templates
+
+Scheduled Instagram posts can pre-bind a Comment-to-DM flow before the post's `media_id` exists:
+
+- **Pre-publish attachment (`pending_op_id`)**: Pass `pending_op_id` when creating a flow via Web Studio (`POST /api/v1/flows` or the Calendar tab's attach picker) with `trigger_kind: "comment_keyword"` and an empty `trigger_config.media_id`.
+- **Automatic binding on `PUBLISHED` (`crm.AutoBinder`)**: When `publish.ScheduledRunner` transitions `pending_op_id` to `PUBLISHED` and mints the real `media_id`, `crm.AutoBinder` runs an atomic, idempotent transaction that writes `media_id` into `trigger_config`, clears `pending_op_id`, sets `enabled = 1`, appends `crm.flow_autobound` to the audit chain, and emits a `flow.autobound` SSE event on `/api/v1/events`. Auto-binding respects `--readonly` and requires double opt-in (`--enable-ig-dm --enable-ig-autodm`).
+- **3 one-click compliant templates**: Web Studio ships three Meta-policy-compliant blueprints validated against `crm.ValidateDAG` — **Lead Magnet** (comment trigger -> plain-text Private Reply -> honest *"I Followed!"* Quick Reply -> consented `capture_email` -> `tag` -> asset link -> `n8n`), **Interactive Quiz** (3-way Quick Reply branch -> goal `tag` -> tailored playbook -> `hubspot`), and **VIP Support** (qualification Quick Reply -> `tag` -> terminal `handoff_human` to Studio Inbox). See [Embedded Web Studio](web-studio.md).
 
 ```sh
 # Inspect encrypted leads (masked by default) or export formula-safe CSV

@@ -2,7 +2,7 @@
 
 *Read in English: [dm-flows-crm.md](dm-flows-crm.md)*
 
-В `threads-instagram-mcp` (`v1.5.0`) добавлены политико-безопасный многошаговый конечный автомат (FSM) лид-генерации в Instagram DM, CRM контактов с конвертным шифрованием и атомарным GDPR-удалением, а также транзакционный outbox вебхуков с подписью HMAC-SHA256 (`EPIC-34`, `6` инструментов в `ig.dm`).
+`threads-instagram-mcp` (`v1.6.0`) предоставляет политико-безопасный многошаговый конечный автомат (FSM) лид-генерации в Instagram DM, CRM контактов с конвертным шифрованием и атомарным GDPR-удалением, транзакционный outbox вебхуков с подписью HMAC-SHA256 (`EPIC-34`, `6` инструментов в `ig.dm`), автопривязку сценариев к календарю (`pending_op_id`) и 3 готовых комплаентных шаблона.
 
 ## Активация по двойному opt-in и 6 инструментов
 
@@ -70,6 +70,14 @@ threads-instagram-mcp call ig_dm_flow_simulate \
 
 - **Защита SSRF (`netguard`)**: Исходящие вебхуки разрешают только HTTPS, запрещают редиректы (`0`), ограничивают таймаут (`10s`) и размер ответа (`64 KiB`), а также блокируют loopback, RFC 1918, link-local, `169.254.169.254` и DNS-rebinding.
 - **Готовые пресеты (`webhook_emit.preset`)**: Поддерживаются `generic`, `n8n` (`event_type`, `flow`, `contact`, `fields`), `make` (плоский JSON), `hubspot` (`properties.email`, `hs_lead_status`, `lifecyclestage`, `tim_*`) и `google_sheets` (`columns` + `spreadsheet_row`).
+
+## Автопривязка сценария из календаря (`pending_op_id`) и 3 готовых шаблона
+
+Запланированные публикации Instagram могут заранее привязать сценарий Comment-to-DM ещё до появления `media_id` поста:
+
+- **Привязка до публикации (`pending_op_id`)**: Передайте `pending_op_id` при создании сценария через Web Studio (`POST /api/v1/flows` или диалог привязки в календаре) с `trigger_kind: "comment_keyword"` и пустым `trigger_config.media_id`.
+- **Автоматическая привязка при `PUBLISHED` (`crm.AutoBinder`)**: Когда `publish.ScheduledRunner` переводит `pending_op_id` в статус `PUBLISHED` и получает реальный `media_id`, `crm.AutoBinder` в атомарной идемпотентной транзакции записывает `media_id` в `trigger_config`, очищает `pending_op_id`, устанавливает `enabled = 1`, добавляет запись `crm.flow_autobound` в журнал аудита и отправляет SSE-событие `flow.autobound` в `/api/v1/events`. Автопривязка учитывает `--readonly` и требует двойной opt-in (`--enable-ig-dm --enable-ig-autodm`).
+- **3 готовых комплаентных шаблона в 1 клик**: В Web Studio встроены три сценария, проверенных через `crm.ValidateDAG`: **Lead Magnet** (триггер комментария -> текстовый Private Reply -> честный Quick Reply *"I Followed!"* -> `capture_email` с согласием -> `tag` -> ссылка на гайд -> `n8n`), **Interactive Quiz** (3-ветвевой Quick Reply -> тег цели -> персональный гайд -> `hubspot`) и **VIP Support** (квалификация по срокам -> `tag` -> терминальный `handoff_human` в Studio Inbox). Подробнее см. в [Встроенном Web Studio](web-studio.ru.md).
 
 ```sh
 # Inspect encrypted leads (masked by default) or export formula-safe CSV

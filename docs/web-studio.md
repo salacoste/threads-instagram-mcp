@@ -2,7 +2,7 @@
 
 *Читать на русском: [web-studio.ru.md](web-studio.ru.md)*
 
-`threads-instagram-mcp` (`v1.5.0`) ships an optional, zero-CDN embedded Web Studio SPA (`--enable-web-ui`) for visual human approval of pending operations, drag-and-drop scheduling, draft editing, analytics with 1-click PDF Media Kit downloads, and (when `--enable-ig-dm --enable-ig-autodm` are active) visual DM flow building and encrypted CRM lead management.
+`threads-instagram-mcp` (`v1.6.0`) ships an optional, zero-CDN embedded Web Studio SPA (`--enable-web-ui`) for visual human approval of pending operations, remote agency client review links, drag-and-drop scheduling, draft editing, analytics with 1-click PDF Media Kit downloads, and (when `--enable-ig-dm --enable-ig-autodm` are active) visual DM flow building with 1-click compliant templates, Calendar-to-Flow auto-binding, and encrypted CRM lead management.
 
 ## Opt-In Activation & Loopback Bootstrap
 
@@ -35,11 +35,23 @@ Pending `write` and `destructive` operations appear in the Studio Approvals Inbo
 - **Analytics + 1-Click PDF** (`GET /api/v1/analytics/growth`, `GET /api/v1/analytics/best-time`, `GET /api/v1/analytics/media-kit?format=pdf`, `POST /api/v1/analytics/snapshot`): View period-over-period growth, best posting windows, and download the branded pure-Go PDF Media Kit in one click.
 - **Live SSE stream** (`GET /api/v1/events`): Server-Sent Events stream pushing approval, job, inbox, and CRM flow/lead updates (`crm.flow.updated`, `crm.lead.updated`, `crm.lead.erased`, `crm.handoff_human`); SSE connections are revoked immediately when a user logs out or a session expires.
 
-## Visual DM Flow Builder (`Flows`) & CRM Lead Table + Outbox DLQ (`Leads`)
+## Remote Agency Client Review Links (`--mode=remote --enable-web-ui`)
+
+In `--mode=remote --enable-web-ui`, agencies can mint expiring, revocable review links for external clients without granting full Studio or Meta account access (all review-link endpoints fail closed with `404` in `daemon` or other non-remote modes):
+
+- **Agency management endpoints** (require an authenticated agency browser session cookie + `X-CSRF-Token`; Bearer tokens blocked): `POST /api/v1/review-links` (scopes `1..50` `op_ids`, `label`, `allow_approve`, `allow_request_changes`, `expires_in_hours` defaulting to `72h`, max `30d`), `GET /api/v1/review-links`, and `DELETE /api/v1/review-links/{id}`.
+- **Scoped client endpoints** (authenticated by the URL token + double-submit `tim_review_csrf` cookie + `X-CSRF-Token` on POST): `GET /studio/review/{token}` (standalone CSP-locked client review UI), `GET /api/v1/review/{token}` (JSON preview with untrusted content framing and `digest_prefix`), and `POST /studio/review/{token}/decision` (`action: "approve"` with `expected_digest`, or `action: "request_changes"` with `note` `<= 2,000` bytes).
+- **SHA-256 `token_hash` only**: `studio_review_links` persists only the SHA-256 hash of the raw review token; the raw URL token is returned once at creation and never stored or listed again.
+- **`ClassDestructive` permanently forbidden**: Destructive operations are rejected both when minting a review link (`POST /api/v1/review-links`) and when submitting a client decision (`POST /studio/review/{token}/decision`).
+- **R5 approval & redacted revision notes**: Client approvals execute strictly via `confirm.StudioDecider` (`ChannelWebStudio`), while `request_changes` notes are scrubbed with `obs.RedactJSON` and recorded in `operation_events` without mutating the operation phase.
+
+## Visual DM Flow Builder (`Flows`), Calendar Auto-Bind & CRM Leads (`Leads`)
 
 When `--enable-web-ui`, `--enable-ig-dm`, and `--enable-ig-autodm` are all enabled together (`features.crm_flows: true` in `/api/v1/session`), Web Studio mounts two additional tabs and REST route groups (which otherwise fail closed with `404` and stay hidden in the UI):
 
 - **Visual DAG Flow Builder (`Flows` tab)**: Backed by `GET/POST /api/v1/flows`, `GET/PUT/DELETE /api/v1/flows/{id}`, `POST /api/v1/flows/{id}/validate`, `POST /api/v1/flows/{id}/simulate`, `POST /api/v1/flows/{id}/toggle`, and `GET /api/v1/flows/{id}/sessions`. Compose up to `50` acyclic nodes across the `7` primitives (`send`, `quick_reply_wait`, `capture_email`, `tag`, `delay_in_window`, `webhook_emit`, `handoff_human`), lint DAG rules, run `0`-external-call dry-run simulations, toggle active flows, and inspect active sessions with live 24h window countdowns.
+- **3 One-Click Compliant DM Flow Templates**: Both `Flows` and the Calendar flow-attach modal offer three turnkey templates statically validated against `crm.ValidateDAG`: *Lead Magnet* (comment trigger -> plain-text Private Reply -> honest *"I Followed!"* / *"Just the Guide"* Quick Reply -> `capture_email` with GDPR `consent_notice` -> `tag` -> asset link -> `n8n` webhook), *Interactive Quiz* (3-way Quick Reply branch -> goal `tag` -> tailored playbook -> `hubspot` webhook), and *VIP Support* (timeline Quick Reply -> `tag` -> terminal `handoff_human` to Studio Inbox).
+- **Calendar-to-Flow Auto-Binding (`pending_op_id`)**: From the Calendar tab, attach a new or template DM flow to a scheduled Instagram post via `pending_op_id`. When `publish.ScheduledRunner` transitions that operation to `PUBLISHED`, `crm.AutoBinder` atomically writes the minted `media_id` into `trigger_config`, clears `pending_op_id`, enables the flow (`enabled = 1`), records `crm.flow_autobound`, and emits a `flow.autobound` SSE event.
 - **CRM Lead Table & Outbox DLQ (`Leads` tab)**: Backed by `GET /api/v1/leads`, `GET /api/v1/leads/{contact_id}`, `POST/DELETE /api/v1/leads/{contact_id}/tags`, `GET /api/v1/leads/export.csv`, `DELETE /api/v1/leads/{contact_id}`, `GET /api/v1/outbox/dlq`, and `POST /api/v1/outbox/dlq/{id}/replay`. Filter encrypted leads with masked emails (`email_masked`), manage tags, download formula-safe CSV exports (audited), replay dead-lettered HMAC webhook deliveries, and execute GDPR Right-to-Erasure (requires human browser cookie session + CSRF + confirmation phrase `DELETE` or matching `contact_id`; Bearer tokens are blocked).
 
 ```sh

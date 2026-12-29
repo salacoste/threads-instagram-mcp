@@ -38,6 +38,11 @@
         {
           "hint": "grant missing scope(s): instagram_manage_messages",
           "reason": "missing_scope",
+          "tool": "ig_dm_set_profile"
+        },
+        {
+          "hint": "grant missing scope(s): instagram_manage_messages",
+          "reason": "missing_scope",
           "tool": "ig_private_reply"
         }
       ]
@@ -75,11 +80,12 @@
           "ig_dm_get_thread",
           "ig_dm_list_threads",
           "ig_dm_send",
+          "ig_dm_set_profile",
           "ig_private_reply"
         ]
       },
       "hint": "Grant the missing Instagram permissions listed in instagram_accounts[].unavailable_tools.",
-      "message": "Instagram account @metafake_ig_biz (unified) has 4 unavailable tool(s)."
+      "message": "Instagram account @metafake_ig_biz (unified) has 5 unavailable tool(s)."
     },
     {
       "code": "ig_dm_advanced_access",

@@ -127,11 +127,11 @@ func (s *Server) resolveIGAccountOnly(ctx context.Context, principal, accountArg
 }
 
 func (s *Server) handleIGAutoDMRuleSet(ctx context.Context, call Call) (Reply, error) {
-	if !s.opts.Config.IGDM.Enabled {
+	if !s.opts.Config.IGDM.AutoDMActive() {
 		return nil, errs.New(
 			errs.CodeToolDisabled,
-			"ig_autodm_rule_set is disabled; start the server with --enable-ig-dm",
-			errs.WithHint("Enable Instagram DM tools with --enable-ig-dm or ig_dm.enabled: true."),
+			"ig_autodm_rule_set is disabled; start the server with both --enable-ig-dm and --enable-ig-autodm",
+			errs.WithHint("Enable Instagram AutoDM with both --enable-ig-dm and --enable-ig-autodm (ig_dm.enabled: true and ig_dm.autodm_enabled: true)."),
 		)
 	}
 
@@ -373,11 +373,11 @@ func (s *Server) applyIGAutoDMRuleSet(
 }
 
 func (s *Server) handleIGAutoDMRuleList(ctx context.Context, call Call) (Reply, error) {
-	if !s.opts.Config.IGDM.Enabled {
+	if !s.opts.Config.IGDM.AutoDMActive() {
 		return nil, errs.New(
 			errs.CodeToolDisabled,
-			"ig_autodm_rule_list is disabled; start the server with --enable-ig-dm",
-			errs.WithHint("Enable Instagram DM tools with --enable-ig-dm or ig_dm.enabled: true."),
+			"ig_autodm_rule_list is disabled; start the server with both --enable-ig-dm and --enable-ig-autodm",
+			errs.WithHint("Enable Instagram AutoDM with both --enable-ig-dm and --enable-ig-autodm (ig_dm.enabled: true and ig_dm.autodm_enabled: true)."),
 		)
 	}
 

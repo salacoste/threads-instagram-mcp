@@ -20,6 +20,7 @@ const (
 	ContainerStuck    FaultKind = "container_stuck"
 	ContainerError    FaultKind = "container_error"
 	AccountIneligible FaultKind = "account_ineligible"
+	GraphError        FaultKind = "graph_error"
 )
 
 // Request describes an incoming request passed to Fault.Match and Fault.OnRequest.
@@ -43,6 +44,8 @@ const (
 	EndpointIGDMConversations      = "ig_dm_conversations"
 	EndpointIGDMThread             = "ig_dm_thread"
 	EndpointIGDMSend               = "ig_dm_send"
+	EndpointIGMessengerProfile     = "ig_messenger_profile"
+	EndpointIGAudioSearch          = "ig_audio_search"
 )
 
 // Fault is one injected failure. Endpoint is a logical endpoint key (me, threads_create, threads_publish, ...).
@@ -234,4 +237,17 @@ func (in *Inspector) IGMessages(account, conversation string) []IGMessage {
 	in.c.mu.Lock()
 	defer in.c.mu.Unlock()
 	return in.c.igMessagesOf(account, conversation)
+}
+
+// IGMessengerProfile is the persisted Instagram DM messenger profile state held by the fake.
+type IGMessengerProfile struct {
+	IceBreakers    []map[string]any
+	PersistentMenu []map[string]any
+}
+
+// IGMessengerProfile returns the persisted messenger_profile state for igUserID.
+func (in *Inspector) IGMessengerProfile(igUserID string) IGMessengerProfile {
+	in.c.mu.Lock()
+	defer in.c.mu.Unlock()
+	return in.c.igMessengerProfileOf(igUserID)
 }

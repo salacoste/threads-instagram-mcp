@@ -190,6 +190,9 @@ func Enabled(reg []Entry, cfg config.Config) ([]Entry, error) {
 		if e.Toolset == "ig.dm" && !cfg.IGDM.Enabled {
 			continue
 		}
+		if (e.Name == "ig_autodm_rule_list" || e.Name == "ig_autodm_rule_set") && !cfg.IGDM.AutoDMActive() {
+			continue
+		}
 		if !want[e.Toolset] && (!wantIG || !strings.HasPrefix(e.Toolset, "ig.") || e.Toolset == "ig.dm") {
 			continue
 		}

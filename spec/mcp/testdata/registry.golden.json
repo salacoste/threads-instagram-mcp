@@ -330,6 +330,17 @@
     }
   },
   {
+    "name": "ig_search_audio",
+    "toolset": "ig.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
     "name": "ig_search_hashtag",
     "toolset": "ig.read",
     "class": "read",

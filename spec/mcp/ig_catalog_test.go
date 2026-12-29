@@ -36,6 +36,7 @@ func TestMCP_Both_Catalog_IGToolsetsOffByDefault(t *testing.T) {
 					"ig_list_media",
 					"ig_list_mentions",
 					"ig_me",
+					"ig_search_audio",
 					"ig_search_hashtag",
 				}
 				if !slices.Equal(got, want) {
@@ -60,6 +61,7 @@ func TestMCP_Both_Catalog_IGToolsetsOffByDefault(t *testing.T) {
 					"ig_publish",
 					"ig_reply_comment",
 					"ig_respond_collab_invite",
+					"ig_search_audio",
 					"ig_search_hashtag",
 				}
 				if !slices.Equal(got, want) {

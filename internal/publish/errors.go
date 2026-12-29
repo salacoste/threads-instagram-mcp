@@ -228,7 +228,7 @@ func requiredScopeForKind(kind domain.Kind) string {
 	case domain.KindPost, domain.KindReply, domain.KindQuote, domain.KindChain, domain.KindRepost, domain.KindDisconnect,
 		domain.KindIGPublish, domain.KindIGCommentReply, domain.KindIGCommentHide, domain.KindIGCommentDelete, domain.KindIGDMSend,
 		domain.KindIGPrivateReply, domain.KindIGToggleComments, domain.KindIGDeleteMedia, domain.KindIGCollabRespond,
-		domain.KindIGBatchCommentActions, domain.KindThreadsBatchReplyActions:
+		domain.KindIGDMSetProfile, domain.KindIGBatchCommentActions, domain.KindThreadsBatchReplyActions:
 		return ""
 	default:
 		return ""

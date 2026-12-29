@@ -87,6 +87,7 @@ type core struct {
 	igMessages          map[string]*igMessage
 	igMessageOrder      []string
 	igSendTimes         map[string][]time.Time
+	igMessengerProfiles map[string]*igMessengerProfile
 	nIGContainer        int
 	nIGMedia            int
 	nIGComment          int
@@ -201,9 +202,10 @@ func newCore(fx map[string]*fixture) *core {
 		igContainers:    map[string]*igContainer{},
 		igMedia:         map[string]*igMedia{},
 		igComments:      map[string]*igComment{},
-		igConversations: map[string]*igConversation{},
-		igMessages:      map[string]*igMessage{},
-		igSendTimes:     map[string][]time.Time{},
+		igConversations:     map[string]*igConversation{},
+		igMessages:          map[string]*igMessage{},
+		igSendTimes:         map[string][]time.Time{},
+		igMessengerProfiles: map[string]*igMessengerProfile{},
 	}
 }
 

@@ -3,6 +3,7 @@ package metafake
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime"
@@ -58,6 +59,8 @@ var igHandlers = map[string]handler{
 	EndpointIGDMConversations:      handleIGDMConversations,
 	EndpointIGDMThread:             handleIGDMThread,
 	EndpointIGDMSend:               handleIGDMSend,
+	EndpointIGMessengerProfile:     handleIGMessengerProfile,
+	EndpointIGAudioSearch:          handleIGAudioSearch,
 }
 
 func requestHost(r *http.Request) string {
@@ -83,7 +86,7 @@ func (c *core) isIGRequest(host string, parts []string, method, tokVal string, q
 	}
 	if len(parts) == 2 {
 		switch parts[1] {
-		case "assigned_instagram_accounts", "accounts", "media", "media_publish", "content_publishing_limit", "comments", "conversations", "messages", "top_media", "recent_media", "tags", "collaboration_invites":
+		case "assigned_instagram_accounts", "accounts", "media", "media_publish", "content_publishing_limit", "comments", "conversations", "messages", "messenger_profile", "top_media", "recent_media", "tags", "collaboration_invites":
 			return true
 		case "insights":
 			if c.igAccounts[parts[0]] != nil || c.igMedia[parts[0]] != nil {
@@ -100,7 +103,7 @@ func (c *core) isIGRequest(host string, parts []string, method, tokVal string, q
 		}
 	}
 	if len(parts) == 1 {
-		if parts[0] == "ig_hashtag_search" {
+		if parts[0] == "ig_hashtag_search" || parts[0] == "ig_audio" {
 			return true
 		}
 		if c.igComments[parts[0]] != nil || c.igConversations[parts[0]] != nil || c.igMedia[parts[0]] != nil {
@@ -132,6 +135,8 @@ func (c *core) routeIG(x *exchange) string {
 		switch {
 		case p[0] == "ig_hashtag_search" && m == http.MethodGet:
 			return "ig_hashtag_search"
+		case p[0] == "ig_audio" && m == http.MethodGet:
+			return EndpointIGAudioSearch
 		case p[0] == "me" && m == http.MethodGet:
 			if ep := routeIGFieldExpansion(x.params.Get("fields")); ep != "" {
 				return ep
@@ -209,6 +214,8 @@ func (c *core) routeIG(x *exchange) string {
 			return EndpointIGDMConversations
 		case p[1] == "messages" && m == http.MethodPost:
 			return EndpointIGDMSend
+		case p[1] == "messenger_profile" && (m == http.MethodPost || m == http.MethodDelete):
+			return EndpointIGMessengerProfile
 		case (p[1] == "top_media" || p[1] == "recent_media") && m == http.MethodGet:
 			return "ig_hashtag_media"
 		case p[1] == "tags" && m == http.MethodGet:
@@ -336,6 +343,18 @@ func (c *core) dispatchIG(x *exchange, endpoint, tokenValue string, perr error) 
 				msg = "Container processing failed"
 			}
 			r := x.failGraph(http.StatusBadRequest, 100, 2207026, msg)
+			x.outcome = kind
+			return r
+		case GraphError:
+			msg := f.Message
+			if msg == "" {
+				msg = "Graph API error"
+			}
+			code := f.Code
+			if code == 0 {
+				code = 100
+			}
+			r := x.failGraph(http.StatusBadRequest, code, f.Subcode, msg)
 			x.outcome = kind
 			return r
 		default:
@@ -1933,7 +1952,7 @@ func handleIGDMThread(x *exchange) response {
 	return x.ok(body)
 }
 
-func extractIGDMSendParams(x *exchange) (recipientID, commentID, text, tag string) {
+func extractIGDMSendParams(x *exchange) (recipientID, commentID, text, tag, senderAction string, hasRichBody bool) {
 	if x.jsonBody != nil {
 		if rec := obj(x.jsonBody, "recipient"); rec != nil {
 			recipientID, _ = rec["id"].(string)
@@ -1941,6 +1960,13 @@ func extractIGDMSendParams(x *exchange) (recipientID, commentID, text, tag strin
 		}
 		if msg := obj(x.jsonBody, "message"); msg != nil {
 			text, _ = msg["text"].(string)
+			if att := obj(msg, "attachment"); att != nil {
+				hasRichBody = true
+			}
+		}
+		if sa, _ := x.jsonBody["sender_action"].(string); strings.TrimSpace(sa) != "" {
+			senderAction = strings.TrimSpace(sa)
+			hasRichBody = true
 		}
 		tag, _ = x.jsonBody["tag"].(string)
 	}
@@ -1956,16 +1982,19 @@ func extractIGDMSendParams(x *exchange) (recipientID, commentID, text, tag strin
 		if raw := x.params.Get("message"); raw != "" {
 			if msg, err := decodeObject([]byte(raw)); err == nil {
 				text, _ = msg["text"].(string)
+				if att := obj(msg, "attachment"); att != nil {
+					hasRichBody = true
+				}
 			}
 		}
 	}
 	if tag == "" {
 		tag = x.params.Get("tag")
 	}
-	return strings.TrimSpace(recipientID), strings.TrimSpace(commentID), text, strings.TrimSpace(tag)
+	return strings.TrimSpace(recipientID), strings.TrimSpace(commentID), text, strings.TrimSpace(tag), senderAction, hasRichBody
 }
 
-// handleIGDMSend serves POST /{v}/{ig-user-id}/messages (standard DM and comment private replies).
+// handleIGDMSend serves POST /{v}/{ig-user-id}/messages (standard DM, rich DM, and comment private replies).
 func handleIGDMSend(x *exchange) response {
 	a, ok := x.igUserOrPage()
 	if !ok {
@@ -1978,8 +2007,8 @@ func handleIGDMSend(x *exchange) response {
 		return x.fail("missing_permission")
 	}
 
-	recipientID, commentID, text, tag := extractIGDMSendParams(x)
-	if (recipientID == "" && commentID == "") || strings.TrimSpace(text) == "" {
+	recipientID, commentID, text, tag, senderAction, hasRichBody := extractIGDMSendParams(x)
+	if (recipientID == "" && commentID == "") || (strings.TrimSpace(text) == "" && !hasRichBody) {
 		return x.fail("error_invalid_param")
 	}
 	if tag != "" && tag != "HUMAN_AGENT" {
@@ -2045,13 +2074,19 @@ func handleIGDMSend(x *exchange) response {
 	x.c.igSendTimes[a.IGUserID] = append(x.c.igSendTimes[a.IGUserID], x.now)
 	x.c.nIGMessage++
 	mid := fmt.Sprintf("mid_sent_%04d", x.c.nIGMessage)
+	storedText := text
+	if storedText == "" && senderAction != "" {
+		storedText = "[" + senderAction + "]"
+	} else if storedText == "" && hasRichBody {
+		storedText = "[attachment]"
+	}
 	x.c.addIGMessage(&igMessage{
 		IGMessage: IGMessage{
 			ID:             mid,
 			ConversationID: conv.id,
 			From:           a.IGUserID,
 			To:             recipientID,
-			Text:           text,
+			Text:           storedText,
 			At:             x.now,
 			Echo:           true,
 			Tag:            tag,
@@ -2063,4 +2098,165 @@ func handleIGDMSend(x *exchange) response {
 	set(body, "recipient_id", recipientID)
 	set(body, "message_id", mid)
 	return x.ok(body)
+}
+
+// handleIGMessengerProfile serves POST and DELETE /{v}/{ig-user-id}/messenger_profile?platform=instagram (STORY-30-01).
+func handleIGMessengerProfile(x *exchange) response {
+	a, ok := x.igUserOrPage()
+	if !ok {
+		return x.fail("error_invalid_param")
+	}
+	if a.MessagesAccessDisabled {
+		return x.fail("ig/messaging/error_dm_access_disabled")
+	}
+	if !x.igHasMessagingScope() {
+		return x.fail("missing_permission")
+	}
+	if platform := strings.TrimSpace(x.params.Get("platform")); platform != "" && platform != "instagram" {
+		return x.fail("error_invalid_param")
+	}
+
+	prof := x.c.igMessengerProfiles[a.IGUserID]
+	if prof == nil {
+		prof = &igMessengerProfile{}
+		x.c.igMessengerProfiles[a.IGUserID] = prof
+	}
+
+	if x.method == http.MethodDelete {
+		rawFields := strings.TrimSpace(x.params.Get("fields"))
+		if rawFields == "" {
+			return x.fail("error_invalid_param")
+		}
+		var fields []string
+		if err := json.Unmarshal([]byte(rawFields), &fields); err != nil || len(fields) == 0 {
+			return x.fail("error_invalid_param")
+		}
+		for _, f := range fields {
+			switch strings.TrimSpace(f) {
+			case "ice_breakers":
+				prof.iceBreakers = nil
+			case "persistent_menu":
+				prof.persistentMenu = nil
+			default:
+				return x.fail("error_invalid_param")
+			}
+		}
+		return x.ok(map[string]any{"result": "success"})
+	}
+
+	// POST: persist ice_breakers and/or persistent_menu.
+	if x.jsonBody == nil {
+		return x.fail("error_invalid_param")
+	}
+	updated := false
+	if rawIB, ok := x.jsonBody["ice_breakers"].([]any); ok && len(rawIB) > 0 {
+		if grp, ok := rawIB[0].(map[string]any); ok {
+			if ctas, ok := grp["call_to_actions"].([]any); ok {
+				items := make([]map[string]any, 0, len(ctas))
+				for _, item := range ctas {
+					if m, ok := item.(map[string]any); ok {
+						items = append(items, cloneMap(m))
+					}
+				}
+				prof.iceBreakers = items
+				updated = true
+			}
+		}
+	}
+	if rawMenu, ok := x.jsonBody["persistent_menu"].([]any); ok && len(rawMenu) > 0 {
+		if grp, ok := rawMenu[0].(map[string]any); ok {
+			if ctas, ok := grp["call_to_actions"].([]any); ok {
+				items := make([]map[string]any, 0, len(ctas))
+				for _, item := range ctas {
+					if m, ok := item.(map[string]any); ok {
+						items = append(items, cloneMap(m))
+					}
+				}
+				prof.persistentMenu = items
+				updated = true
+			}
+		}
+	}
+	if !updated {
+		return x.fail("error_invalid_param")
+	}
+	return x.ok(map[string]any{"result": "success"})
+}
+
+// handleIGAudioSearch serves GET /{v}/ig_audio?audio_type={music|original_sound}&search_query=...&limit=... (STORY-30-03).
+func handleIGAudioSearch(x *exchange) response {
+	if x.igAcct.Profile == IGProfileIGLogin {
+		return x.failGraph(http.StatusBadRequest, 10, 0, "ig_audio is not supported on Instagram Login")
+	}
+	audioType := strings.ToLower(strings.TrimSpace(x.params.Get("audio_type")))
+	if audioType == "" {
+		audioType = "music"
+	}
+	if audioType != "music" && audioType != "original_sound" {
+		return x.fail("error_invalid_param")
+	}
+	limit := 10
+	if rawLim := strings.TrimSpace(x.params.Get("limit")); rawLim != "" {
+		n, err := strconv.Atoi(rawLim)
+		if err != nil || n < 1 || n > 25 {
+			return x.fail("error_invalid_param")
+		}
+		limit = n
+	}
+	q := strings.ToLower(strings.TrimSpace(x.params.Get("search_query")))
+
+	fixtures := []map[string]any{
+		{
+			"id":          "audio_music_1001",
+			"title":       "Sunset Lofi Groove",
+			"artist_name": "Metafake Beats",
+			"audio_type":  "music",
+			"duration_ms": 30000,
+			"is_trending": true,
+			"explicit":    false,
+			"preview_url": "https://cdn.example.com/audio/audio_music_1001.mp3",
+		},
+		{
+			"id":          "audio_music_1002",
+			"title":       "Midnight Synthwave",
+			"artist_name": "Neon Echo",
+			"audio_type":  "music",
+			"duration_ms": 45000,
+			"is_trending": false,
+			"explicit":    false,
+			"preview_url": "https://cdn.example.com/audio/audio_music_1002.mp3",
+		},
+		{
+			"id":          "audio_orig_2001",
+			"title":       "Original Studio Ambience",
+			"artist_name": "creator_sound",
+			"audio_type":  "original_sound",
+			"duration_ms": 18000,
+			"is_trending": true,
+			"explicit":    false,
+			"preview_url": "https://cdn.example.com/audio/audio_orig_2001.mp3",
+		},
+	}
+
+	data := make([]any, 0, len(fixtures))
+	for _, tr := range fixtures {
+		if tr["audio_type"] != audioType {
+			continue
+		}
+		if q != "" {
+			title, _ := tr["title"].(string)
+			artist, _ := tr["artist_name"].(string)
+			if !strings.Contains(strings.ToLower(title), q) && !strings.Contains(strings.ToLower(artist), q) {
+				continue
+			}
+		}
+		data = append(data, tr)
+		if len(data) >= limit {
+			break
+		}
+	}
+
+	return x.ok(map[string]any{
+		"data": data,
+	})
 }

@@ -111,6 +111,10 @@ type serverSpec struct {
 	toolsProfile    string
 	dryRun          bool
 	disabledActions []string
+
+	// Wave 9 fields.
+	enableIGAutoDM bool
+	enableMCPUI    bool
 }
 
 type extraTool struct {
@@ -132,6 +136,14 @@ func withEnableIGDM() serverOpt {
 
 func withIGDMHumanAgent() serverOpt {
 	return func(s *serverSpec) { s.igDMHumanAgent = true }
+}
+
+func withEnableIGAutoDM() serverOpt {
+	return func(s *serverSpec) { s.enableIGAutoDM = true }
+}
+
+func withEnableMCPUI() serverOpt {
+	return func(s *serverSpec) { s.enableMCPUI = true }
 }
 
 func withToolsProfile(profile string) serverOpt {
@@ -469,17 +481,20 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		srv, err := mcpserver.New(mcpserver.Options{
 			Version: spec.version,
 			Commit:  spec.commit,
-			Config: config.Config{
-				Mode:     spec.mode,
-				Tools:    spec.toolsProfile,
-				Toolsets: spec.toolsets,
-				ReadOnly: spec.readonly,
-				DryRun:   spec.dryRun,
-				IGDM:     config.IGDM{Enabled: spec.enableIGDM, HumanAgentEnabled: spec.igDMHumanAgent},
-				Policy:   config.PolicyConfig{DisabledActions: spec.disabledActions},
+				Config: config.Config{
+				Mode:        spec.mode,
+				Tools:       spec.toolsProfile,
+				Toolsets:    spec.toolsets,
+				ReadOnly:    spec.readonly,
+				DryRun:      spec.dryRun,
+				EnableMCPUI: spec.enableMCPUI,
+				IGDM:        config.IGDM{Enabled: spec.enableIGDM, HumanAgentEnabled: spec.igDMHumanAgent, AutoDMEnabled: spec.enableIGAutoDM},
+				Policy:      config.PolicyConfig{DisabledActions: spec.disabledActions},
 			},
 			DryRun:          spec.dryRun,
 			DisabledActions: spec.disabledActions,
+			EnableMCPUI:     spec.enableMCPUI,
+			IGAutoDMEnabled: spec.enableIGAutoDM,
 		})
 		if err != nil {
 			t.Fatalf("mcpserver.New: %v", err)
@@ -753,13 +768,14 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		Version: spec.version,
 		Commit:  spec.commit,
 		Config: config.Config{
-			Mode:     spec.mode,
-			Tools:    spec.toolsProfile,
-			Toolsets: spec.toolsets,
-			ReadOnly: spec.readonly,
-			DryRun:   spec.dryRun,
-			IGDM:     config.IGDM{Enabled: spec.enableIGDM, HumanAgentEnabled: spec.igDMHumanAgent},
-			Policy:   config.PolicyConfig{DisabledActions: spec.disabledActions},
+			Mode:        spec.mode,
+			Tools:       spec.toolsProfile,
+			Toolsets:    spec.toolsets,
+			ReadOnly:    spec.readonly,
+			DryRun:      spec.dryRun,
+			EnableMCPUI: spec.enableMCPUI,
+			IGDM:        config.IGDM{Enabled: spec.enableIGDM, HumanAgentEnabled: spec.igDMHumanAgent, AutoDMEnabled: spec.enableIGAutoDM},
+			Policy:      config.PolicyConfig{DisabledActions: spec.disabledActions},
 		},
 		Clock:            clk,
 		DB:               db.DB,
@@ -788,6 +804,8 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		Metrics:          metrics,
 		DryRun:           spec.dryRun,
 		DisabledActions:  spec.disabledActions,
+		EnableMCPUI:      spec.enableMCPUI,
+		IGAutoDMEnabled:  spec.enableIGAutoDM,
 	})
 	if err != nil {
 		t.Fatalf("mcpserver.New: %v", err)

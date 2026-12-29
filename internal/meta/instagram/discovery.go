@@ -164,7 +164,7 @@ func (c *HTTPClient) resolveUserSegment(igUserID string) string {
 
 func isMetaErrorCode100(err error) bool {
 	e, ok := errs.As(err)
-	return ok && e.Upstream != nil && e.Upstream.Code == 100
+	return ok && e != nil && e.Upstream != nil && e.Upstream.Code == 100
 }
 
 func validateGraphExpansionID(field, id string) (string, error) {

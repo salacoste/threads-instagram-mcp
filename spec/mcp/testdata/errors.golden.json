@@ -132,6 +132,12 @@
     "hint": "A dependency is temporarily unavailable; wait a few seconds and call again."
   },
   {
+    "code": "unsupported_profile",
+    "category": "permission",
+    "retryable": false,
+    "hint": "This tool or parameter is not supported by the account's Instagram auth profile; reconnect with a supported profile (fb_login_page or unified)."
+  },
+  {
     "code": "upstream_error",
     "category": "upstream",
     "retryable": false,

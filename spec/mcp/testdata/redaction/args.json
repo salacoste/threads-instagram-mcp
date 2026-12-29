@@ -5,17 +5,31 @@
     "account": "metafake_one"
   },
   "audit_query": {},
+  "ig_business_discovery": {
+    "username": "competitor_studio"
+  },
+  "ig_get_hashtag_media": {
+    "hashtag_id": "17843857450040591"
+  },
   "ig_get_insights": {
     "media_id": "igm_1"
   },
+  "ig_get_media": {
+    "media_id": "igm_1"
+  },
   "ig_get_quota": {},
+  "ig_list_collab_invites": {},
   "ig_list_comments": {
     "media_id": "igm_1"
   },
   "ig_list_media": {
     "limit": 10
   },
+  "ig_list_mentions": {},
   "ig_me": {},
+  "ig_search_hashtag": {
+    "q": "photography"
+  },
   "inbox_list": {},
   "media_list": {},
   "media_release": {
@@ -50,8 +64,14 @@
   "threads_list_replies": {
     "post_id": "P1"
   },
+  "threads_lookup_profile": {
+    "username": "metafake_one"
+  },
   "threads_me": {},
   "threads_search": {
     "q": "Root"
+  },
+  "threads_search_locations": {
+    "q": "Tokyo"
   }
 }

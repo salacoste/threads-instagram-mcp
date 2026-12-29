@@ -523,7 +523,7 @@ func (s *Server) handleThreadsSearch(ctx context.Context, call Call) (Reply, err
 	if !hasKeywordScope {
 		out.ScopeLimited = "own_posts_only"
 		out.Hint = "Results are limited to your own posts because the account lacks the threads_keyword_search scope. Reconnect with accounts_connect to grant threads_keyword_search."
-	} else if searchMode == "KEYWORD" && len(page.Posts) >= 1 && !strings.EqualFold(author, ref.Handle) {
+	} else if searchMode == "KEYWORD" && len(page.Posts) >= 2 && !strings.EqualFold(author, ref.Handle) {
 		allSelf := true
 		for _, p := range page.Posts {
 			if p.Username == "" || !strings.EqualFold(p.Username, ref.Handle) {

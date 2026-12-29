@@ -89,6 +89,13 @@ var requiredIGFixtures = []string{
 	"ig/messaging/error_dm_rate_limited",
 	"ig/messaging/webhook_messages",
 	"ig/messaging/webhook_messages_echo",
+	"ig/messaging/private_reply_ok",
+	"ig/business_discovery_ok",
+	"ig/hashtag_search",
+	"ig/hashtag_media",
+	"ig/mentions_tags",
+	"ig/collab_invites_ok",
+	"ig/media_delete_ok",
 }
 
 var (

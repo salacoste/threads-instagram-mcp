@@ -255,6 +255,22 @@ func (r *Reconciler) ReconcileOne(ctx context.Context, opID string) (domain.Oper
 		return r.reconcileIGCommentDeleteOp(ctx, op, in)
 	case domain.IGDMSend:
 		return r.reconcileIGDMSendOp(ctx, op, in)
+	case domain.IGDeleteMedia:
+		return r.ReconcileIGDeleteMedia(ctx, op, in)
+	case domain.IGPrivateReply, domain.IGToggleComments, domain.IGCollabRespond:
+		// Non-idempotent / write-only engagement ops never blindly retry on OUTCOME_UNKNOWN;
+		// self-loop until maxAttempts so human can verify on Instagram.
+		if op.Attempts+1 >= r.maxAttempts {
+			oe := OpError{
+				Code:      string(errs.CodeUpstreamError),
+				Kind:      string(errs.CodeUpstreamError),
+				Message:   fmt.Sprintf("Instagram %s outcome remained unknown after %d reconcile attempts", op.Kind, r.maxAttempts),
+				Hint:      "Check Instagram manually to verify whether the action completed before retrying.",
+				Retryable: false,
+			}
+			return r.failReconcile(context.WithoutCancel(ctx), op, oe, "")
+		}
+		return r.selfLoopReconcile(context.WithoutCancel(ctx), op, "outcome unknown; awaiting manual verification", "", "")
 	case domain.PostIntent:
 		if r.api == nil || r.tokens == nil {
 			return domain.Operation{}, errs.New(errs.CodeInternal, "reconciler is not initialized")

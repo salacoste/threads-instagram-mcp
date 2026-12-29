@@ -673,6 +673,14 @@ func enrichProfileDiscoveryError(err error) error {
 			cp.Hint = profileDiscoveryHint
 		}
 		return &cp
+	case errs.CodeConflict, errs.CodeInternal, errs.CodeUnavailable, errs.CodeToolDisabled,
+		errs.CodeAccountRequired, errs.CodeConfirmationCodeInvalid, errs.CodeConfirmationDenied,
+		errs.CodeConfirmationMismatch, errs.CodeKEKUnavailable, errs.CodeRateLimited,
+		errs.CodeReauthRequired, errs.CodeCircuitOpen, errs.CodeMediaInvalid,
+		errs.CodeMediaUnreachable, errs.CodeQuotaExceeded, errs.CodeURLBlocked,
+		errs.CodeApprovalExpired, errs.CodeApprovalUsed, errs.CodePolicyViolation,
+		errs.CodeUnsupportedProfile:
+		return err
 	default:
 		return err
 	}

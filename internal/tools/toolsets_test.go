@@ -15,7 +15,7 @@ import (
 var (
 	setThreadsRead = []string{
 		"inbox_list", "threads_get_post", "threads_get_quota", "threads_list_mentions", "threads_list_posts",
-		"threads_list_replies", "threads_me", "threads_search",
+		"threads_list_replies", "threads_lookup_profile", "threads_me", "threads_search", "threads_search_locations",
 	}
 	setThreadsWrite = []string{"threads_post", "threads_post_chain", "threads_reply", "threads_repost"}
 	setMedia        = []string{"media_list", "media_release", "media_stage"}
@@ -25,10 +25,14 @@ var (
 	}
 	setInsights = []string{"threads_get_insights"}
 	setAudit    = []string{"audit_query"}
-	setIGRead       = []string{"ig_get_quota", "ig_list_comments", "ig_list_media", "ig_me"}
-	setIGWrite      = []string{"ig_publish", "ig_reply_comment"}
-	setIGModeration = []string{"ig_hide_comment"}
-	setIGDelete     = []string{"ig_delete_comment"}
+	setIGRead   = []string{
+		"ig_business_discovery", "ig_get_hashtag_media", "ig_get_media", "ig_get_quota",
+		"ig_list_collab_invites", "ig_list_comments", "ig_list_media", "ig_list_mentions",
+		"ig_me", "ig_search_hashtag",
+	}
+	setIGWrite      = []string{"ig_publish", "ig_reply_comment", "ig_respond_collab_invite"}
+	setIGModeration = []string{"ig_hide_comment", "ig_toggle_comments"}
+	setIGDelete     = []string{"ig_delete_comment", "ig_delete_media"}
 	setIGInsights   = []string{"ig_get_insights"}
 )
 

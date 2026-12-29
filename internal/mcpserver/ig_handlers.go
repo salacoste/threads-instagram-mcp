@@ -249,15 +249,16 @@ type igGetQuotaArgs struct {
 }
 
 type igGetQuotaOutput struct {
-	Bucket        string  `json:"bucket"`
-	Limit         int     `json:"limit"`
-	WindowSeconds int     `json:"window_seconds"`
-	Used          int     `json:"used"`
-	Reserved      int     `json:"reserved"`
-	Remaining     int     `json:"remaining"`
-	ResetsAt      *string `json:"resets_at"`
-	Source        string  `json:"source"`
-	FetchedAt     string  `json:"fetched_at"`
+	Bucket        string               `json:"bucket"`
+	Limit         int                  `json:"limit"`
+	WindowSeconds int                  `json:"window_seconds"`
+	Used          int                  `json:"used"`
+	Reserved      int                  `json:"reserved"`
+	Remaining     int                  `json:"remaining"`
+	ResetsAt      *string              `json:"resets_at"`
+	Source        string               `json:"source"`
+	FetchedAt     string               `json:"fetched_at"`
+	HashtagBudget *igHashtagBudgetView `json:"hashtag_budget,omitempty"`
 }
 
 func (s *Server) buildIGQuotaOutput(ctx context.Context, principal, accountArg string) (igGetQuotaOutput, error) {
@@ -265,6 +266,8 @@ func (s *Server) buildIGQuotaOutput(ctx context.Context, principal, accountArg s
 	if err != nil {
 		return igGetQuotaOutput{}, err
 	}
+
+	hb, _ := s.igHashtagBudget(ctx, principal, acct.ID)
 
 	if s.opts.Guard != nil {
 		st, gErr := s.opts.Guard.IGQuota(ctx, acct.ID)
@@ -281,6 +284,7 @@ func (s *Server) buildIGQuotaOutput(ctx context.Context, principal, accountArg s
 			ResetsAt:      formatOptionalTime(st.ResetsAt),
 			Source:        st.Source,
 			FetchedAt:     st.FetchedAt.UTC().Format(time.RFC3339),
+			HashtagBudget: hb,
 		}, nil
 	}
 
@@ -306,6 +310,7 @@ func (s *Server) buildIGQuotaOutput(ctx context.Context, principal, accountArg s
 		ResetsAt:      nil,
 		Source:        "api",
 		FetchedAt:     fetchedAt.UTC().Format(time.RFC3339),
+		HashtagBudget: hb,
 	}, nil
 }
 

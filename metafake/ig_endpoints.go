@@ -36,6 +36,16 @@ var igHandlers = map[string]handler{
 	"ig_media_publish":             handleIGMediaPublish,
 	"ig_publishing_limit":          handleIGPublishingLimit,
 	"ig_media_get":                 handleIGMediaGet,
+	"ig_media_delete":              handleIGMediaDelete,
+	"ig_media_toggle_comments":     handleIGMediaToggleComments,
+	"ig_business_discovery":        handleIGBusinessDiscovery,
+	"ig_hashtag_search":            handleIGHashtagSearch,
+	"ig_hashtag_media":             handleIGHashtagMedia,
+	"ig_mentions_tags":             handleIGMentionsTags,
+	"ig_mentioned_media":           handleIGMentionedMedia,
+	"ig_mentioned_comment":         handleIGMentionedComment,
+	"ig_collab_invites_list":       handleIGCollabInvitesList,
+	"ig_collab_invites_respond":    handleIGCollabInvitesRespond,
 	EndpointIGCommentsList:         handleIGCommentsList,
 	"ig_comment_get":               handleIGCommentGet,
 	"ig_comment_replies_list":      handleIGCommentRepliesList,
@@ -68,7 +78,7 @@ func (c *core) isIGRequest(host string, parts []string, method, tokVal string, q
 	}
 	if len(parts) == 2 {
 		switch parts[1] {
-		case "assigned_instagram_accounts", "accounts", "media", "media_publish", "content_publishing_limit", "comments", "conversations", "messages":
+		case "assigned_instagram_accounts", "accounts", "media", "media_publish", "content_publishing_limit", "comments", "conversations", "messages", "top_media", "recent_media", "tags", "collaboration_invites":
 			return true
 		case "insights":
 			if c.igAccounts[parts[0]] != nil || c.igMedia[parts[0]] != nil {
@@ -85,13 +95,25 @@ func (c *core) isIGRequest(host string, parts []string, method, tokVal string, q
 		}
 	}
 	if len(parts) == 1 {
-		if c.igComments[parts[0]] != nil || c.igConversations[parts[0]] != nil {
+		if parts[0] == "ig_hashtag_search" {
 			return true
 		}
-		if method == http.MethodGet && (c.igContainers[parts[0]] != nil || c.igAccounts[parts[0]] != nil || c.igPages[parts[0]] != nil || c.igMedia[parts[0]] != nil) {
+		if c.igComments[parts[0]] != nil || c.igConversations[parts[0]] != nil || c.igMedia[parts[0]] != nil {
 			return true
 		}
-		if method == http.MethodGet && strings.Contains(query.Get("fields"), "messages") {
+		if method == http.MethodGet && (c.igContainers[parts[0]] != nil || c.igAccounts[parts[0]] != nil || c.igPages[parts[0]] != nil) {
+			return true
+		}
+		if method == http.MethodGet {
+			fields := query.Get("fields")
+			if strings.Contains(fields, "messages") ||
+				strings.Contains(fields, "business_discovery") ||
+				strings.Contains(fields, "mentioned_media") ||
+				strings.Contains(fields, "mentioned_comment") {
+				return true
+			}
+		}
+		if method == http.MethodPost && query.Get("comment_enabled") != "" {
 			return true
 		}
 	}
@@ -103,7 +125,12 @@ func (c *core) routeIG(x *exchange) string {
 	switch len(p) {
 	case 1:
 		switch {
+		case p[0] == "ig_hashtag_search" && m == http.MethodGet:
+			return "ig_hashtag_search"
 		case p[0] == "me" && m == http.MethodGet:
+			if ep := routeIGFieldExpansion(x.params.Get("fields")); ep != "" {
+				return ep
+			}
 			return "ig_me"
 		case p[0] == "refresh_access_token" && m == http.MethodGet:
 			return "ig_refresh_access_token"
@@ -119,6 +146,9 @@ func (c *core) routeIG(x *exchange) string {
 				return "ig_page_account"
 			}
 			if c.igAccounts[p[0]] != nil {
+				if ep := routeIGFieldExpansion(x.params.Get("fields")); ep != "" {
+					return ep
+				}
 				return "ig_me"
 			}
 			if c.igMedia[p[0]] != nil {
@@ -127,10 +157,19 @@ func (c *core) routeIG(x *exchange) string {
 			if c.igConversations[p[0]] != nil || strings.Contains(x.params.Get("fields"), "messages") {
 				return EndpointIGDMThread
 			}
+			if ep := routeIGFieldExpansion(x.params.Get("fields")); ep != "" {
+				return ep
+			}
 			return "ig_comment_get"
 		case m == http.MethodPost:
+			if x.params.Get("comment_enabled") != "" || (c.igMedia[p[0]] != nil && c.igComments[p[0]] == nil) {
+				return "ig_media_toggle_comments"
+			}
 			return EndpointIGCommentHide
 		case m == http.MethodDelete:
+			if c.igMedia[p[0]] != nil && c.igComments[p[0]] == nil {
+				return "ig_media_delete"
+			}
 			return EndpointIGCommentDelete
 		}
 	case 2:
@@ -161,6 +200,14 @@ func (c *core) routeIG(x *exchange) string {
 			return EndpointIGDMConversations
 		case p[1] == "messages" && m == http.MethodPost:
 			return EndpointIGDMSend
+		case (p[1] == "top_media" || p[1] == "recent_media") && m == http.MethodGet:
+			return "ig_hashtag_media"
+		case p[1] == "tags" && m == http.MethodGet:
+			return "ig_mentions_tags"
+		case p[1] == "collaboration_invites" && m == http.MethodGet:
+			return "ig_collab_invites_list"
+		case p[1] == "collaboration_invites" && m == http.MethodPost:
+			return "ig_collab_invites_respond"
 		}
 	}
 	return "unknown"
@@ -509,7 +556,7 @@ func handleIGMediaList(x *exchange) response {
 	var items []*igMedia
 	for i := len(x.c.igMediaOrder) - 1; i >= 0; i-- {
 		m := x.c.igMedia[x.c.igMediaOrder[i]]
-		if m != nil && m.acct == a.IGUserID {
+		if m != nil && !m.deleted && m.acct == a.IGUserID {
 			items = append(items, m)
 		}
 	}
@@ -951,11 +998,15 @@ func handleIGPublishingLimit(x *exchange) response {
 	return x.ok(body)
 }
 
-// handleIGMediaGet serves GET /{v}/{ig-media-id}?fields=id,permalink,media_type,timestamp,caption.
+// handleIGMediaGet serves GET /{v}/{ig-media-id}?fields=id,permalink,media_type,timestamp,caption,...
 func handleIGMediaGet(x *exchange) response {
 	m := x.c.igMedia[x.parts[0]]
-	if m == nil {
+	if m == nil || m.deleted {
 		return x.failGraph(http.StatusNotFound, 100, 33, "Unsupported get request. Object with ID does not exist.")
+	}
+	fields := x.params.Get("fields")
+	if strings.EqualFold(m.MediaProductType, "STORY") && (strings.Contains(fields, "like_count") || strings.Contains(fields, "comments_count")) {
+		return x.failGraph(http.StatusBadRequest, 100, 0, "Tried accessing nonexisting field (like_count) on node type (IGMedia)")
 	}
 	body := x.tmpl("ig/media_get_permalink")
 	set(body, "id", m.ID)
@@ -968,7 +1019,267 @@ func handleIGMediaGet(x *exchange) response {
 	} else {
 		set(body, "caption", m.Caption)
 	}
+	if strings.Contains(fields, "media_url") && m.MediaURL != "" {
+		body["media_url"] = m.MediaURL
+	}
+	if strings.Contains(fields, "thumbnail_url") && m.ThumbnailURL != "" {
+		body["thumbnail_url"] = m.ThumbnailURL
+	}
+	if strings.Contains(fields, "like_count") && !strings.EqualFold(m.MediaProductType, "STORY") {
+		body["like_count"] = 120
+	}
+	if strings.Contains(fields, "comments_count") && !strings.EqualFold(m.MediaProductType, "STORY") {
+		body["comments_count"] = 14
+	}
+	if strings.Contains(fields, "children") && len(m.Children) > 0 {
+		ch := make([]any, 0, len(m.Children))
+		for _, cid := range m.Children {
+			ch = append(ch, map[string]any{"id": cid, "media_type": "IMAGE"})
+		}
+		body["children"] = map[string]any{"data": ch}
+	}
 	return x.ok(body)
+}
+
+func routeIGFieldExpansion(fields string) string {
+	switch {
+	case strings.Contains(fields, "business_discovery"):
+		return "ig_business_discovery"
+	case strings.Contains(fields, "mentioned_media"):
+		return "ig_mentioned_media"
+	case strings.Contains(fields, "mentioned_comment"):
+		return "ig_mentioned_comment"
+	default:
+		return ""
+	}
+}
+
+func extractFieldArg(fields, prefix string) string {
+	idx := strings.Index(fields, prefix)
+	if idx < 0 {
+		return ""
+	}
+	rest := fields[idx+len(prefix):]
+	end := strings.IndexByte(rest, ')')
+	if end <= 0 {
+		return ""
+	}
+	return strings.TrimSpace(rest[:end])
+}
+
+// handleIGMediaDelete serves DELETE /{v}/{ig-media-id}.
+func handleIGMediaDelete(x *exchange) response {
+	if !x.igHasAnyScope("instagram_content_publish", "instagram_business_content_publish") {
+		return x.fail("missing_permission")
+	}
+	m := x.c.igMedia[x.parts[0]]
+	if m == nil || m.deleted || m.acct != x.igAcct.IGUserID {
+		return x.failGraph(http.StatusNotFound, 100, 33, "Unsupported delete request. Object with ID does not exist.")
+	}
+	m.deleted = true
+	return x.ok(x.tmpl("ig/media_delete_ok"))
+}
+
+// handleIGMediaToggleComments serves POST /{v}/{ig-media-id}?comment_enabled=true|false.
+func handleIGMediaToggleComments(x *exchange) response {
+	if !x.igHasCommentScope() {
+		return x.fail("ig/error_comments_permission")
+	}
+	m := x.c.igMedia[x.parts[0]]
+	if m == nil || m.deleted || m.acct != x.igAcct.IGUserID {
+		return x.failGraph(http.StatusNotFound, 100, 33, "Unsupported post request. Object with ID does not exist.")
+	}
+	switch strings.ToLower(strings.TrimSpace(x.params.Get("comment_enabled"))) {
+	case "true":
+		v := true
+		m.commentsEnabled = &v
+		return x.ok(x.tmpl("ig/media_delete_ok"))
+	case "false":
+		v := false
+		m.commentsEnabled = &v
+		return x.ok(x.tmpl("ig/media_delete_ok"))
+	default:
+		return x.fail("error_invalid_param")
+	}
+}
+
+// handleIGBusinessDiscovery serves GET /{v}/{ig}?fields=business_discovery.username({u}){...}.
+func handleIGBusinessDiscovery(x *exchange) response {
+	if x.igAcct.Profile == IGProfileIGLogin {
+		return x.failGraph(http.StatusBadRequest, 100, 0, "business_discovery is not supported on Instagram Login")
+	}
+	if _, ok := x.igUser(); !ok {
+		return x.fail("error_invalid_param")
+	}
+	fields := x.params.Get("fields")
+	username := extractFieldArg(fields, "business_discovery.username(")
+	if username == "" {
+		return x.fail("error_invalid_param")
+	}
+	body := x.tmpl("ig/business_discovery_ok")
+	set(body, "id", x.igAcct.IGUserID)
+	if bd := obj(body, "business_discovery"); bd != nil {
+		set(bd, "username", username)
+		if strings.Contains(fields, ".after(") {
+			if med := obj(bd, "media"); med != nil {
+				med["data"] = []any{}
+				delete(med, "paging")
+			}
+		}
+	}
+	return x.ok(body)
+}
+
+// handleIGHashtagSearch serves GET /{v}/ig_hashtag_search?user_id={ig}&q={tag}.
+func handleIGHashtagSearch(x *exchange) response {
+	if x.igAcct.Profile == IGProfileIGLogin {
+		return x.failGraph(http.StatusBadRequest, 100, 0, "ig_hashtag_search is not supported on Instagram Login")
+	}
+	if strings.TrimSpace(x.params.Get("q")) == "" {
+		return x.fail("error_invalid_param")
+	}
+	if uid := strings.TrimSpace(x.params.Get("user_id")); uid != "" && uid != "me" && uid != x.igAcct.IGUserID {
+		return x.fail("error_invalid_param")
+	}
+	return x.ok(x.tmpl("ig/hashtag_search"))
+}
+
+// handleIGHashtagMedia serves GET /{v}/{hashtag_id}/{top_media|recent_media}.
+func handleIGHashtagMedia(x *exchange) response {
+	if x.igAcct.Profile == IGProfileIGLogin {
+		return x.failGraph(http.StatusBadRequest, 100, 0, "hashtag media is not supported on Instagram Login")
+	}
+	body := x.tmpl("ig/hashtag_media")
+	if strings.TrimSpace(x.params.Get("after")) != "" {
+		body["data"] = []any{}
+		delete(body, "paging")
+	}
+	return x.ok(body)
+}
+
+// handleIGMentionsTags serves GET /{v}/{ig}/tags.
+func handleIGMentionsTags(x *exchange) response {
+	if _, ok := x.igUser(); !ok {
+		return x.fail("error_invalid_param")
+	}
+	body := x.tmpl("ig/mentions_tags")
+	if strings.TrimSpace(x.params.Get("after")) != "" {
+		body["data"] = []any{}
+		delete(body, "paging")
+	}
+	return x.ok(body)
+}
+
+// handleIGMentionedMedia serves GET /{v}/{ig}?fields=mentioned_media.media_id({id}){...}.
+func handleIGMentionedMedia(x *exchange) response {
+	if _, ok := x.igUser(); !ok {
+		return x.fail("error_invalid_param")
+	}
+	if !x.igHasCommentScope() {
+		return x.fail("ig/error_comments_permission")
+	}
+	mid := extractFieldArg(x.params.Get("fields"), "mentioned_media.media_id(")
+	if mid == "" {
+		return x.fail("error_invalid_param")
+	}
+	mm := map[string]any{
+		"id":                 mid,
+		"caption":            "Mentioning @" + x.igAcct.Username + " in a photo",
+		"media_type":         "IMAGE",
+		"media_product_type": "FEED",
+		"permalink":          "https://www.instagram.com/p/MM" + mid + "/",
+		"timestamp":          x.now.Format(timestampLayout),
+		"media_url":          "https://scontent.cdninstagram.com/v/mm_" + mid + ".jpg",
+		"username":           "mention_author",
+		"like_count":         42,
+		"comments_count":     5,
+	}
+	if m := x.c.igMedia[mid]; m != nil && !m.deleted {
+		mm["caption"] = m.Caption
+		mm["media_type"] = m.MediaType
+		mm["media_product_type"] = m.MediaProductType
+		mm["permalink"] = m.Permalink
+		mm["timestamp"] = m.PublishedAt.Format(timestampLayout)
+		if m.MediaURL != "" {
+			mm["media_url"] = m.MediaURL
+		}
+	}
+	return x.ok(map[string]any{
+		"id":              x.igAcct.IGUserID,
+		"mentioned_media": mm,
+	})
+}
+
+// handleIGMentionedComment serves GET /{v}/{ig}?fields=mentioned_comment.comment_id({id}){...}.
+func handleIGMentionedComment(x *exchange) response {
+	if _, ok := x.igUser(); !ok {
+		return x.fail("error_invalid_param")
+	}
+	if !x.igHasCommentScope() {
+		return x.fail("ig/error_comments_permission")
+	}
+	cid := extractFieldArg(x.params.Get("fields"), "mentioned_comment.comment_id(")
+	if cid == "" {
+		return x.fail("error_invalid_param")
+	}
+	mc := map[string]any{
+		"id":         cid,
+		"text":       "Hey @" + x.igAcct.Username + " check this out!",
+		"timestamp":  x.now.Format(timestampLayout),
+		"username":   "mention_commenter",
+		"like_count": 3,
+		"media": map[string]any{
+			"id":         "17900000000050001",
+			"media_type": "IMAGE",
+			"permalink":  "https://www.instagram.com/p/TAG00001/",
+			"caption":    "Original tagged post",
+			"timestamp":  x.now.Format(timestampLayout),
+		},
+	}
+	if cm := x.c.igComments[cid]; cm != nil && x.c.igCommentVisible(cm) {
+		mc["text"] = cm.text
+		mc["username"] = cm.username
+		mc["timestamp"] = cm.timestamp.Format(timestampLayout)
+		mc["like_count"] = cm.likeCount
+	}
+	return x.ok(map[string]any{
+		"id":                x.igAcct.IGUserID,
+		"mentioned_comment": mc,
+	})
+}
+
+// handleIGCollabInvitesList serves GET /{v}/{ig}/collaboration_invites.
+func handleIGCollabInvitesList(x *exchange) response {
+	if _, ok := x.igUser(); !ok {
+		return x.fail("error_invalid_param")
+	}
+	body := x.tmpl("ig/collab_invites_ok")
+	if strings.TrimSpace(x.params.Get("after")) != "" {
+		body["data"] = []any{}
+		delete(body, "paging")
+	}
+	return x.ok(body)
+}
+
+// handleIGCollabInvitesRespond serves POST /{v}/{ig}/collaboration_invites.
+func handleIGCollabInvitesRespond(x *exchange) response {
+	if _, ok := x.igUser(); !ok {
+		return x.fail("error_invalid_param")
+	}
+	if !x.igHasAnyScope("instagram_content_publish", "instagram_business_content_publish") {
+		return x.fail("missing_permission")
+	}
+	mediaID := ""
+	if x.jsonBody != nil {
+		mediaID, _ = x.jsonBody["media_id"].(string)
+	}
+	if strings.TrimSpace(mediaID) == "" {
+		mediaID = x.params.Get("media_id")
+	}
+	if strings.TrimSpace(mediaID) == "" {
+		return x.fail("error_invalid_param")
+	}
+	return x.ok(x.tmpl("ig/media_delete_ok"))
 }
 
 func (x *exchange) igHasCommentScope() bool {
@@ -1568,20 +1879,22 @@ func handleIGDMThread(x *exchange) response {
 	return x.ok(body)
 }
 
-func extractIGDMSendParams(x *exchange) (recipientID, text, tag string) {
+func extractIGDMSendParams(x *exchange) (recipientID, commentID, text, tag string) {
 	if x.jsonBody != nil {
 		if rec := obj(x.jsonBody, "recipient"); rec != nil {
 			recipientID, _ = rec["id"].(string)
+			commentID, _ = rec["comment_id"].(string)
 		}
 		if msg := obj(x.jsonBody, "message"); msg != nil {
 			text, _ = msg["text"].(string)
 		}
 		tag, _ = x.jsonBody["tag"].(string)
 	}
-	if recipientID == "" {
+	if recipientID == "" && commentID == "" {
 		if raw := x.params.Get("recipient"); raw != "" {
 			if rec, err := decodeObject([]byte(raw)); err == nil {
 				recipientID, _ = rec["id"].(string)
+				commentID, _ = rec["comment_id"].(string)
 			}
 		}
 	}
@@ -1595,10 +1908,10 @@ func extractIGDMSendParams(x *exchange) (recipientID, text, tag string) {
 	if tag == "" {
 		tag = x.params.Get("tag")
 	}
-	return strings.TrimSpace(recipientID), text, strings.TrimSpace(tag)
+	return strings.TrimSpace(recipientID), strings.TrimSpace(commentID), text, strings.TrimSpace(tag)
 }
 
-// handleIGDMSend serves POST /{v}/{ig-user-id}/messages.
+// handleIGDMSend serves POST /{v}/{ig-user-id}/messages (standard DM and comment private replies).
 func handleIGDMSend(x *exchange) response {
 	a, ok := x.igUserOrPage()
 	if !ok {
@@ -1611,8 +1924,8 @@ func handleIGDMSend(x *exchange) response {
 		return x.fail("missing_permission")
 	}
 
-	recipientID, text, tag := extractIGDMSendParams(x)
-	if recipientID == "" || strings.TrimSpace(text) == "" {
+	recipientID, commentID, text, tag := extractIGDMSendParams(x)
+	if (recipientID == "" && commentID == "") || strings.TrimSpace(text) == "" {
 		return x.fail("error_invalid_param")
 	}
 	if tag != "" && tag != "HUMAN_AGENT" {
@@ -1629,6 +1942,26 @@ func handleIGDMSend(x *exchange) response {
 	x.c.igSendTimes[a.IGUserID] = recent
 	if len(recent) >= igDMMaxSendsPerSecond {
 		return x.fail("ig/messaging/error_dm_rate_limited")
+	}
+
+	// Private reply to comment: POST /{dmBase}/messages with recipient.comment_id (STORY-23-01).
+	if commentID != "" {
+		if len(text) > 1000 {
+			return x.fail("error_invalid_param")
+		}
+		cm := x.liveIGComment(commentID)
+		if cm == nil {
+			return x.fail("ig/error_comment_not_found")
+		}
+		if x.now.Sub(cm.timestamp) > igDMHumanAgentWindow {
+			return x.fail("ig/messaging/error_dm_outside_window")
+		}
+		x.c.igSendTimes[a.IGUserID] = append(x.c.igSendTimes[a.IGUserID], x.now)
+		x.c.nIGMessage++
+		mid := fmt.Sprintf("mid_priv_reply_%04d", x.c.nIGMessage)
+		body := x.tmpl("ig/messaging/private_reply_ok")
+		set(body, "message_id", mid)
+		return x.ok(body)
 	}
 
 	conv := x.c.findIGConversation(a.IGUserID, recipientID)

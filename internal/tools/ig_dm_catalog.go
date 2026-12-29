@@ -1,13 +1,14 @@
 package tools
 
-// IGDMCatalog returns the Wave 6 Instagram Direct Messaging tool definitions in toolset ig.dm.
+// IGDMCatalog returns the Instagram Direct Messaging tool definitions in toolset ig.dm.
 // These entries are intentionally separate from Catalog() and MUST only be registered when
-// Config.IGDM.Enabled is true (STORY-20-02, FR-123 AC1).
+// Config.IGDM.Enabled is true (STORY-20-02, FR-123 AC1, STORY-23-01).
 func IGDMCatalog() []Entry {
 	return []Entry{
 		igDMGetThreadEntry(),
 		igDMListThreadsEntry(),
 		igDMSendEntry(),
+		igPrivateReplyEntry(),
 	}
 }
 
@@ -151,6 +152,7 @@ func igDMSendEntry() Entry {
 				"recipient_igsid": map[string]any{"type": "string", "minLength": 1},
 				"text":            map[string]any{"type": "string", "minLength": 1, "maxLength": 1000},
 				"human_agent":     map[string]any{"type": "boolean"},
+				"dry_run":         map[string]any{"type": "boolean"},
 			},
 			"required":             []string{"text"},
 			"additionalProperties": false,
@@ -169,8 +171,62 @@ func igDMSendEntry() Entry {
 				"tag":             map[string]any{"type": "string"},
 				"approval_url":    map[string]any{"type": "string"},
 				"expires_at":      map[string]any{"type": "string"},
+				"preview_text":    map[string]any{"type": "string"},
+				"payload_digest":  map[string]any{"type": "string"},
+				"planned_calls": map[string]any{
+					"type":  "array",
+					"items": map[string]any{"type": "string"},
+				},
 			},
-			"required":             []string{"op_id", "phase"},
+			"required":             []string{"phase"},
+			"additionalProperties": false,
+		},
+	}
+}
+
+func igPrivateReplyEntry() Entry {
+	return Entry{
+		Name:    "ig_private_reply",
+		Toolset: "ig.dm",
+		Class:   ClassWrite,
+		Annotations: Annotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: false,
+			IdempotentHint:  false,
+			OpenWorldHint:   true,
+		},
+		Description: "Send a one-time private Instagram Direct Message reply to a comment within Meta's 7-day window after human confirmation. Requires --enable-ig-dm.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"account":    map[string]any{"type": "string"},
+				"comment_id": map[string]any{"type": "string", "minLength": 1},
+				"text":       map[string]any{"type": "string", "minLength": 1, "maxLength": 1000},
+				"dry_run":    map[string]any{"type": "boolean"},
+			},
+			"required":             []string{"comment_id", "text"},
+			"additionalProperties": false,
+		},
+		OutputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"op_id":           map[string]any{"type": "string"},
+				"kind":            map[string]any{"type": "string"},
+				"account":         map[string]any{"type": "string"},
+				"phase":           map[string]any{"type": "string"},
+				"confirm_channel": map[string]any{"type": "string"},
+				"message_id":      map[string]any{"type": "string"},
+				"comment_id":      map[string]any{"type": "string"},
+				"approval_url":    map[string]any{"type": "string"},
+				"expires_at":      map[string]any{"type": "string"},
+				"preview_text":    map[string]any{"type": "string"},
+				"payload_digest":  map[string]any{"type": "string"},
+				"planned_calls": map[string]any{
+					"type":  "array",
+					"items": map[string]any{"type": "string"},
+				},
+			},
+			"required":             []string{"phase"},
 			"additionalProperties": false,
 		},
 	}

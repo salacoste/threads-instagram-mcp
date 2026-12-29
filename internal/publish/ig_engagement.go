@@ -114,6 +114,12 @@ func decodeIGEngagementIntent(kind domain.Kind, raw string) (domain.Intent, erro
 			return nil, fmt.Errorf("decode ig_collab_respond intent: %w", err)
 		}
 		return intent, nil
+	case domain.KindPost, domain.KindReply, domain.KindQuote, domain.KindChain,
+		domain.KindRepost, domain.KindHideReply, domain.KindUnhideReply,
+		domain.KindDeletePost, domain.KindReviewReply, domain.KindDisconnect,
+		domain.KindIGPublish, domain.KindIGCommentReply, domain.KindIGCommentHide,
+		domain.KindIGCommentDelete, domain.KindIGDMSend:
+		return nil, fmt.Errorf("unsupported IG engagement operation kind %q", kind)
 	default:
 		return nil, fmt.Errorf("unsupported IG engagement operation kind %q", kind)
 	}

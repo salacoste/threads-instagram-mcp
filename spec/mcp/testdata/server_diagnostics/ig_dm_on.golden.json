@@ -12,6 +12,7 @@
         "ig_get_quota",
         "ig_list_media",
         "ig_me",
+        "ig_private_reply",
         "ig_publish"
       ],
       "handle": "metafake_ig_biz",

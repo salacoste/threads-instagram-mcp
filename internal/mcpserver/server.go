@@ -311,6 +311,7 @@ func New(opts Options) (*Server, error) {
 		"ig_dm_list_threads": s.handleIGDMListThreads,
 		"ig_dm_get_thread":   s.handleIGDMGetThread,
 		"ig_dm_send":         s.handleIGDMSend,
+		"ig_private_reply":   s.handleIGPrivateReply,
 	}
 	for _, entry := range tools.IGDMCatalog() {
 		if !opts.Config.IGDM.Enabled {
@@ -368,15 +369,24 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	m["accounts_disconnect"] = s.handleAccountsDisconnect
 	m["accounts_list"] = s.handleAccountsList
 	m["accounts_set_default"] = s.handleAccountsSetDefault
+	m["ig_business_discovery"] = s.handleIGBusinessDiscovery
 	m["ig_delete_comment"] = s.handleIGDeleteComment
+	m["ig_delete_media"] = s.handleIGDeleteMedia
+	m["ig_get_hashtag_media"] = s.handleIGGetHashtagMedia
 	m["ig_get_insights"] = s.handleIGGetInsights
+	m["ig_get_media"] = s.handleIGGetMedia
 	m["ig_get_quota"] = s.handleIGGetQuota
 	m["ig_hide_comment"] = s.handleIGHideComment
+	m["ig_list_collab_invites"] = s.handleIGListCollabInvites
 	m["ig_list_comments"] = s.handleIGListComments
 	m["ig_list_media"] = s.handleIGListMedia
+	m["ig_list_mentions"] = s.handleIGListMentions
 	m["ig_me"] = s.handleIGMe
 	m["ig_publish"] = s.handleIGPublish
 	m["ig_reply_comment"] = s.handleIGReplyComment
+	m["ig_respond_collab_invite"] = s.handleIGRespondCollabInvite
+	m["ig_search_hashtag"] = s.handleIGSearchHashtag
+	m["ig_toggle_comments"] = s.handleIGToggleComments
 	m["operation_cancel"] = s.handleOperationCancel
 	m["operation_confirm"] = s.handleOperationConfirm
 	m["operation_get"] = s.handleOperationGet
@@ -400,11 +410,13 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	m["threads_get_quota"] = s.handleThreadsGetQuota
 	m["threads_hide_reply"] = s.handleThreadsHideReply
 	m["threads_list_pending_replies"] = s.handleThreadsListPendingReplies
+	m["threads_lookup_profile"] = s.handleThreadsLookupProfile
 	m["threads_post"] = s.handleThreadsPost
 	m["threads_post_chain"] = s.handleThreadsPostChain
 	m["threads_reply"] = s.handleThreadsReply
 	m["threads_repost"] = s.handleThreadsRepost
 	m["threads_review_pending_reply"] = s.handleThreadsReviewPendingReply
+	m["threads_search_locations"] = s.handleThreadsSearchLocations
 	m["threads_unhide_reply"] = s.handleThreadsUnhideReply
 	return m
 }

@@ -158,10 +158,11 @@ func TestFixtures_InstagramOriginAndSynthesizedShare(t *testing.T) {
 // T-20-01-7
 // FR-123 AC2
 func TestFixtures_InstagramMessagingOriginAndShare(t *testing.T) {
-	required9 := []string{
+	required10 := []string{
 		"conversations_page1.json",
 		"conversation_messages.json",
 		"send_ok.json",
+		"private_reply_ok.json",
 		"error_dm_no_user_message.json",
 		"error_dm_outside_window.json",
 		"error_dm_access_disabled.json",
@@ -171,9 +172,9 @@ func TestFixtures_InstagramMessagingOriginAndShare(t *testing.T) {
 	}
 
 	msgRoot := filepath.Join("..", "testdata", "fixtures", "instagram", "messaging")
-	msgTotal, msgSynth := verifyIGFixtureTree(t, msgRoot, required9)
-	if msgTotal != len(required9) {
-		t.Errorf("messaging fixture count = %d, want %d", msgTotal, len(required9))
+	msgTotal, msgSynth := verifyIGFixtureTree(t, msgRoot, required10)
+	if msgTotal != len(required10) {
+		t.Errorf("messaging fixture count = %d, want %d", msgTotal, len(required10))
 	}
 
 	igRoot := filepath.Join("..", "testdata", "fixtures", "instagram")

@@ -38,8 +38,7 @@ type Entry struct {
 }
 
 // Catalog returns the tools that have a handler in the current wave, with schemas.
-// Wave 3: all 31 phase 1 tools in canonical lexicographical order.
-// Every entry matches its Registry entry.
+// Every entry matches its Registry entry in canonical lexicographical order.
 func Catalog() []Entry {
 	return []Entry{
 		accountsConnectEntry(),
@@ -47,15 +46,24 @@ func Catalog() []Entry {
 		accountsListEntry(),
 		accountsSetDefaultEntry(),
 		auditQueryEntry(),
+		igBusinessDiscoveryEntry(),
 		igDeleteCommentEntry(),
+		igDeleteMediaEntry(),
+		igGetHashtagMediaEntry(),
 		igGetInsightsEntry(),
+		igGetMediaEntry(),
 		igGetQuotaEntry(),
 		igHideCommentEntry(),
+		igListCollabInvitesEntry(),
 		igListCommentsEntry(),
 		igListMediaEntry(),
+		igListMentionsEntry(),
 		igMeEntry(),
 		igPublishEntry(),
 		igReplyCommentEntry(),
+		igRespondCollabInviteEntry(),
+		igSearchHashtagEntry(),
+		igToggleCommentsEntry(),
 		inboxListEntry(),
 		mediaListEntry(),
 		mediaReleaseEntry(),
@@ -74,6 +82,7 @@ func Catalog() []Entry {
 		threadsListPendingRepliesEntry(),
 		threadsListPostsEntry(),
 		threadsListRepliesEntry(),
+		threadsLookupProfileEntry(),
 		threadsMeEntry(),
 		threadsPostEntry(),
 		threadsPostChainEntry(),
@@ -81,6 +90,7 @@ func Catalog() []Entry {
 		threadsRepostEntry(),
 		threadsReviewPendingReplyEntry(),
 		threadsSearchEntry(),
+		threadsSearchLocationsEntry(),
 		threadsUnhideReplyEntry(),
 	}
 }
@@ -1622,6 +1632,16 @@ func threadsListPendingRepliesEntry() Entry {
 func threadsPostEntry() Entry {
 	props := postPropertiesSchema()
 	props["schedule_at"] = map[string]any{"type": "string", "format": "date-time"}
+	props["crossreshare_to_ig"] = map[string]any{"type": "boolean"}
+	props["crossreshare_to_ig_dark_mode"] = map[string]any{"type": "boolean"}
+	props["allowlisted_country_codes"] = map[string]any{
+		"type":     "array",
+		"maxItems": 50,
+		"items": map[string]any{
+			"type":    "string",
+			"pattern": "^[A-Z]{2}$",
+		},
+	}
 	return Entry{
 		Name:    "threads_post",
 		Toolset: "threads.write",
@@ -1755,6 +1775,116 @@ func threadsReviewPendingReplyEntry() Entry {
 			"additionalProperties": false,
 		},
 		OutputSchema: writeOpOutputSchema(),
+	}
+}
+
+func threadsLookupProfileEntry() Entry {
+	return Entry{
+		Name:    "threads_lookup_profile",
+		Toolset: "threads.read",
+		Class:   ClassRead,
+		Annotations: Annotations{
+			ReadOnlyHint:    true,
+			DestructiveHint: false,
+			IdempotentHint:  false,
+			OpenWorldHint:   true,
+		},
+		Description: "Look up a public Threads profile by username and optionally list its recent public posts. All Meta-sourced free text is marked untrusted.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"username":      map[string]any{"type": "string", "minLength": 1},
+				"include_posts": map[string]any{"type": "boolean"},
+				"posts_limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": 50},
+				"cursor":        map[string]any{"type": "string"},
+				"account":       map[string]any{"type": "string"},
+			},
+			"required":             []string{"username"},
+			"additionalProperties": false,
+		},
+		OutputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"username":            map[string]any{"type": "string"},
+				"is_verified":         map[string]any{"type": "boolean"},
+				"profile_picture_url": map[string]any{"type": "string"},
+				"follower_count":      map[string]any{"type": "integer"},
+				"likes_count":         map[string]any{"type": "integer"},
+				"quotes_count":        map[string]any{"type": "integer"},
+				"replies_count":       map[string]any{"type": "integer"},
+				"reposts_count":       map[string]any{"type": "integer"},
+				"views_count":         map[string]any{"type": "integer"},
+				"untrusted": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"untrusted": map[string]any{"type": "boolean"},
+						"source":    map[string]any{"type": "string"},
+						"notice":    map[string]any{"type": "string"},
+						"name":      map[string]any{"type": "string"},
+						"biography": map[string]any{"type": "string"},
+					},
+					"required":             []string{"untrusted", "source", "notice"},
+					"additionalProperties": false,
+				},
+				"posts":       map[string]any{"type": "array", "items": postItemSchema()},
+				"next_cursor": map[string]any{"type": "string"},
+			},
+			"required":             []string{"username", "is_verified", "untrusted"},
+			"additionalProperties": false,
+		},
+	}
+}
+
+func locationItemSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"id":          map[string]any{"type": "string"},
+			"name":        map[string]any{"type": "string"},
+			"address":     map[string]any{"type": "string"},
+			"city":        map[string]any{"type": "string"},
+			"country":     map[string]any{"type": "string"},
+			"latitude":    map[string]any{"type": "number"},
+			"longitude":   map[string]any{"type": "number"},
+			"postal_code": map[string]any{"type": "string"},
+		},
+		"required":             []string{"id"},
+		"additionalProperties": false,
+	}
+}
+
+func threadsSearchLocationsEntry() Entry {
+	return Entry{
+		Name:    "threads_search_locations",
+		Toolset: "threads.read",
+		Class:   ClassRead,
+		Annotations: Annotations{
+			ReadOnlyHint:    true,
+			DestructiveHint: false,
+			IdempotentHint:  false,
+			OpenWorldHint:   true,
+		},
+		Description: "Search Threads locations by query and/or coordinates, or fetch a single location by ID.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"q":           map[string]any{"type": "string"},
+				"latitude":    map[string]any{"type": "number", "minimum": -90, "maximum": 90},
+				"longitude":   map[string]any{"type": "number", "minimum": -180, "maximum": 180},
+				"location_id": map[string]any{"type": "string"},
+				"account":     map[string]any{"type": "string"},
+			},
+			"additionalProperties": false,
+		},
+		OutputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"locations": map[string]any{"type": "array", "items": locationItemSchema()},
+				"location":  locationItemSchema(),
+			},
+			"required":             []string{"locations"},
+			"additionalProperties": false,
+		},
 	}
 }
 

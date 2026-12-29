@@ -154,6 +154,14 @@ func (e *Executor) Execute(ctx context.Context, approval confirm.Approval) (doma
 		return e.executeIGCommentDelete(ctx, op, in)
 	case domain.IGDMSend:
 		return e.executeIGDMSend(ctx, op, in)
+	case domain.IGPrivateReply:
+		return e.executeIGPrivateReply(ctx, op, in)
+	case domain.IGToggleComments:
+		return e.executeIGToggleComments(ctx, op, in)
+	case domain.IGDeleteMedia:
+		return e.executeIGDeleteMedia(ctx, op, in)
+	case domain.IGCollabRespond:
+		return e.executeIGCollabRespond(ctx, op, in)
 	case domain.PostIntent:
 		if e.api == nil || e.tokens == nil {
 			return domain.Operation{}, errs.New(errs.CodeInternal, "publish executor is not initialized")

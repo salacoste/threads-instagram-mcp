@@ -32,11 +32,7 @@ func TestIGEngagementIntents_DigestAndKind(t *testing.T) {
 			t.Errorf("PayloadDigest = %s, want %s", hexSum, hex.EncodeToString(d[:]))
 		}
 		// Must differ from IGCommentReply with identical fields.
-		commentReply := domain.IGCommentReply{
-			AccountID: a.AccountID,
-			CommentID: a.CommentID,
-			Text:      a.Text,
-		}
+		commentReply := domain.IGCommentReply(a)
 		if a.Digest() == commentReply.Digest() {
 			t.Errorf("IGPrivateReply digest collided with IGCommentReply digest")
 		}

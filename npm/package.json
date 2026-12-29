@@ -1,6 +1,6 @@
 {
   "name": "threads-instagram-mcp",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": "Local-first MCP server for Meta Threads and Instagram APIs",
   "license": "MIT",
   "mcpName": "io.github.salacoste/threads-instagram-mcp",
@@ -15,7 +15,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/salacoste/threads-instagram-mcp.git"
+    "url": "git+https://github.com/salacoste/threads-instagram-mcp.git"
   },
   "keywords": [
     "mcp",

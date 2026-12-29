@@ -1,75 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
-  <defs>
-    <linearGradient id="canvas" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#09090f"/>
-      <stop offset="55%" stop-color="#10101d"/>
-      <stop offset="100%" stop-color="#0c0a14"/>
-    </linearGradient>
-    <radialGradient id="glowPurple" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(240 120) rotate(35) scale(520 340)">
-      <stop offset="0%" stop-color="#9333ea" stop-opacity="0.32"/>
-      <stop offset="100%" stop-color="#9333ea" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowCoral" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(980 510) rotate(-25) scale(480 300)">
-      <stop offset="0%" stop-color="#fb7185" stop-opacity="0.26"/>
-      <stop offset="100%" stop-color="#fb7185" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#c084fc"/>
-      <stop offset="50%" stop-color="#f472b6"/>
-      <stop offset="100%" stop-color="#fb7185"/>
-    </linearGradient>
-  </defs>
+  <rect width="1200" height="630" fill="#FFFFFF"/>
+  <rect width="1200" height="16" fill="#FFDD2D"/>
+  <rect x="0" y="16" width="16" height="614" fill="#FFDD2D"/>
 
-  <rect width="1200" height="630" fill="url(#canvas)"/>
-  <rect width="1200" height="630" fill="url(#glowPurple)"/>
-  <rect width="1200" height="630" fill="url(#glowCoral)"/>
+  <!-- Subtle card border -->
+  <rect x="56" y="56" width="1088" height="518" rx="24" fill="#FFFFFF" stroke="#E7E8EA" stroke-width="2"/>
 
-  <!-- Subtle grid -->
-  <g stroke="#ffffff" stroke-opacity="0.04" stroke-width="1">
-    <path d="M0 126H1200M0 252H1200M0 378H1200M0 504H1200"/>
-    <path d="M150 0V630M300 0V630M450 0V630M600 0V630M750 0V630M900 0V630M1050 0V630"/>
-  </g>
-
-  <!-- Card frame -->
-  <rect x="44" y="44" width="1112" height="542" rx="28" fill="#11111c" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.5"/>
-
-  <!-- Brand emblem -->
-  <g transform="translate(92, 96)">
-    <rect width="72" height="72" rx="18" fill="#171728" stroke="url(#brandGrad)" stroke-opacity="0.55" stroke-width="2"/>
-    <path d="M36 14L54 22.5V36.5C54 47.4 46.4 55 36 58C25.6 55 18 47.4 18 36.5V22.5L36 14Z" stroke="url(#brandGrad)" stroke-width="3" stroke-linejoin="round"/>
-    <circle cx="29" cy="31" r="3.2" fill="#c084fc"/>
-    <circle cx="43" cy="31" r="3.2" fill="#fb7185"/>
-    <circle cx="36" cy="43" r="3.2" fill="#f472b6"/>
-    <path d="M31.8 33.2L34.4 40.2M40.2 33.2L37.6 40.2M32.2 31H39.8" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Yellow pill emblem -->
+  <g transform="translate(104, 104)">
+    <rect width="72" height="72" rx="18" fill="#FFDD2D"/>
+    <path d="M36 15L54 23V37C54 48 46.2 55.6 36 58.6C25.8 55.6 18 48 18 37V23L36 15Z" stroke="#333333" stroke-width="3.6" stroke-linejoin="round"/>
+    <circle cx="29" cy="32.5" r="3.4" fill="#333333"/>
+    <circle cx="43" cy="32.5" r="3.4" fill="#333333"/>
+    <circle cx="36" cy="44" r="3.4" fill="#333333"/>
+    <path d="M31.5 35L34.4 41.2M40.5 35L37.6 41.2M32.4 32.5H39.6" stroke="#333333" stroke-width="2.6" stroke-linecap="round"/>
   </g>
 
   <!-- Eyebrow pill -->
-  <rect x="184" y="112" width="372" height="38" rx="19" fill="#1e1b2e" stroke="#c084fc" stroke-opacity="0.35"/>
-  <text x="206" y="137" fill="#e9d5ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="600">io.github.salacoste/threads-instagram-mcp</text>
+  <rect x="196" y="121" width="388" height="38" rx="19" fill="#ECF1F7"/>
+  <text x="218" y="146" fill="#333333" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700">io.github.salacoste/threads-instagram-mcp</text>
 
-  <!-- Main title -->
-  <text x="92" y="244" fill="#f8fafc" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="800" letter-spacing="-1.2">Threads &amp; Instagram</text>
-  <text x="92" y="312" fill="url(#brandGrad)" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="800" letter-spacing="-1.2">MCP Server</text>
+  <!-- Headline -->
+  <text x="104" y="264" fill="#333333" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="800" letter-spacing="-1.2">Threads &amp; Instagram</text>
+  <text x="104" y="330" fill="#333333" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="800" letter-spacing="-1.2">MCP Server</text>
+  <rect x="104" y="348" width="144" height="8" rx="4" fill="#FFDD2D"/>
 
   <!-- Subtitle -->
-  <text x="92" y="372" fill="#cbd5e1" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="25" font-weight="400">Safe, human-confirmed AI publishing for Claude, Cursor, VS Code, Codex &amp; ChatGPT.</text>
-  <text x="92" y="408" fill="#94a3b8" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="400">AES-256-GCM encrypted vault · MRTR &amp; Elicitation · SQLite WAL &amp; Postgres 17</text>
+  <text x="104" y="406" fill="#616871" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="25" font-weight="400">Safe, human-confirmed AI publishing for Claude, Cursor, VS Code, Codex &amp; ChatGPT.</text>
 
-  <!-- Metric pills -->
-  <g transform="translate(92, 466)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="600">
-    <rect x="0" y="0" width="166" height="44" rx="12" fill="#181826" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="20" y="28" fill="#f8fafc">Go 1.27 · 22 MiB</text>
+  <!-- 4 Metric pills -->
+  <g transform="translate(104, 466)" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700">
+    <rect x="0" y="0" width="176" height="48" rx="12" fill="#FFDD2D"/>
+    <text x="26" y="30" fill="#333333">43 MCP Tools</text>
 
-    <rect x="182" y="0" width="198" height="44" rx="12" fill="#181826" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="202" y="28" fill="#c084fc">6.7 ms cold start</text>
+    <rect x="192" y="0" width="204" height="48" rx="12" fill="#F5F5F6" stroke="#E7E8EA" stroke-width="1.5"/>
+    <text x="216" y="30" fill="#333333">39 Doctor Checks</text>
 
-    <rect x="396" y="0" width="222" height="44" rx="12" fill="#181826" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="416" y="28" fill="#fb7185">1,057 verified tests</text>
+    <rect x="412" y="0" width="178" height="48" rx="12" fill="#F5F5F6" stroke="#E7E8EA" stroke-width="1.5"/>
+    <text x="440" y="30" fill="#333333">AES-256-GCM</text>
 
-    <rect x="634" y="0" width="186" height="44" rx="12" fill="#181826" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="654" y="28" fill="#34d399">MCP 2026-07-28</text>
-
-    <rect x="836" y="0" width="142" height="44" rx="12" fill="#181826" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="856" y="28" fill="#cbd5e1">MIT License</text>
+    <rect x="606" y="0" width="188" height="48" rx="12" fill="#F5F5F6" stroke="#E7E8EA" stroke-width="1.5"/>
+    <text x="632" y="30" fill="#333333">SQLite + PG 17</text>
   </g>
 </svg>

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-29
+
+### Fixed
+- **MCP Registry Publish (`.github/workflows/release.yml`)**: Strip the `version` field from OCI package entries in `server.json` before invoking `mcp-publisher publish` (keeping the version embedded in `identifier`) to satisfy live MCP Registry schema validation.
+
+## [1.0.2] - 2026-12-29
+
+### Fixed
+- **Release Workflow (`.github/workflows/release.yml`)**: Split `npm-publish` into a dedicated `needs: [release]` job (ahead of `registry-publish`) for independent rerun safety, and normalized `npm/package.json` `repository.url` to `git+https://...`.
+
+## [1.0.1] - 2026-12-29
+
+### Fixed
+- **PostgreSQL Quota Serialization (`internal/quota`)**: Serialize `quota.Ledger.Reserve` writes via `store.DB.SerializeWrite` to prevent `READ COMMITTED` races under concurrent reservations on PostgreSQL 17.
+- **Release Pipeline (`.github/workflows/release.yml`)**: Switched npm wrapper publishing to tokenless OIDC Trusted Publishing (`--provenance --access public`) and installed `mcp-publisher` via `go install github.com/modelcontextprotocol/registry/cmd/publisher@latest`.
+
+### Changed
+- **GitHub Pages (`site/`)**: Redesigned all 4 localized sites (`EN`, `RU`, `ES`, `PT`) with a self-contained light-first design token system + real dark theme, interactive 4-step approval/FSM walkthrough, filterable 43-tool catalog, and complete 6-channel confirmation matrix.
+
 ## [1.0.0] - 2026-12-28
 
 Initial open-source release of **Threads & Instagram MCP Server** (`io.github.salacoste/threads-instagram-mcp`).
@@ -40,5 +59,8 @@ Initial open-source release of **Threads & Instagram MCP Server** (`io.github.sa
 ### Notes
 - **MCP Tasks (`EPIC-19`)**: Deferred pending upstream `modelcontextprotocol/go-sdk#626` (`docs/spikes/S-tasks-go-sdk.md`). Operations remain accessible via `op_id`, `operation_get`, and `threads-instagram-mcp://operations/{id}`.
 
-[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.2...v1.0.3
+[1.0.2]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/salacoste/threads-instagram-mcp/releases/tag/v1.0.0

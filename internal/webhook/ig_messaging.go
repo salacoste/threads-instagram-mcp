@@ -1,11 +1,15 @@
 package webhook
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/salacoste/threads-instagram-mcp/internal/inbox"
+	"github.com/salacoste/threads-instagram-mcp/internal/store"
 )
 
 // MaxDMSnippetRunes is the maximum number of runes stored as an inbox snippet for an inbound DM.
@@ -178,4 +182,145 @@ func truncateSnippet(s string, maxRunes int) string {
 		return s
 	}
 	return string(runes[:maxRunes])
+}
+
+// IGDMMessageSender holds locally persisted sender metadata for an Instagram DM message
+// (STORY-24-05, FR-220 U41 fallback hydration).
+type IGDMMessageSender struct {
+	MID         string
+	SenderIGSID string
+	At          time.Time
+}
+
+// LookupIGDMSenders looks up locally stored DM sender metadata for accountID (and raw
+// webhook_events messaging[] entries for accountMetaUserID) from inbox_items (kind='dm')
+// and webhook_events (platform='instagram'). Results are keyed by message ID (MID).
+func LookupIGDMSenders(ctx context.Context, db *store.DB, accountID, accountMetaUserID string, mids []string) (map[string]IGDMMessageSender, error) {
+	if db == nil || db.SQL() == nil {
+		return nil, nil
+	}
+
+	out := make(map[string]IGDMMessageSender)
+	wantMIDs := make(map[string]struct{}, len(mids))
+	for _, mid := range mids {
+		if m := strings.TrimSpace(mid); m != "" {
+			wantMIDs[m] = struct{}{}
+		}
+	}
+
+	if acctID := strings.TrimSpace(accountID); acctID != "" {
+		rows, err := db.SQL().QueryContext(ctx, `
+SELECT ref_id, at, text_json
+FROM inbox_items
+WHERE account_id = ? AND kind = ?
+ORDER BY at DESC, id DESC
+LIMIT 200`, acctID, string(inbox.KindDM))
+		if err != nil {
+			return nil, fmt.Errorf("webhook: query ig dm inbox_items: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+
+		for rows.Next() {
+			var (
+				refID    string
+				atStr    string
+				textJSON string
+			)
+			if err := rows.Scan(&refID, &atStr, &textJSON); err != nil {
+				return nil, fmt.Errorf("webhook: scan ig dm inbox_items: %w", err)
+			}
+			refID = strings.TrimSpace(refID)
+			if refID == "" {
+				continue
+			}
+			var tp inbox.TextPayload
+			if strings.TrimSpace(textJSON) != "" {
+				_ = json.Unmarshal([]byte(textJSON), &tp)
+			}
+			senderID := strings.TrimSpace(tp.Username)
+			if senderID == "" {
+				continue
+			}
+			at := parseStoredWebhookTime(atStr)
+			out[refID] = IGDMMessageSender{
+				MID:         refID,
+				SenderIGSID: senderID,
+				At:          at,
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("webhook: iterate ig dm inbox_items: %w", err)
+		}
+	}
+
+	// Check whether all requested MIDs are already satisfied by inbox_items; if any are still
+	// missing (or mids was empty), also scan recent raw instagram webhook_events messaging[] rows.
+	missingAny := len(wantMIDs) == 0
+	for mid := range wantMIDs {
+		if _, ok := out[mid]; !ok {
+			missingAny = true
+			break
+		}
+	}
+	if missingAny {
+		whRows, err := db.SQL().QueryContext(ctx, `
+SELECT payload_json
+FROM webhook_events
+WHERE platform = ? AND ignored_reason = ''
+ORDER BY received_at DESC, id DESC
+LIMIT 100`, string(PlatformInstagram))
+		if err != nil {
+			return out, fmt.Errorf("webhook: query ig dm webhook_events: %w", err)
+		}
+		defer func() { _ = whRows.Close() }()
+
+		metaUID := strings.TrimSpace(accountMetaUserID)
+		for whRows.Next() {
+			var payloadJSON string
+			if err := whRows.Scan(&payloadJSON); err != nil {
+				return out, fmt.Errorf("webhook: scan ig dm webhook_events: %w", err)
+			}
+			msgs, err := ParseIGMessaging([]byte(payloadJSON))
+			if err != nil {
+				continue
+			}
+			for _, msg := range msgs {
+				if metaUID != "" && msg.AccountIGID != "" && msg.AccountIGID != metaUID {
+					continue
+				}
+				if msg.MID == "" || msg.SenderIGSID == "" {
+					continue
+				}
+				if _, exists := out[msg.MID]; !exists {
+					out[msg.MID] = IGDMMessageSender{
+						MID:         msg.MID,
+						SenderIGSID: msg.SenderIGSID,
+						At:          msg.At,
+					}
+				}
+			}
+		}
+		if err := whRows.Err(); err != nil {
+			return out, fmt.Errorf("webhook: iterate ig dm webhook_events: %w", err)
+		}
+	}
+
+	return out, nil
+}
+
+func parseStoredWebhookTime(s string) time.Time {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return time.Time{}
+	}
+	for _, layout := range []string{
+		"2006-01-02T15:04:05.000000000Z",
+		time.RFC3339Nano,
+		time.RFC3339,
+	} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC()
+		}
+	}
+	return time.Time{}
 }

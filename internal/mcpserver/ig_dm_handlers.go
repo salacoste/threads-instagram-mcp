@@ -16,6 +16,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram/dmwindow"
 	"github.com/salacoste/threads-instagram-mcp/internal/ops"
 	"github.com/salacoste/threads-instagram-mcp/internal/tools"
+	"github.com/salacoste/threads-instagram-mcp/internal/webhook"
 )
 
 type igDMWindowView struct {
@@ -38,13 +39,104 @@ func makeIGDMWindowView(w dmwindow.Window) igDMWindowView {
 func latestUserMessageAt(msgs []instagram.DMMessage, acctMetaUserID string) time.Time {
 	var latest time.Time
 	for _, m := range msgs {
-		if m.FromID != "" && m.FromID != acctMetaUserID {
-			if m.At.After(latest) {
-				latest = m.At
-			}
+		isCustomer := (m.FromID != "" && m.FromID != acctMetaUserID) ||
+			(m.FromID == "" && m.ToID != "" && m.ToID == acctMetaUserID)
+		if isCustomer && m.At.After(latest) {
+			latest = m.At
 		}
 	}
 	return latest
+}
+
+func (s *Server) hydrateIGDMConversation(ctx context.Context, acct accounts.Account, conv *instagram.Conversation) bool {
+	if conv == nil {
+		return false
+	}
+	needsSender := conv.SenderSource == instagram.DMSenderSourceUnavailable
+	if !needsSender {
+		for _, m := range conv.Messages {
+			if m.FromID == "" {
+				needsSender = true
+				break
+			}
+		}
+	}
+	if !needsSender {
+		return false
+	}
+
+	var senders map[string]webhook.IGDMMessageSender
+	if s.opts.DB != nil {
+		mids := make([]string, 0, len(conv.Messages))
+		for _, m := range conv.Messages {
+			if m.ID != "" {
+				mids = append(mids, m.ID)
+			}
+		}
+		if got, err := webhook.LookupIGDMSenders(ctx, s.opts.DB, acct.ID, acct.MetaUserID, mids); err == nil {
+			senders = got
+		}
+	}
+
+	hydratedFromWebhooks := false
+	for i := range conv.Messages {
+		m := &conv.Messages[i]
+		if m.FromID != "" {
+			continue
+		}
+		if len(senders) > 0 {
+			if s, ok := senders[m.ID]; ok && s.SenderIGSID != "" {
+				m.FromID = s.SenderIGSID
+				if m.At.IsZero() && !s.At.IsZero() {
+					m.At = s.At
+				}
+				hydratedFromWebhooks = true
+				continue
+			}
+		}
+		if m.ToID != "" && m.ToID != acct.MetaUserID {
+			m.FromID = acct.MetaUserID
+			continue
+		}
+		if len(senders) > 0 && !m.At.IsZero() {
+			for _, s := range senders {
+				if s.SenderIGSID != "" && !s.At.IsZero() && m.At.UTC().Equal(s.At.UTC()) {
+					m.FromID = s.SenderIGSID
+					hydratedFromWebhooks = true
+					break
+				}
+			}
+		}
+	}
+
+	if len(conv.Participants) == 0 {
+		seen := make(map[string]struct{})
+		for _, m := range conv.Messages {
+			if m.FromID != "" && m.FromID != acct.MetaUserID {
+				if _, ok := seen[m.FromID]; !ok {
+					seen[m.FromID] = struct{}{}
+					conv.Participants = append(conv.Participants, instagram.DMParticipant{
+						IGSID:    m.FromID,
+						Username: m.FromUser,
+					})
+				}
+			} else if m.ToID != "" && m.ToID != acct.MetaUserID {
+				if _, ok := seen[m.ToID]; !ok {
+					seen[m.ToID] = struct{}{}
+					conv.Participants = append(conv.Participants, instagram.DMParticipant{
+						IGSID: m.ToID,
+					})
+				}
+			}
+		}
+	}
+
+	if hydratedFromWebhooks {
+		conv.SenderSource = instagram.DMSenderSourceWebhooks
+	} else {
+		conv.SenderSource = instagram.DMSenderSourceUnavailable
+	}
+	return true
 }
 
 // ---- ig_dm_list_threads (STORY-20-03) ------------------------------------------------
@@ -60,11 +152,13 @@ type igDMThreadSummary struct {
 	UpdatedAt         string              `json:"updated_at"`
 	LastUserMessageAt string              `json:"last_user_message_at,omitempty"`
 	Window            igDMWindowView      `json:"window"`
+	SenderSource      string              `json:"sender_source,omitempty"`
 }
 
 type igDMListThreadsOutput struct {
-	Threads    []igDMThreadSummary `json:"threads"`
-	NextCursor string              `json:"next_cursor,omitempty"`
+	Threads      []igDMThreadSummary `json:"threads"`
+	NextCursor   string              `json:"next_cursor,omitempty"`
+	SenderSource string              `json:"sender_source,omitempty"`
 }
 
 func pickDMParticipant(participants []instagram.DMParticipant, acctMetaUserID string) instagram.DMParticipant {
@@ -103,7 +197,39 @@ func (s *Server) handleIGDMListThreads(ctx context.Context, call Call) (Reply, e
 
 	now := s.now()
 	threads := make([]igDMThreadSummary, 0, len(page.Items))
+	anyFallback := false
+	anyWebhooks := false
+	anyUnavailable := false
 	for _, conv := range page.Items {
+		// Fetch messages internally only to compute last_user_message_at and window;
+		// message text is NEVER returned by ig_dm_list_threads.
+		detail, dErr := client.GetConversation(ctx, conv.ID, 50)
+		if dErr != nil {
+			return nil, s.handleIGCallError(ctx, acct, dErr)
+		}
+
+		listFallback := conv.SenderSource == instagram.DMSenderSourceUnavailable
+		detailFallback := detail.SenderSource == instagram.DMSenderSourceUnavailable
+		if detailFallback {
+			s.hydrateIGDMConversation(ctx, acct, &detail)
+		}
+		if len(conv.Participants) == 0 {
+			if len(detail.Participants) > 0 {
+				conv.Participants = detail.Participants
+			} else {
+				for _, m := range detail.Messages {
+					if m.FromID != "" && m.FromID != acct.MetaUserID {
+						conv.Participants = append(conv.Participants, instagram.DMParticipant{IGSID: m.FromID, Username: m.FromUser})
+						break
+					}
+					if m.ToID != "" && m.ToID != acct.MetaUserID {
+						conv.Participants = append(conv.Participants, instagram.DMParticipant{IGSID: m.ToID})
+						break
+					}
+				}
+			}
+		}
+
 		part := pickDMParticipant(conv.Participants, acct.MetaUserID)
 		pv := igDMParticipantView{
 			IGSID: part.IGSID,
@@ -113,20 +239,29 @@ func (s *Server) handleIGDMListThreads(ctx context.Context, call Call) (Reply, e
 			pv.Username = &u
 		}
 
-		// Fetch messages internally only to compute last_user_message_at and window;
-		// message text is NEVER returned by ig_dm_list_threads.
-		detail, dErr := client.GetConversation(ctx, conv.ID, 50)
-		if dErr != nil {
-			return nil, s.handleIGCallError(ctx, acct, dErr)
-		}
 		lastUserAt := latestUserMessageAt(detail.Messages, acct.MetaUserID)
 		w := dmwindow.Evaluate(lastUserAt, now)
 
+		threadSenderSource := ""
+		if listFallback || detailFallback {
+			anyFallback = true
+			if detail.SenderSource == instagram.DMSenderSourceWebhooks {
+				threadSenderSource = instagram.DMSenderSourceWebhooks
+				anyWebhooks = true
+			} else if detail.SenderSource == instagram.DMSenderSourceAPI && part.IGSID != "" {
+				threadSenderSource = instagram.DMSenderSourceAPI
+			} else {
+				threadSenderSource = instagram.DMSenderSourceUnavailable
+				anyUnavailable = true
+			}
+		}
+
 		summary := igDMThreadSummary{
-			ThreadID:    conv.ID,
-			Participant: pv,
-			UpdatedAt:   conv.UpdatedAt.UTC().Format(time.RFC3339),
-			Window:      makeIGDMWindowView(w),
+			ThreadID:     conv.ID,
+			Participant:  pv,
+			UpdatedAt:    conv.UpdatedAt.UTC().Format(time.RFC3339),
+			Window:       makeIGDMWindowView(w),
+			SenderSource: threadSenderSource,
 		}
 		if w.HasUserMessage {
 			summary.LastUserMessageAt = lastUserAt.UTC().Format(time.RFC3339)
@@ -139,9 +274,26 @@ func (s *Server) handleIGDMListThreads(ctx context.Context, call Call) (Reply, e
 		nextCursor = tools.EncodeIGCursor(domain.AccountID(acct.ID), page.After)
 	}
 
+	outSenderSource := ""
+	if anyFallback {
+		switch {
+		case anyWebhooks && !anyUnavailable:
+			outSenderSource = instagram.DMSenderSourceWebhooks
+		case anyUnavailable:
+			if anyWebhooks {
+				outSenderSource = instagram.DMSenderSourceWebhooks
+			} else {
+				outSenderSource = instagram.DMSenderSourceUnavailable
+			}
+		default:
+			outSenderSource = instagram.DMSenderSourceAPI
+		}
+	}
+
 	out := igDMListThreadsOutput{
-		Threads:    threads,
-		NextCursor: nextCursor,
+		Threads:      threads,
+		NextCursor:   nextCursor,
+		SenderSource: outSenderSource,
 	}
 
 	var b strings.Builder
@@ -155,6 +307,9 @@ func (s *Server) handleIGDMListThreads(ctx context.Context, call Call) (Reply, e
 	}
 	if nextCursor != "" {
 		_, _ = fmt.Fprintf(&b, "\nnext_cursor=%s", nextCursor)
+	}
+	if outSenderSource != "" {
+		_, _ = fmt.Fprintf(&b, "\nsender_source=%s", outSenderSource)
 	}
 
 	return Result{
@@ -173,9 +328,10 @@ type igDMMessageView struct {
 }
 
 type igDMGetThreadOutput struct {
-	ThreadID string            `json:"thread_id"`
-	Messages []igDMMessageView `json:"messages"`
-	Window   igDMWindowView    `json:"window"`
+	ThreadID     string            `json:"thread_id"`
+	Messages     []igDMMessageView `json:"messages"`
+	Window       igDMWindowView    `json:"window"`
+	SenderSource string            `json:"sender_source,omitempty"`
 }
 
 func (s *Server) handleIGDMGetThread(ctx context.Context, call Call) (Reply, error) {
@@ -195,6 +351,12 @@ func (s *Server) handleIGDMGetThread(ctx context.Context, call Call) (Reply, err
 		return nil, s.handleIGCallError(ctx, acct, err)
 	}
 
+	var outSenderSource string
+	if conv.SenderSource == instagram.DMSenderSourceUnavailable {
+		s.hydrateIGDMConversation(ctx, acct, &conv)
+		outSenderSource = conv.SenderSource
+	}
+
 	rawMsgs := append([]instagram.DMMessage(nil), conv.Messages...)
 	sort.SliceStable(rawMsgs, func(i, j int) bool {
 		return rawMsgs[i].At.After(rawMsgs[j].At)
@@ -203,7 +365,7 @@ func (s *Server) handleIGDMGetThread(ctx context.Context, call Call) (Reply, err
 	msgs := make([]igDMMessageView, 0, len(rawMsgs))
 	for _, m := range rawMsgs {
 		from := "user"
-		if m.FromID == acct.MetaUserID {
+		if m.FromID == acct.MetaUserID || (m.FromID == "" && m.ToID != "" && m.ToID != acct.MetaUserID) {
 			from = "business"
 		}
 		msgs = append(msgs, igDMMessageView{
@@ -218,15 +380,19 @@ func (s *Server) handleIGDMGetThread(ctx context.Context, call Call) (Reply, err
 	w := dmwindow.Evaluate(lastUserAt, s.now())
 
 	out := igDMGetThreadOutput{
-		ThreadID: conv.ID,
-		Messages: msgs,
-		Window:   makeIGDMWindowView(w),
+		ThreadID:     conv.ID,
+		Messages:     msgs,
+		Window:       makeIGDMWindowView(w),
+		SenderSource: outSenderSource,
 	}
 
 	var b strings.Builder
 	_, _ = fmt.Fprintf(&b, "Instagram DM thread %s (%d messages, standard_open=%t):", conv.ID, len(msgs), w.StandardOpen)
 	for _, m := range msgs {
 		_, _ = fmt.Fprintf(&b, "\n- id=%s from=%s at=%s text=%s", m.ID, m.From, m.At, wrapUntrustedText(m.Text.Text))
+	}
+	if outSenderSource != "" {
+		_, _ = fmt.Fprintf(&b, "\nsender_source=%s", outSenderSource)
 	}
 
 	return Result{
@@ -269,7 +435,9 @@ func latestUserMessage(msgs []instagram.DMMessage, acctMetaUserID string) (insta
 		found  bool
 	)
 	for _, m := range msgs {
-		if m.FromID != "" && m.FromID != acctMetaUserID {
+		isCustomer := (m.FromID != "" && m.FromID != acctMetaUserID) ||
+			(m.FromID == "" && m.ToID != "" && m.ToID == acctMetaUserID)
+		if isCustomer {
 			if !found || m.At.After(latest.At) {
 				latest = m
 				found = true
@@ -279,15 +447,19 @@ func latestUserMessage(msgs []instagram.DMMessage, acctMetaUserID string) (insta
 	return latest, found
 }
 
-func resolveDMThreadForSend(
+func (s *Server) resolveDMThreadForSend(
 	ctx context.Context,
 	client instagram.Client,
-	acctMetaUserID, threadID, recipientIGSID string,
+	acct accounts.Account,
+	threadID, recipientIGSID string,
 ) (conv instagram.Conversation, found bool, err error) {
 	if tid := strings.TrimSpace(threadID); tid != "" {
 		c, gErr := client.GetConversation(ctx, tid, 50)
 		if gErr != nil {
 			return instagram.Conversation{}, false, gErr
+		}
+		if c.SenderSource == instagram.DMSenderSourceUnavailable {
+			s.hydrateIGDMConversation(ctx, acct, &c)
 		}
 		return c, true, nil
 	}
@@ -297,21 +469,36 @@ func resolveDMThreadForSend(
 	}
 	after := ""
 	for pageNum := 0; pageNum < 20; pageNum++ {
-		page, lErr := client.ListConversations(ctx, acctMetaUserID, 25, after)
+		page, lErr := client.ListConversations(ctx, acct.MetaUserID, 25, after)
 		if lErr != nil {
 			return instagram.Conversation{}, false, lErr
 		}
 		for _, item := range page.Items {
+			matchedParticipant := false
 			for _, p := range item.Participants {
 				if strings.TrimSpace(p.IGSID) == recip {
-					detail, gErr := client.GetConversation(ctx, item.ID, 50)
-					if gErr != nil {
-						return instagram.Conversation{}, false, gErr
-					}
-					if len(detail.Participants) == 0 {
-						detail.Participants = item.Participants
-					}
+					matchedParticipant = true
+					break
+				}
+			}
+			if matchedParticipant || (len(item.Participants) == 0 && item.SenderSource == instagram.DMSenderSourceUnavailable) {
+				detail, gErr := client.GetConversation(ctx, item.ID, 50)
+				if gErr != nil {
+					return instagram.Conversation{}, false, gErr
+				}
+				if detail.SenderSource == instagram.DMSenderSourceUnavailable {
+					s.hydrateIGDMConversation(ctx, acct, &detail)
+				}
+				if len(detail.Participants) == 0 {
+					detail.Participants = item.Participants
+				}
+				if matchedParticipant {
 					return detail, true, nil
+				}
+				for _, p := range detail.Participants {
+					if strings.TrimSpace(p.IGSID) == recip {
+						return detail, true, nil
+					}
 				}
 			}
 		}
@@ -391,7 +578,7 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 		}
 
 		// Fetch thread BEFORE creating an operation to evaluate the messaging window (STORY-20-05).
-		conv, found, fetchErr := resolveDMThreadForSend(ctx, client, acct.MetaUserID, parsed.ThreadID, parsed.RecipientIGSID)
+		conv, found, fetchErr := s.resolveDMThreadForSend(ctx, client, acct, parsed.ThreadID, parsed.RecipientIGSID)
 		if fetchErr != nil {
 			return nil, s.handleIGCallError(ctx, acct, fetchErr)
 		}
@@ -547,7 +734,7 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 	}
 
 	// Re-resolve thread/recipient from call.Args to recompute canonical digest (Invariant I2).
-	conv, found, fetchErr := resolveDMThreadForSend(ctx, client, acct.MetaUserID, parsed.ThreadID, parsed.RecipientIGSID)
+	conv, found, fetchErr := s.resolveDMThreadForSend(ctx, client, acct, parsed.ThreadID, parsed.RecipientIGSID)
 	if fetchErr != nil {
 		return nil, s.handleIGCallError(ctx, acct, fetchErr)
 	}

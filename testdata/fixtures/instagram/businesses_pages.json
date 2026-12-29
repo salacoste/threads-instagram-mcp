@@ -1,0 +1,47 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-24-05 / FR-220 synthesized Meta Business Manager /me/businesses, owned_pages, and client_pages discovery fixture",
+  "_redacted": true,
+  "_endpoint": "ig_businesses_pages",
+  "_status": 200,
+  "_note": "Synthesized Business Manager discovery payload covering owned_pages and client_pages (including missing page access_token).",
+  "body": {
+    "businesses": {
+      "data": [
+        {
+          "id": "biz_100001",
+          "name": "Metafake Agency BM"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "BIZ_BEFORE_1",
+          "after": "BIZ_AFTER_1"
+        }
+      }
+    },
+    "owned_pages": {
+      "data": [
+        {
+          "id": "109876543210101",
+          "name": "BM Owned Page 1",
+          "access_token": "FAKE_PAGE_TOK_BM_0101",
+          "instagram_business_account": {
+            "id": "17841400000020001"
+          }
+        }
+      ]
+    },
+    "client_pages": {
+      "data": [
+        {
+          "id": "109876543210102",
+          "name": "BM Client Page Missing Token",
+          "instagram_business_account": {
+            "id": "17841400000020002"
+          }
+        }
+      ]
+    }
+  }
+}

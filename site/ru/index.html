@@ -47,7 +47,7 @@
       "inLanguage": "ru",
       "codeRepository": "https://github.com/salacoste/threads-instagram-mcp",
       "downloadUrl": "https://github.com/salacoste/threads-instagram-mcp/releases",
-      "softwareVersion": "1.0.3",
+      "softwareVersion": "1.1.0",
       "operatingSystem": "macOS, Linux, Windows",
       "applicationCategory": "DeveloperApplication",
       "programmingLanguage": "Go",
@@ -100,16 +100,17 @@
     <section class="hero">
       <div class="site-container hero__grid">
         <div>
-          <p class="hero__eyebrow">v1.0.3 · MIT · Go 1.27 · MCP 2026-07-28 и 2025-11-25</p>
+          <p class="hero__eyebrow">v1.1.0 · MIT · Go 1.27 · MCP 2026-07-28 и 2025-11-25</p>
           <h1 class="hero__title">Безопасная ИИ-публикация для Threads и Instagram.</h1>
           <p class="hero__sub">
-            Локальный сервер Model Context Protocol для API Meta Threads и Instagram.
+            Локальный сервер Model Context Protocol для API Meta Threads и Instagram:
+            55 MCP-инструментов, 6 промптов и 6 ресурсов (включая <code>platform-limits</code>).
             Подключайте Claude Desktop, Claude Code, Cursor, VS Code, Codex CLI или ChatGPT
             с криптографическим подтверждением от человека, защитой от дублей и хранилищем AES-256-GCM.
           </p>
           <div class="hero__ctas">
             <a class="tk-btn tk-btn--inverse" href="#install">Быстрый старт</a>
-            <a class="tk-btn tk-btn--light" href="#tools">Все 43 инструмента</a>
+            <a class="tk-btn tk-btn--light" href="#tools">Все 55 инструментов</a>
             <a class="hero__link" href="https://github.com/salacoste/threads-instagram-mcp" target="_blank" rel="noopener noreferrer">GitHub &rarr;</a>
           </div>
         </div>
@@ -148,7 +149,7 @@
             <pre class="hero-sim__pre"><code>{
   "op_id": "op_01J9X7M4K2P8Q",
   "account": "@acme_dev",
-  "text": "Выпуск v1.0.3 с FSM без дубликатов.",
+  "text": "Выпуск v1.1.0 с FSM без дубликатов.",
   "payload_digest": "sha256:9f4b...c81e",
   "meta_api_touched": false
 }</code></pre>
@@ -214,16 +215,16 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
     <div class="site-container">
       <dl class="stats">
         <div class="stat">
-          <dt class="stat__label">MCP-инструментов в 10 наборах</dt>
-          <dd class="stat__value">43</dd>
+          <dt class="stat__label">MCP-инструментов в 15 наборах</dt>
+          <dd class="stat__value">55</dd>
+        </div>
+        <div class="stat">
+          <dt class="stat__label">MCP-промптов и ресурс platform-limits</dt>
+          <dd class="stat__value">6</dd>
         </div>
         <div class="stat">
           <dt class="stat__label">встроенных проверок doctor</dt>
           <dd class="stat__value">39</dd>
-        </div>
-        <div class="stat">
-          <dt class="stat__label">проверенных тестов (SQLite + PG 17)</dt>
-          <dd class="stat__value">1 057</dd>
         </div>
         <div class="stat">
           <dt class="stat__label">статический бинарник Go 1.27</dt>
@@ -246,38 +247,39 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         <h2 class="section__title">Четыре направления, один отказобезопасный сервер</h2>
         <p class="section__lead">
           Включайте весь набор или ограничьте сервер флагом <code>--readonly</code> и отдельными наборами инструментов.
-          Все направления используют единый шлюз подтверждения, хранилище ключей, FSM и цепочку аудита.
+          Включает <strong>6 MCP-промптов</strong> и ресурс <code>threads-instagram-mcp://platform-limits</code>
+          с единым шлюзом подтверждения, хранилищем ключей, FSM и цепочкой аудита.
         </p>
 
         <div class="family-grid">
           <a class="family-card" href="#tools" data-jump-surface="threads">
-            <p class="family-card__tag">Threads API · 18 инструментов</p>
+            <p class="family-card__tag">Threads API · 20 инструментов</p>
             <h3 class="family-card__name">Публикация и модерация в Threads</h3>
             <p class="family-card__desc">
-              Одиночные посты, карусели, цепочки постов, цитаты, репосты, опросы, GIF,
-              текстовые спойлеры, модерация ответов, статистика, поиск по ключевым словам и вебхук-входящие.
+              Одиночные посты, карусели, цепочки, опросы, GIF, спойлеры, кросс-репост в IG,
+              гео-ограничения, поиск профилей и локаций, ключевые слова и вебхук-входящие.
+            </p>
+            <span class="family-card__go">Показать 20 инструментов &rarr;</span>
+          </a>
+
+          <a class="family-card family-card--ig" href="#tools" data-jump-surface="instagram">
+            <p class="family-card__tag">Instagram API · 18 инструментов</p>
+            <h3 class="family-card__name">Медиа и discovery Instagram</h3>
+            <p class="family-card__desc">
+              3 профиля авторизации, Trial Reels, коллаборации, планировщик, Business Discovery,
+              хештеги (лимит 30/7д), упоминания, параллельная аналитика Reels/демографии и модерация.
             </p>
             <span class="family-card__go">Показать 18 инструментов &rarr;</span>
           </a>
 
-          <a class="family-card family-card--ig" href="#tools" data-jump-surface="instagram">
-            <p class="family-card__tag">Instagram API · 9 инструментов</p>
-            <h3 class="family-card__name">Медиа и комментарии Instagram</h3>
-            <p class="family-card__desc">
-              3 профиля авторизации (<code>unified</code>, <code>fb_login_page</code>, <code>ig_login</code>),
-              фото, смешанные карусели 2&ndash;20 элементов, видео, Reels, Stories, модерация комментариев и аналитика.
-            </p>
-            <span class="family-card__go">Показать 9 инструментов &rarr;</span>
-          </a>
-
           <a class="family-card family-card--dm" href="#tools" data-jump-surface="ig-dm">
-            <p class="family-card__tag">Instagram DMs · 3 инструмента</p>
+            <p class="family-card__tag">Instagram DMs · 4 инструмента</p>
             <h3 class="family-card__name">Личные сообщения по правилам Meta</h3>
             <p class="family-card__desc">
-              Отключено по умолчанию (<code>--enable-ig-dm</code>); контролирует 24-часовые окна
-              ответа клиенту и опциональные 7-дневные окна <code>HUMAN_AGENT</code> с лимитом 2 зап./с.
+              Отключено по умолчанию (<code>--enable-ig-dm</code>); 24-часовые окна, 7-дневный
+              тег <code>HUMAN_AGENT</code> и 7-дневный <code>ig_private_reply</code> (comment-to-DM) с лимитом 2 зап./с.
             </p>
-            <span class="family-card__go">Показать 3 инструмента &rarr;</span>
+            <span class="family-card__go">Показать 4 инструмента &rarr;</span>
           </a>
 
           <a class="family-card family-card--ops" href="#tools" data-jump-surface="ops">
@@ -293,10 +295,10 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
       </div>
     </section>
 
-    <!-- 4 · Interactive 43-Tool Catalog Explorer -->
+    <!-- 4 · Interactive 55-Tool Catalog Explorer -->
     <section class="section section--muted" id="tools">
       <div class="site-container" data-tool-catalog>
-        <h2 class="section__title">Интерактивный каталог из 43 инструментов</h2>
+        <h2 class="section__title">Интерактивный каталог из 55 инструментов</h2>
         <p class="section__lead">
           Каждый MCP-инструмент имеет явный класс безопасности (<code>read</code>, <code>local</code>,
           <code>write</code> или <code>destructive</code>) и входит в отключаемый набор инструментов.
@@ -306,15 +308,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         <div class="catalog-controls">
           <div class="catalog-row">
             <div class="pill-group" role="group" aria-label="Фильтр по платформе">
-              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Все (43)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="threads" aria-pressed="false">Threads (18)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (9)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="ig-dm" aria-pressed="false">IG DMs (3)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Все (55)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="threads" aria-pressed="false">Threads (20)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (18)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="ig-dm" aria-pressed="false">IG DMs (4)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="ops" aria-pressed="false">Ops и Vault (13)</button>
             </div>
 
             <div class="catalog-search-wrap">
-              <input type="search" class="tk-input" data-tool-search placeholder="Поиск инструментов, наборов или действий..." aria-label="Поиск среди 43 MCP-инструментов">
+              <input type="search" class="tk-input" data-tool-search placeholder="Поиск инструментов, наборов или действий..." aria-label="Поиск среди 55 MCP-инструментов">
             </div>
           </div>
 
@@ -327,7 +329,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <button type="button" class="tk-pill-btn tk-pill-btn--subtle" data-filter-class="destructive" aria-pressed="false">destructive</button>
             </div>
 
-            <span class="catalog-count" data-tool-count data-count-template="Показано {shown} из {total} инструментов" aria-live="polite">Показано 43 из 43 инструментов</span>
+            <span class="catalog-count" data-tool-count data-count-template="Показано {shown} из {total} инструментов" aria-live="polite">Показано 55 из 55 инструментов</span>
           </div>
         </div>
 
@@ -383,7 +385,25 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <span class="tool-card__name">threads_search</span>
               <span class="tk-badge tk-badge--read">read</span>
             </div>
-            <p class="tool-card__desc">Поиск публичных постов Threads по ключевому слову или тегу с сортировкой по популярности или дате.</p>
+            <p class="tool-card__desc">Поиск публичных постов Threads по ключевому слову или тегу с детектором сужения области до собственных постов.</p>
+            <span class="tool-card__set">threads.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="threads" data-class="read" data-search="threads_lookup_profile threads.read read public profile lookup posts профиль поиск">
+            <div class="tool-card__top">
+              <span class="tool-card__name">threads_lookup_profile</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Поиск публичного профиля Threads по имени пользователя и пагинация его недавних постов.</p>
+            <span class="tool-card__set">threads.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="threads" data-class="read" data-search="threads_search_locations threads.read read location search geo coordinates локации геопоиск">
+            <div class="tool-card__top">
+              <span class="tool-card__name">threads_search_locations</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Поиск локаций Threads по запросу или координатам либо получение конкретной локации по ID с учётом квот.</p>
             <span class="tool-card__set">threads.read</span>
           </article>
 
@@ -414,12 +434,12 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">insights</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="threads" data-class="write" data-search="threads_post threads.write write publish carousel poll gif spoiler quote публикация">
+          <article class="tool-card" data-tool-card data-surface="threads" data-class="write" data-search="threads_post threads.write write publish carousel poll gif spoiler quote crossreshare geo-gating публикация">
             <div class="tool-card__top">
               <span class="tool-card__name">threads_post</span>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
-            <p class="tool-card__desc">Опубликовать подтверждённый человеком пост в Threads, карусель, цитату, опрос, GIF или спойлер (сразу или по расписанию).</p>
+            <p class="tool-card__desc">Опубликовать подтверждённый человеком пост, карусель, цитату, опрос, GIF, спойлер, кросс-репост в IG или гео-пост.</p>
             <span class="tool-card__set">threads.write</span>
           </article>
 
@@ -495,13 +515,22 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">threads.delete</span>
           </article>
 
-          <!-- Instagram (9) -->
+          <!-- Instagram (18) -->
           <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_me ig.read read profile instagram account профиль инстаграм">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_me</span>
               <span class="tk-badge tk-badge--read">read</span>
             </div>
             <p class="tool-card__desc">Получить данные подключённого аккаунта Instagram Business или Creator и активный профиль авторизации.</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_media ig.read read single media story fallback медиа пост">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_get_media</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Получить метаданные отдельного объекта Instagram по ID с автоматическим fallback для полей Stories.</p>
             <span class="tool-card__set">ig.read</span>
           </article>
 
@@ -514,12 +543,57 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ig.read</span>
           </article>
 
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_business_discovery ig.read read competitor public profile lookup конкуренты профиль">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_business_discovery</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Просмотр публичных профилей Instagram Business/Creator и их недавних постов через Business Discovery (<code>fb_login_page</code> / <code>unified</code>).</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_search_hashtag ig.read read hashtag lookup nfc 30 7d quota хештег поиск">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_search_hashtag</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Найти ID хештега Instagram (Unicode NFC) в рамках скользящего лимита Meta — 30 уникальных хештегов за 7 дней.</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_hashtag_media ig.read read hashtag top recent media хештег медиа">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_get_hashtag_media</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Получить популярные или недавние публичные публикации Instagram по ID хештега (<code>fb_login_page</code> / <code>unified</code>).</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_list_mentions ig.read read tags mentioned media comment отметки упоминания">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_list_mentions</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Список публикаций с отметкой аккаунта или просмотр конкретного упомянутого поста и комментария.</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_list_collab_invites ig.read read collaborations invites pending коллаборации приглашения">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_list_collab_invites</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Список ожидающих приглашений на соавторство (collabs) в Instagram с курсорной пагинацией.</p>
+            <span class="tool-card__set">ig.read</span>
+          </article>
+
           <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_quota ig.read read content publishing limit квота">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_get_quota</span>
               <span class="tk-badge tk-badge--read">read</span>
             </div>
-            <p class="tool-card__desc">Проверить скользящую 24-часовую квоту публикаций Instagram и её верхний предел.</p>
+            <p class="tool-card__desc">Проверить скользящую 24-часовую квоту публикаций Instagram и бюджет 30/7д по хештегам.</p>
             <span class="tool-card__set">ig.read</span>
           </article>
 
@@ -532,30 +606,39 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ig.read</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_insights ig.insights read analytics reach impressions статистика охваты">
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="read" data-search="ig_get_insights ig.insights read analytics reach views reels demographics статистика охваты">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_get_insights</span>
               <span class="tk-badge tk-badge--read">read</span>
             </div>
-            <p class="tool-card__desc">Получить аналитику Instagram на уровне аккаунта или медиа (охваты, просмотры, лайки, сохранения, репосты).</p>
+            <p class="tool-card__desc">Отказоустойчивая параллельная аналитика Instagram (метрики Reels, демография аудитории, разбивки, просмотры, охваты).</p>
             <span class="tool-card__set">ig.insights</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_publish ig.write write image carousel video reels stories публикация">
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_publish ig.write write image carousel video reels stories trial collaborators schedule_at dry_run публикация">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_publish</span>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
-            <p class="tool-card__desc">Опубликовать проверенные фото, карусели из 2&ndash;20 элементов, видео, Reels или Stories через надёжный FSM.</p>
+            <p class="tool-card__desc">Публикация и планирование (<code>schedule_at</code>): фото, карусели 2&ndash;20, Trial Reels, соавторы, теги и Stories с поддержкой <code>dry_run</code>.</p>
             <span class="tool-card__set">ig.write</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_reply_comment ig.write write comment reply ответить комментарий">
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_reply_comment ig.write write comment reply dry_run ответить комментарий">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_reply_comment</span>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
-            <p class="tool-card__desc">Отправить подтверждённый человеком ответ на комментарий в Instagram.</p>
+            <p class="tool-card__desc">Отправить подтверждённый человеком ответ на комментарий в Instagram (с опциональным <code>dry_run</code>).</p>
+            <span class="tool-card__set">ig.write</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_respond_collab_invite ig.write write collaboration accept decline dry_run коллаборация принять отклонить">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_respond_collab_invite</span>
+              <span class="tk-badge tk-badge--write">write</span>
+            </div>
+            <p class="tool-card__desc">Принять или отклонить приглашение на соавторство в Instagram после подтверждения человеком.</p>
             <span class="tool-card__set">ig.write</span>
           </article>
 
@@ -568,6 +651,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ig.moderation</span>
           </article>
 
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_toggle_comments ig.moderation write enable disable comments media dry_run включить отключить комментарии">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_toggle_comments</span>
+              <span class="tk-badge tk-badge--write">write</span>
+            </div>
+            <p class="tool-card__desc">Включить или отключить комментарии под публикацией Instagram после подтверждения человеком.</p>
+            <span class="tool-card__set">ig.moderation</span>
+          </article>
+
           <article class="tool-card" data-tool-card data-surface="instagram" data-class="destructive" data-search="ig_delete_comment ig.delete destructive remove comment удалить комментарий">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_delete_comment</span>
@@ -577,7 +669,16 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ig.delete</span>
           </article>
 
-          <!-- Instagram DMs (3) -->
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="destructive" data-search="ig_delete_media ig.delete destructive remove post media u35 удалить публикацию">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_delete_media</span>
+              <span class="tk-badge tk-badge--destructive">destructive</span>
+            </div>
+            <p class="tool-card__desc">Безвозвратно удалить публикацию Instagram с живым подтверждением и проверкой U35 после ошибки.</p>
+            <span class="tool-card__set">ig.delete</span>
+          </article>
+
+          <!-- Instagram DMs (4) -->
           <article class="tool-card" data-tool-card data-surface="ig-dm" data-class="read" data-search="ig_dm_list_threads ig.dm read direct messages conversations диалоги директ">
             <div class="tool-card__top">
               <span class="tool-card__name">ig_dm_list_threads</span>
@@ -602,6 +703,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
             <p class="tool-card__desc">Отправить подтверждённый ответ в DM в рамках 24-часового клиентского или 7-дневного окна <code>HUMAN_AGENT</code>.</p>
+            <span class="tool-card__set">ig.dm</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ig-dm" data-class="write" data-search="ig_private_reply ig.dm write comment-to-dm 7d direct message dry_run личный ответ комментарий">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_private_reply</span>
+              <span class="tk-badge tk-badge--write">write</span>
+            </div>
+            <p class="tool-card__desc">Отправить одноразовый личный ответ в DM на комментарий в Instagram в течение 7 дней (<code>--enable-ig-dm</code>).</p>
             <span class="tool-card__set">ig.dm</span>
           </article>
 
@@ -725,7 +835,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         </div>
 
         <p class="catalog-empty" data-tool-empty hidden>
-          Нет инструментов по заданным фильтрам. Очистите строку поиска или выберите «Все (43)».
+          Нет инструментов по заданным фильтрам. Очистите строку поиска или выберите «Все (55)».
         </p>
       </div>
     </section>
@@ -962,7 +1072,7 @@ threads-instagram-mcp --version</code></pre>
                   <span>sh · Docker</span>
                   <button type="button" class="copy-btn" data-copy-label="Копировать" data-copied-label="Скопировано!">Копировать</button>
                 </div>
-                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.0.3 serve --mode=local</code></pre>
+                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.1.0 serve --mode=local</code></pre>
               </div>
             </div>
 
@@ -1228,6 +1338,12 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
             <p>Опциональный флаг <code>--enable-ig-dm</code>, матрица политик, разрешения Advanced Access, окна 24ч и 7д <code>HUMAN_AGENT</code> и лимиты скорости.</p>
             <span class="doc-card__meta">docs/guides/instagram-dms.ru.md &rarr;</span>
           </a>
+
+          <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/meta-app-review.ru.md" target="_blank" rel="noopener noreferrer">
+            <h3>Плейбук Meta App Review</h3>
+            <p>Матрица Standard и Advanced Access для 3 профилей IG, Business Verification, сценарий скринкаста из 7 шагов и шаблон для ревьюера.</p>
+            <span class="doc-card__meta">docs/meta-app-review.ru.md &rarr;</span>
+          </a>
         </div>
       </div>
     </section>
@@ -1242,7 +1358,7 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
         </p>
         <div class="cta-band__actions">
           <a class="tk-btn tk-btn--inverse" href="#install">Начать с npx или Homebrew</a>
-          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Скачать релиз v1.0.3 &rarr;</a>
+          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Скачать релиз v1.1.0 &rarr;</a>
         </div>
       </div>
     </section>

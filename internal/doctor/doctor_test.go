@@ -809,3 +809,164 @@ func TestRunner_ConfigSurfacesDryRunAndDisabledActions(t *testing.T) {
 		}
 	})
 }
+
+// T-30-04-3: doctor --check=app-review readiness probe across Threads & Instagram feature families.
+func TestRunner_AppReviewCheck(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC)
+	clk := testkit.FixedClock(now)
+
+	t.Run("no_accounts_warns", func(t *testing.T) {
+		tdb := testkit.NewDB(t, store.WithClock(clk))
+		r := doctor.New(doctor.Deps{
+			Clock:  clk,
+			Config: config.Config{Mode: "local", LogLevel: "info"},
+			DB:     tdb.DB,
+		})
+		rep := r.Run(ctx, "app-review")
+		if !rep.OK || !rep.HasWarnings || rep.ExitCode() != 0 {
+			t.Fatalf("expected warn-only exit 0, got OK=%v HasWarnings=%v exit=%d", rep.OK, rep.HasWarnings, rep.ExitCode())
+		}
+		if _, ok := findCheck(rep, doctor.CodeAppReviewScopeMissing); !ok {
+			t.Fatalf("expected %s, got %+v", doctor.CodeAppReviewScopeMissing, rep.Checks)
+		}
+	})
+
+	t.Run("pending_discovery_and_dm_warnings", func(t *testing.T) {
+		tdb := testkit.NewDB(t, store.WithClock(clk))
+		kek := testKEK(0x66)
+		tokStore := accounts.NewTokenStore(tdb.DB, secrets.NewEnvelope(kek), clk, obs.NewSecretRegistry())
+		acctReg := accounts.NewRegistry(tdb.DB, tokStore, clk, nil)
+
+		thAcct, err := acctReg.UpsertAccount(ctx, accounts.UpsertAccountParams{
+			PrincipalID: "local",
+			Platform:    accounts.PlatformThreads,
+			MetaUserID:  "th-1",
+			Handle:      "threads_user",
+			Status:      accounts.StatusActive,
+		})
+		if err != nil {
+			t.Fatalf("upsert threads: %v", err)
+		}
+		if err := tokStore.Put(ctx, accounts.Token{
+			AccountID: thAcct.ID,
+			Kind:      accounts.TokenKindLongLived,
+			Value:     "tok-th",
+			ExpiresAt: now.Add(30 * 24 * time.Hour),
+			Scopes:    []string{accounts.ScopeThreadsBasic},
+			Source:    accounts.TokenSourceOAuth,
+		}); err != nil {
+			t.Fatalf("put threads token: %v", err)
+		}
+
+		igAcct, err := acctReg.UpsertAccount(ctx, accounts.UpsertAccountParams{
+			PrincipalID: "local",
+			Platform:    accounts.PlatformInstagram,
+			MetaUserID:  "ig-1",
+			Handle:      "ig_user",
+			AuthProfile: string(domain.AuthIGLogin),
+			Status:      accounts.StatusActive,
+		})
+		if err != nil {
+			t.Fatalf("upsert ig: %v", err)
+		}
+		if err := tokStore.Put(ctx, accounts.Token{
+			AccountID: igAcct.ID,
+			Kind:      accounts.TokenKindLongLived,
+			Value:     "tok-ig",
+			ExpiresAt: now.Add(30 * 24 * time.Hour),
+			Scopes:    []string{"instagram_business_basic", "instagram_business_content_publish"},
+			Source:    accounts.TokenSourceOAuth,
+		}); err != nil {
+			t.Fatalf("put ig token: %v", err)
+		}
+
+		r := doctor.New(doctor.Deps{
+			Clock:  clk,
+			Config: config.Config{Mode: "local", LogLevel: "info"},
+			DB:     tdb.DB,
+		})
+		rep := r.Run(ctx, "app-review")
+		if !rep.OK || !rep.HasWarnings || rep.ExitCode() != 0 {
+			t.Fatalf("expected warn-only exit 0, got OK=%v HasWarnings=%v exit=%d checks=%+v",
+				rep.OK, rep.HasWarnings, rep.ExitCode(), rep.Checks)
+		}
+		for _, wantCode := range []string{
+			doctor.CodeAppReviewScopeMissing,
+			doctor.CodeAppReviewDiscoveryPending,
+			doctor.CodeAppReviewDMPending,
+		} {
+			if _, ok := findCheck(rep, wantCode); !ok {
+				t.Errorf("expected code %q in %+v", wantCode, rep.Checks)
+			}
+		}
+	})
+
+	t.Run("all_ready_with_debug_token_prober_and_check_filter", func(t *testing.T) {
+		tdb := testkit.NewDB(t, store.WithClock(clk))
+		kek := testKEK(0x77)
+		tokStore := accounts.NewTokenStore(tdb.DB, secrets.NewEnvelope(kek), clk, obs.NewSecretRegistry())
+		acctReg := accounts.NewRegistry(tdb.DB, tokStore, clk, nil)
+
+		if _, err := acctReg.UpsertAccount(ctx, accounts.UpsertAccountParams{
+			PrincipalID: "local",
+			Platform:    accounts.PlatformThreads,
+			MetaUserID:  "th-ok",
+			Handle:      "threads_ready",
+			Status:      accounts.StatusActive,
+		}); err != nil {
+			t.Fatalf("upsert threads: %v", err)
+		}
+		if _, err := acctReg.UpsertAccount(ctx, accounts.UpsertAccountParams{
+			PrincipalID: "local",
+			Platform:    accounts.PlatformInstagram,
+			MetaUserID:  "ig-ok",
+			Handle:      "ig_ready",
+			AuthProfile: string(domain.AuthFBLoginPage),
+			Status:      accounts.StatusActive,
+		}); err != nil {
+			t.Fatalf("upsert ig: %v", err)
+		}
+
+		prober := doctor.AppReviewScopeProbeFunc(func(_ context.Context, acct accounts.Account) ([]string, error) {
+			if acct.Platform == accounts.PlatformInstagram {
+				return []string{
+					"instagram_basic",
+					"instagram_content_publish",
+					"pages_show_list",
+					"instagram_manage_messages",
+					"human_agent",
+				}, nil
+			}
+			return []string{
+				accounts.ScopeThreadsBasic,
+				accounts.ScopeThreadsContentPublish,
+				"threads_profile_discovery",
+			}, nil
+		})
+
+		r := doctor.New(
+			doctor.Deps{
+				Clock: clk,
+				Config: config.Config{
+					Mode:     "local",
+					LogLevel: "info",
+					IGDM:     config.IGDM{Enabled: true, HumanAgentEnabled: true},
+				},
+				DB: tdb.DB,
+			},
+			doctor.WithCheckFilter("app-review"),
+			doctor.WithAppReviewProber(prober),
+		)
+
+		// Passing empty filter honors WithCheckFilter("app-review").
+		rep := r.Run(ctx, "")
+		if !rep.OK || rep.HasWarnings || rep.ExitCode() != 0 {
+			t.Fatalf("expected healthy app-review report, got OK=%v HasWarnings=%v checks=%+v",
+				rep.OK, rep.HasWarnings, rep.Checks)
+		}
+		if len(rep.Checks) != 1 || rep.Checks[0].Code != doctor.CodeAppReviewOK {
+			t.Fatalf("expected single %s check, got %+v", doctor.CodeAppReviewOK, rep.Checks)
+		}
+	})
+}

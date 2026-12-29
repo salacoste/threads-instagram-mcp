@@ -2,12 +2,13 @@ package tools
 
 // IGDMCatalog returns the Instagram Direct Messaging tool definitions in toolset ig.dm.
 // These entries are intentionally separate from Catalog() and MUST only be registered when
-// Config.IGDM.Enabled is true (STORY-20-02, FR-123 AC1, STORY-23-01).
+// Config.IGDM.Enabled is true (STORY-20-02, FR-123 AC1, STORY-23-01, STORY-30-01).
 func IGDMCatalog() []Entry {
 	return []Entry{
 		igDMGetThreadEntry(),
 		igDMListThreadsEntry(),
 		igDMSendEntry(),
+		DMProfileCatalogEntry(),
 		igPrivateReplyEntry(),
 	}
 }
@@ -143,7 +144,7 @@ func igDMSendEntry() Entry {
 			IdempotentHint:  false,
 			OpenWorldHint:   true,
 		},
-		Description: "Send an Instagram Direct Message reply inside an open reply window after human confirmation. Requires --enable-ig-dm.",
+		Description: "Send a text or rich Instagram Direct Message reply (optional quick_replies, reply_to_mid, reaction, or media_attachment) inside an open reply window after human confirmation. Requires --enable-ig-dm.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -152,9 +153,41 @@ func igDMSendEntry() Entry {
 				"recipient_igsid": map[string]any{"type": "string", "minLength": 1},
 				"text":            map[string]any{"type": "string", "minLength": 1, "maxLength": 1000},
 				"human_agent":     map[string]any{"type": "boolean"},
-				"dry_run":         map[string]any{"type": "boolean"},
+				"quick_replies": map[string]any{
+					"type":     "array",
+					"maxItems": MaxIGDMQuickReplies,
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"title":   map[string]any{"type": "string", "minLength": 1, "maxLength": MaxIGDMQuickReplyTitleRunes},
+							"payload": map[string]any{"type": "string", "minLength": 1},
+						},
+						"required":             []string{"title", "payload"},
+						"additionalProperties": false,
+					},
+				},
+				"reply_to_mid": map[string]any{"type": "string", "minLength": 1},
+				"reaction": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"action": map[string]any{"type": "string", "enum": []string{"react", "unreact"}},
+						"mid":    map[string]any{"type": "string", "minLength": 1},
+						"emoji":  map[string]any{"type": "string"},
+					},
+					"required":             []string{"action", "mid"},
+					"additionalProperties": false,
+				},
+				"media_attachment": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"type": map[string]any{"type": "string", "enum": []string{"image", "video", "audio"}},
+						"url":  map[string]any{"type": "string", "minLength": 1},
+					},
+					"required":             []string{"type", "url"},
+					"additionalProperties": false,
+				},
+				"dry_run": map[string]any{"type": "boolean"},
 			},
-			"required":             []string{"text"},
 			"additionalProperties": false,
 		},
 		OutputSchema: map[string]any{

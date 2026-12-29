@@ -14,6 +14,7 @@
         "ig_dm_get_thread",
         "ig_dm_list_threads",
         "ig_dm_send",
+        "ig_dm_set_profile",
         "ig_get_quota",
         "ig_list_media",
         "ig_me",

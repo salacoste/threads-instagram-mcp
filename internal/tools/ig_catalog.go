@@ -248,8 +248,19 @@ func igPublishEntry() Entry {
 					"maxItems": 2,
 					"items":    map[string]any{"type": "string"},
 				},
-				"schedule_at": map[string]any{"type": "string", "format": "date-time"},
-				"dry_run":     map[string]any{"type": "boolean"},
+				"audio_configuration": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"audio_id":     map[string]any{"type": "string", "minLength": 1},
+						"audio_volume": map[string]any{"type": "integer", "minimum": 0, "maximum": 100},
+						"video_volume": map[string]any{"type": "integer", "minimum": 0, "maximum": 100},
+					},
+					"required":             []string{"audio_id"},
+					"additionalProperties": false,
+				},
+				"first_comment": map[string]any{"type": "string", "minLength": 1, "maxLength": MaxIGFirstCommentLen},
+				"schedule_at":   map[string]any{"type": "string", "format": "date-time"},
+				"dry_run":       map[string]any{"type": "boolean"},
 			},
 			"required":             []string{"kind", "media"},
 			"additionalProperties": false,
@@ -262,9 +273,11 @@ func igPublishEntry() Entry {
 				"account":         map[string]any{"type": "string"},
 				"phase":           map[string]any{"type": "string"},
 				"confirm_channel": map[string]any{"type": "string"},
-				"media_id":        map[string]any{"type": "string"},
-				"permalink":       map[string]any{"type": "string"},
-				"approval_url":    map[string]any{"type": "string"},
+				"media_id":            map[string]any{"type": "string"},
+				"permalink":           map[string]any{"type": "string"},
+				"first_comment_id":    map[string]any{"type": "string"},
+				"first_comment_error": map[string]any{"type": "string"},
+				"approval_url":        map[string]any{"type": "string"},
 				"expires_at":      map[string]any{"type": "string"},
 				"scheduled_at":    map[string]any{"type": "string"},
 				"job_id":          map[string]any{"type": "string"},
@@ -1068,6 +1081,69 @@ func igRespondCollabInviteEntry() Entry {
 				},
 			},
 			"required":             []string{"phase"},
+			"additionalProperties": false,
+		},
+	}
+}
+
+func igSearchAudioEntry() Entry {
+	return Entry{
+		Name:    "ig_search_audio",
+		Toolset: "ig.read",
+		Class:   ClassRead,
+		Annotations: Annotations{
+			ReadOnlyHint:    true,
+			DestructiveHint: false,
+			IdempotentHint:  false,
+			OpenWorldHint:   true,
+		},
+		Description: "Search or browse trending Instagram Reels audio tracks (music or original_sound; requires Facebook Login or Unified auth profile). Track titles and artist names are wrapped as untrusted content.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"account":      map[string]any{"type": "string"},
+				"audio_type":   map[string]any{"type": "string", "enum": []string{"music", "original_sound"}},
+				"search_query": map[string]any{"type": "string"},
+				"limit":        map[string]any{"type": "integer", "minimum": 1, "maximum": MaxIGAudioSearchLimit},
+			},
+			"additionalProperties": false,
+		},
+		OutputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"audio_type":   map[string]any{"type": "string", "enum": []string{"music", "original_sound"}},
+				"search_query": map[string]any{"type": "string"},
+				"tracks": map[string]any{
+					"type": "array",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"id":          map[string]any{"type": "string"},
+							"audio_type":  map[string]any{"type": "string"},
+							"duration_ms": map[string]any{"type": "integer"},
+							"is_trending": map[string]any{"type": "boolean"},
+							"explicit":    map[string]any{"type": "boolean"},
+							"preview_url": map[string]any{"type": "string"},
+							"untrusted": map[string]any{
+								"type": "object",
+								"properties": map[string]any{
+									"untrusted":   map[string]any{"type": "boolean"},
+									"source":      map[string]any{"type": "string"},
+									"notice":      map[string]any{"type": "string"},
+									"title":       map[string]any{"type": "string"},
+									"artist_name": map[string]any{"type": "string"},
+								},
+								"required":             []string{"untrusted", "source", "notice"},
+								"additionalProperties": false,
+							},
+						},
+						"required":             []string{"id", "untrusted"},
+						"additionalProperties": false,
+					},
+				},
+				"next_cursor": map[string]any{"type": "string"},
+			},
+			"required":             []string{"audio_type", "tracks"},
 			"additionalProperties": false,
 		},
 	}

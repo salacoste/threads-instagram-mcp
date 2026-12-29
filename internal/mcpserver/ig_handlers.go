@@ -14,6 +14,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/media"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
 	"github.com/salacoste/threads-instagram-mcp/internal/ops"
+	"github.com/salacoste/threads-instagram-mcp/internal/publish"
 	"github.com/salacoste/threads-instagram-mcp/internal/tools"
 )
 
@@ -355,20 +356,22 @@ type igPublishPeekArgs struct {
 }
 
 type igPublishOutput struct {
-	OpID           string   `json:"op_id"`
-	Kind           string   `json:"kind,omitempty"`
-	Account        string   `json:"account,omitempty"`
-	Phase          string   `json:"phase"`
-	ConfirmChannel string   `json:"confirm_channel,omitempty"`
-	MediaID        string   `json:"media_id,omitempty"`
-	Permalink      string   `json:"permalink,omitempty"`
-	ApprovalURL    string   `json:"approval_url,omitempty"`
-	ExpiresAt      string   `json:"expires_at,omitempty"`
-	ScheduledAt    string   `json:"scheduled_at,omitempty"`
-	JobID          string   `json:"job_id,omitempty"`
-	PreviewText    string   `json:"preview_text,omitempty"`
-	PayloadDigest  string   `json:"payload_digest,omitempty"`
-	PlannedCalls   []string `json:"planned_calls,omitempty"`
+	OpID              string   `json:"op_id"`
+	Kind              string   `json:"kind,omitempty"`
+	Account           string   `json:"account,omitempty"`
+	Phase             string   `json:"phase"`
+	ConfirmChannel    string   `json:"confirm_channel,omitempty"`
+	MediaID           string   `json:"media_id,omitempty"`
+	Permalink         string   `json:"permalink,omitempty"`
+	FirstCommentID    string   `json:"first_comment_id,omitempty"`
+	FirstCommentError string   `json:"first_comment_error,omitempty"`
+	ApprovalURL       string   `json:"approval_url,omitempty"`
+	ExpiresAt         string   `json:"expires_at,omitempty"`
+	ScheduledAt       string   `json:"scheduled_at,omitempty"`
+	JobID             string   `json:"job_id,omitempty"`
+	PreviewText       string   `json:"preview_text,omitempty"`
+	PayloadDigest     string   `json:"payload_digest,omitempty"`
+	PlannedCalls      []string `json:"planned_calls,omitempty"`
 }
 
 type igPreviewItem struct {
@@ -399,6 +402,8 @@ type igPreview struct {
 	IsAIGenerated            bool                  `json:"is_ai_generated,omitempty"`
 	IsPaidPartnership        bool                  `json:"is_paid_partnership,omitempty"`
 	BrandedContentSponsorIDs []string              `json:"branded_content_sponsor_ids,omitempty"`
+	AudioConfiguration       *domain.IGAudioConfig `json:"audio_configuration,omitempty"`
+	FirstComment             string                `json:"first_comment,omitempty"`
 	ScheduleAt               string                `json:"schedule_at,omitempty"`
 }
 
@@ -460,6 +465,8 @@ func (s *Server) buildIGPreview(ctx context.Context, principal string, acct acco
 		IsAIGenerated:            intent.IsAIGenerated,
 		IsPaidPartnership:        intent.IsPaidPartnership,
 		BrandedContentSponsorIDs: intent.BrandedContentSponsorIDs,
+		AudioConfiguration:       intent.AudioConfiguration,
+		FirstComment:             intent.FirstComment,
 		ScheduleAt:               schedStr,
 	})
 	if err != nil {
@@ -525,7 +532,19 @@ func buildIGPlannedCalls(acct accounts.Account, intent domain.IGPostIntent) []st
 		}
 	}
 	calls = append(calls, fmt.Sprintf("POST /%s/media_publish", seg))
+	if intent.FirstComment != "" {
+		calls = append(calls, "POST /{media_id}/comments")
+	}
 	return calls
+}
+
+func hasIGScope(scopes []string, want string) bool {
+	for _, sc := range scopes {
+		if strings.EqualFold(strings.TrimSpace(sc), want) {
+			return true
+		}
+	}
+	return false
 }
 
 func collectIGIntentStagedIDs(intent domain.IGPostIntent) []string {
@@ -595,6 +614,43 @@ func (s *Server) handleIGPublish(ctx context.Context, call Call) (Reply, error) 
 			},
 			errs.WithHint("Connect via Facebook Login (fb_login_page) or Unified Meta Login (unified) to publish paid partnership or branded content."),
 		)
+	}
+
+	// STORY-30-03: Reels audio_configuration is not supported on ig_login.
+	if intent.AudioConfiguration != nil && domain.AuthProfile(acct.AuthProfile) == domain.AuthIGLogin {
+		return nil, errs.New(
+			errs.CodeUnsupportedProfile,
+			"audio_configuration is not supported on Instagram Login (ig_login) accounts",
+			errs.WithDetails{
+				"tool":         "ig_publish",
+				"account":      acct.Handle,
+				"auth_profile": acct.AuthProfile,
+				"field":        "audio_configuration",
+			},
+			errs.WithHint("Connect via Facebook Login (fb_login_page) or Unified Meta Login (unified) to publish Reels with audio_configuration."),
+		)
+	}
+
+	// STORY-30-03: Atomic first_comment requires comment management scope before confirmation.
+	if intent.FirstComment != "" {
+		reqScope := "instagram_manage_comments"
+		if domain.AuthProfile(acct.AuthProfile) == domain.AuthIGLogin {
+			reqScope = "instagram_business_manage_comments"
+		}
+		if !hasIGScope(acct.Scopes, reqScope) {
+			return nil, errs.New(
+				errs.CodeMissingScope,
+				fmt.Sprintf("first_comment requires permission %s on Instagram account @%s (%s)", reqScope, acct.Handle, acct.AuthProfile),
+				errs.WithDetails{
+					"tool":           "ig_publish",
+					"account":        acct.Handle,
+					"auth_profile":   acct.AuthProfile,
+					"field":          "first_comment",
+					"missing_scopes": []string{reqScope},
+				},
+				errs.WithHint(fmt.Sprintf("grant missing scope(s): %s", reqScope)),
+			)
+		}
 	}
 
 	digest, err := domain.PayloadDigest(intent)
@@ -877,15 +933,37 @@ func (s *Server) finishIGPublish(ctx context.Context, acct accounts.Account, int
 		return nil, execErr
 	}
 
+	out := igPublishOutput{
+		OpID:           finalOp.ID,
+		Kind:           string(intent.IGKind),
+		Account:        acct.Handle,
+		Phase:          string(finalOp.Phase),
+		ConfirmChannel: finalOp.ConfirmChannel,
+		MediaID:        finalOp.MediaID,
+		Permalink:      finalOp.Permalink,
+	}
+	if pubRes, ok := publish.ParseIGPublishResult(finalOp); ok {
+		out.FirstCommentID = pubRes.FirstCommentID
+		out.FirstCommentError = pubRes.FirstCommentError
+	}
+
+	var b strings.Builder
+	_, _ = fmt.Fprintf(&b, "Instagram %s operation %s %s", intent.IGKind, finalOp.ID, finalOp.Phase)
+	if finalOp.MediaID != "" {
+		_, _ = fmt.Fprintf(&b, " (media_id=%s)", finalOp.MediaID)
+	}
+	if finalOp.Permalink != "" {
+		_, _ = fmt.Fprintf(&b, "\npermalink: %s", finalOp.Permalink)
+	}
+	if out.FirstCommentID != "" {
+		_, _ = fmt.Fprintf(&b, "\nfirst_comment_id: %s", out.FirstCommentID)
+	}
+	if out.FirstCommentError != "" {
+		_, _ = fmt.Fprintf(&b, "\nfirst_comment_error: %s", out.FirstCommentError)
+	}
+
 	return Result{
-		Structured: igPublishOutput{
-			OpID:           finalOp.ID,
-			Kind:           string(intent.IGKind),
-			Account:        acct.Handle,
-			Phase:          string(finalOp.Phase),
-			ConfirmChannel: finalOp.ConfirmChannel,
-			MediaID:        finalOp.MediaID,
-			Permalink:      finalOp.Permalink,
-		},
+		Text:       b.String(),
+		Structured: out,
 	}, nil
 }

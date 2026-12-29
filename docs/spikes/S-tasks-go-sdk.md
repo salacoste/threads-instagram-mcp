@@ -26,3 +26,14 @@
 - `FR-122 AC1` is **not covered in this release**; existing `op_id` + `operation_get` + `threads-instagram-mcp://operations/{id}` resource semantics remain the canonical async contract (ADR-12).
 
 Decision: defer EPIC-19
+
+## 2026-12-29 Re-Check (`v1.3.0`)
+
+- **Live GitHub verification (`2026-12-29`):**
+  - Latest `modelcontextprotocol/go-sdk` release remains `v1.9.1` (published `2026-12-07`).
+  - Upstream issue [`modelcontextprotocol/go-sdk#626`](https://github.com/modelcontextprotocol/go-sdk/issues/626) (`SEP-1686 (experimental): Implement Tasks`) remains **open** (last updated `2026-12-10`), with no released minor shipping server-side MCP Tasks support.
+- **Production mitigations shipped:**
+  - `FR-218` (`notifications/progress` streaming during publish polling, shipped in `v1.1.0`).
+  - `FR-240` (3-phase scheduled container pre-creation, shipped in `v1.2.0`).
+  - Canonical `op_id` / `operation_get` / `threads-instagram-mcp://operations/{id}` async contract remains active and stable.
+- **Decision:** Keep `EPIC-19` deferred until `modelcontextprotocol/go-sdk` ships a stable minor closing `#626`.

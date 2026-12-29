@@ -224,3 +224,231 @@ func TestParseIGPrivateReplyArgs(t *testing.T) {
 		}
 	})
 }
+
+func TestParseIGDMSetProfile_Validation(t *testing.T) {
+	t.Run("valid-full", func(t *testing.T) {
+		intent, err := tools.ParseIGDMSetProfile(map[string]any{
+			"account": "creator",
+			"ice_breakers": []map[string]any{
+				{"question": "Shipping?", "payload": "SHIP"},
+				{"question": "Pricing?", "payload": "PRICE"},
+			},
+			"persistent_menu": []map[string]any{
+				{"type": "postback", "title": "Support", "payload": "SUPPORT"},
+				{"type": "web_url", "title": "Shop", "url": "https://example.com/shop"},
+			},
+			"clear":   []string{"ice_breakers"},
+			"dry_run": true,
+		})
+		if err != nil {
+			t.Fatalf("ParseIGDMSetProfile: %v", err)
+		}
+		if len(intent.IceBreakers) != 2 || len(intent.PersistentMenu) != 2 || len(intent.Clear) != 1 || !intent.DryRun {
+			t.Fatalf("unexpected intent: %+v", intent)
+		}
+	})
+
+	t.Run("5-ice-breakers-rejected", func(t *testing.T) {
+		ibs := make([]map[string]any, 5)
+		for i := range ibs {
+			ibs[i] = map[string]any{"question": "Q", "payload": "P"}
+		}
+		_, err := tools.ParseIGDMSetProfile(map[string]any{"ice_breakers": ibs})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument || e.Details["field"] != "ice_breakers" {
+			t.Fatalf("err = %v, want invalid_argument(ice_breakers)", err)
+		}
+	})
+
+	t.Run("4-persistent-menu-items-rejected", func(t *testing.T) {
+		items := make([]map[string]any, 4)
+		for i := range items {
+			items[i] = map[string]any{"type": "postback", "title": "T", "payload": "P"}
+		}
+		_, err := tools.ParseIGDMSetProfile(map[string]any{"persistent_menu": items})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument || e.Details["field"] != "persistent_menu" {
+			t.Fatalf("err = %v, want invalid_argument(persistent_menu)", err)
+		}
+	})
+
+	t.Run("web-url-http-rejected", func(t *testing.T) {
+		_, err := tools.ParseIGDMSetProfile(map[string]any{
+			"persistent_menu": []map[string]any{
+				{"type": "web_url", "title": "Insecure", "url": "http://example.com"},
+			},
+		})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument {
+			t.Fatalf("err = %v, want invalid_argument", err)
+		}
+	})
+
+	t.Run("postback-missing-payload-rejected", func(t *testing.T) {
+		_, err := tools.ParseIGDMSetProfile(map[string]any{
+			"persistent_menu": []map[string]any{
+				{"type": "postback", "title": "NoPayload"},
+			},
+		})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument {
+			t.Fatalf("err = %v, want invalid_argument", err)
+		}
+	})
+
+	t.Run("invalid-clear-field-rejected", func(t *testing.T) {
+		_, err := tools.ParseIGDMSetProfile(map[string]any{
+			"clear": []string{"unknown_field"},
+		})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument || e.Details["field"] != "clear" {
+			t.Fatalf("err = %v, want invalid_argument(clear)", err)
+		}
+	})
+
+	t.Run("empty-payload-rejected", func(t *testing.T) {
+		_, err := tools.ParseIGDMSetProfile(map[string]any{"account": "creator"})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument {
+			t.Fatalf("err = %v, want invalid_argument", err)
+		}
+	})
+
+	t.Run("catalog-entry-well-formed", func(t *testing.T) {
+		entry := tools.DMProfileCatalogEntry()
+		if entry.Name != "ig_dm_set_profile" || entry.Toolset != "ig.dm" || entry.Class != tools.ClassWrite {
+			t.Fatalf("unexpected catalog entry: %+v", entry)
+		}
+	})
+}
+
+func TestParseIGDMRichSend_Validation(t *testing.T) {
+	t.Run("13-quick-replies-and-20-rune-title-ok", func(t *testing.T) {
+		qrs := make([]map[string]any, 13)
+		for i := range qrs {
+			qrs[i] = map[string]any{
+				"title":   strings.Repeat("é", 20),
+				"payload": "P",
+			}
+		}
+		args, err := tools.ParseIGDMRichSend(map[string]any{
+			"recipient_igsid": "igsid_1",
+			"text":            "Choose one",
+			"quick_replies":   qrs,
+			"reply_to_mid":    "mid_prev",
+		})
+		if err != nil {
+			t.Fatalf("ParseIGDMRichSend: %v", err)
+		}
+		if len(args.QuickReplies) != 13 || args.ReplyToMID != "mid_prev" || !args.HasRichFields() {
+			t.Fatalf("unexpected args: %+v", args)
+		}
+	})
+
+	t.Run("14-quick-replies-rejected", func(t *testing.T) {
+		qrs := make([]map[string]any, 14)
+		for i := range qrs {
+			qrs[i] = map[string]any{"title": "Opt", "payload": "P"}
+		}
+		_, err := tools.ParseIGDMRichSend(map[string]any{
+			"recipient_igsid": "igsid_1",
+			"text":            "Too many",
+			"quick_replies":   qrs,
+		})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument || e.Details["field"] != "quick_replies" {
+			t.Fatalf("err = %v, want invalid_argument(quick_replies)", err)
+		}
+	})
+
+	t.Run("21-char-quick-reply-title-rejected", func(t *testing.T) {
+		_, err := tools.ParseIGDMRichSend(map[string]any{
+			"recipient_igsid": "igsid_1",
+			"text":            "Title too long",
+			"quick_replies": []map[string]any{
+				{"title": strings.Repeat("a", 21), "payload": "P"},
+			},
+		})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument || e.Details["field"] != "quick_replies" {
+			t.Fatalf("err = %v, want invalid_argument(quick_replies)", err)
+		}
+	})
+
+	t.Run("media-attachment-without-text-ok", func(t *testing.T) {
+		args, err := tools.ParseIGDMRichSend(map[string]any{
+			"recipient_igsid": "igsid_1",
+			"media_attachment": map[string]any{
+				"type": "image",
+				"url":  "https://cdn.example.com/photo.jpg",
+			},
+		})
+		if err != nil {
+			t.Fatalf("ParseIGDMRichSend(media only): %v", err)
+		}
+		if args.MediaAttachment == nil || args.MediaAttachment.Type != "image" {
+			t.Fatalf("unexpected media_attachment: %+v", args.MediaAttachment)
+		}
+	})
+
+	t.Run("media-attachment-http-rejected", func(t *testing.T) {
+		_, err := tools.ParseIGDMRichSend(map[string]any{
+			"recipient_igsid": "igsid_1",
+			"media_attachment": map[string]any{
+				"type": "image",
+				"url":  "http://127.0.0.1/secret.png",
+			},
+		})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument {
+			t.Fatalf("err = %v, want invalid_argument", err)
+		}
+	})
+
+	t.Run("reaction-without-text-ok", func(t *testing.T) {
+		args, err := tools.ParseIGDMRichSend(map[string]any{
+			"recipient_igsid": "igsid_1",
+			"reaction": map[string]any{
+				"action": "react",
+				"mid":    "mid_1",
+				"emoji":  "❤️",
+			},
+		})
+		if err != nil {
+			t.Fatalf("ParseIGDMRichSend(reaction): %v", err)
+		}
+		if args.Reaction == nil || args.Reaction.Action != "react" || args.Reaction.Emoji != "❤️" {
+			t.Fatalf("unexpected reaction: %+v", args.Reaction)
+		}
+	})
+
+	t.Run("reaction-react-missing-emoji-rejected", func(t *testing.T) {
+		_, err := tools.ParseIGDMRichSend(map[string]any{
+			"recipient_igsid": "igsid_1",
+			"reaction": map[string]any{
+				"action": "react",
+				"mid":    "mid_1",
+			},
+		})
+		e, ok := errs.As(err)
+		if !ok || e.Code != errs.CodeInvalidArgument || e.Details["field"] != "reaction.emoji" {
+			t.Fatalf("err = %v, want invalid_argument(reaction.emoji)", err)
+		}
+	})
+
+	t.Run("reaction-unreact-without-emoji-ok", func(t *testing.T) {
+		args, err := tools.ParseIGDMRichSend(map[string]any{
+			"recipient_igsid": "igsid_1",
+			"reaction": map[string]any{
+				"action": "unreact",
+				"mid":    "mid_1",
+			},
+		})
+		if err != nil {
+			t.Fatalf("ParseIGDMRichSend(unreact): %v", err)
+		}
+		if args.Reaction == nil || args.Reaction.Action != "unreact" {
+			t.Fatalf("unexpected reaction: %+v", args.Reaction)
+		}
+	})
+}

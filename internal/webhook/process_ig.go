@@ -12,7 +12,40 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/idgen"
 	"github.com/salacoste/threads-instagram-mcp/internal/inbox"
 	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
+	"github.com/salacoste/threads-instagram-mcp/internal/store"
 )
+
+type autoDMContextKey struct{}
+
+// WithAutoDMEvaluator attaches an optional AutoDMEvaluator to ctx for verified Instagram
+// comment webhook processing.
+func WithAutoDMEvaluator(ctx context.Context, eval *AutoDMEvaluator) context.Context {
+	if eval == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, autoDMContextKey{}, eval)
+}
+
+func autoDMFromContext(ctx context.Context) *AutoDMEvaluator {
+	if ctx == nil {
+		return nil
+	}
+	eval, _ := ctx.Value(autoDMContextKey{}).(*AutoDMEvaluator)
+	return eval
+}
+
+// NewProcessHandlerWithAutoDM wraps NewProcessHandler so verified Instagram comment
+// webhooks are evaluated by autoDM after X-Hub-Signature-256 HMAC verification has
+// already succeeded.
+func NewProcessHandlerWithAutoDM(deps ProcessDeps, autoDM *AutoDMEvaluator) jobs.Handler {
+	base := NewProcessHandler(deps)
+	if autoDM == nil {
+		return base
+	}
+	return func(ctx context.Context, rec jobs.Record) jobs.Result {
+		return base(WithAutoDMEvaluator(ctx, autoDM), rec)
+	}
+}
 
 func processInstagramWebhook(
 	ctx context.Context,
@@ -123,7 +156,40 @@ ON CONFLICT(account_id, kind, ref_id) DO NOTHING`,
 	if inserted > 0 && deps.Notify != nil {
 		deps.Notify.NotifyResourceUpdated(ctx, inbox.ResourceURI)
 	}
+
+	// Evaluate opt-in AutoDM rules on verified Instagram comment webhooks ONLY after
+	// X-Hub-Signature-256 HMAC verification (in NewPostHandler) and webhook_events commit.
+	if autoDM := autoDMFromContext(ctx); autoDM != nil {
+		if comments, cErr := ParseIGComments([]byte(payloadJSON)); cErr == nil && len(comments) > 0 {
+			for _, comment := range comments {
+				acctID, principalID, found, rErr := resolveIGAccountWithPrincipal(ctx, deps.DB, comment.AccountIGID)
+				if rErr != nil || !found {
+					continue
+				}
+				if _, evalErr := autoDM.EvaluateComment(ctx, eventID, principalID, acctID, comment); evalErr != nil {
+					slog.WarnContext(ctx, "webhook_autodm_eval_error", "event_id", eventID, "account_id", acctID, "err", evalErr)
+				}
+			}
+		}
+	}
 	return jobs.Done()
+}
+
+func resolveIGAccountWithPrincipal(ctx context.Context, db *store.DB, metaUserID string) (acctID, principalID string, found bool, err error) {
+	if db == nil || db.SQL() == nil || metaUserID == "" {
+		return "", "", false, nil
+	}
+	err = db.SQL().QueryRowContext(ctx,
+		`SELECT id, principal_id FROM accounts WHERE platform = ? AND meta_user_id = ? LIMIT 1`,
+		string(PlatformInstagram), metaUserID,
+	).Scan(&acctID, &principalID)
+	if err == nil && acctID != "" {
+		return acctID, principalID, true, nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", "", false, err
+	}
+	return "", "", false, nil
 }
 
 func resolveIGAccountTx(ctx context.Context, tx *sql.Tx, metaUserID string) (string, bool, error) {

@@ -49,16 +49,25 @@ var W4Tools = []string{
 	"ig_publish",
 }
 
-// DMTools lists the Instagram DM MCP tools (Wave 6 + Wave 7B) in canonical order.
+// DMTools lists the Instagram DM MCP tools (Wave 6 + Wave 7B + Wave 9) in canonical order.
 var DMTools = []string{
 	"ig_dm_get_thread",
 	"ig_dm_list_threads",
 	"ig_dm_send",
+	"ig_dm_set_profile",
 	"ig_private_reply",
 }
 
-// AllTools lists all Instagram MCP tools (Wave 4 + Wave 5 + Wave 6 + Wave 7B + Wave 8B) in canonical order.
+// AutoDMTools lists the opt-in Instagram Comment-to-DM webhook rule tools (Wave 9, double opt-in).
+var AutoDMTools = []string{
+	"ig_autodm_rule_list",
+	"ig_autodm_rule_set",
+}
+
+// AllTools lists all Instagram MCP tools (Wave 4 + Wave 5 + Wave 6 + Wave 7B + Wave 8B + Wave 9) in canonical order.
 var AllTools = []string{
+	"ig_autodm_rule_list",
+	"ig_autodm_rule_set",
 	"ig_batch_comment_actions",
 	"ig_business_discovery",
 	"ig_delete_comment",
@@ -66,6 +75,7 @@ var AllTools = []string{
 	"ig_dm_get_thread",
 	"ig_dm_list_threads",
 	"ig_dm_send",
+	"ig_dm_set_profile",
 	"ig_get_hashtag_media",
 	"ig_get_insights",
 	"ig_get_media",
@@ -80,6 +90,7 @@ var AllTools = []string{
 	"ig_publish",
 	"ig_reply_comment",
 	"ig_respond_collab_invite",
+	"ig_search_audio",
 	"ig_search_hashtag",
 	"ig_toggle_comments",
 }
@@ -124,10 +135,14 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_dm_list_threads":       {"instagram_business_basic", "instagram_business_manage_messages"},
 				"ig_dm_get_thread":         {"instagram_business_basic", "instagram_business_manage_messages"},
 				"ig_dm_send":               {"instagram_business_basic", "instagram_business_manage_messages"},
+				"ig_dm_set_profile":        {"instagram_business_basic", "instagram_business_manage_messages"},
 				"ig_private_reply":         {"instagram_business_basic", "instagram_business_manage_comments", "instagram_business_manage_messages"},
+				"ig_autodm_rule_list":      {"instagram_business_basic", "instagram_business_manage_comments", "instagram_business_manage_messages"},
+				"ig_autodm_rule_set":       {"instagram_business_basic", "instagram_business_manage_comments", "instagram_business_manage_messages"},
 			},
 			UnsupportedTools: map[string]string{
 				"ig_business_discovery": "ig_business_discovery is not supported on Instagram Login (ig_login); connect via Facebook Login (fb_login_page) or Unified (unified) auth profile",
+				"ig_search_audio":       "ig_search_audio is not supported on Instagram Login (ig_login); connect via Facebook Login (fb_login_page) or Unified (unified) auth profile",
 				"ig_search_hashtag":     "ig_search_hashtag is not supported on Instagram Login (ig_login); connect via Facebook Login (fb_login_page) or Unified (unified) auth profile",
 				"ig_get_hashtag_media":  "ig_get_hashtag_media is not supported on Instagram Login (ig_login); connect via Facebook Login (fb_login_page) or Unified (unified) auth profile",
 			},
@@ -143,6 +158,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_get_media":             {"instagram_basic", "pages_show_list"},
 				"ig_get_quota":             {"instagram_basic", "pages_show_list"},
 				"ig_business_discovery":    {"instagram_basic", "pages_show_list"},
+				"ig_search_audio":          {"instagram_basic", "pages_show_list"},
 				"ig_search_hashtag":        {"instagram_basic", "pages_show_list"},
 				"ig_get_hashtag_media":     {"instagram_basic", "pages_show_list"},
 				"ig_list_collab_invites":   {"instagram_basic", "pages_show_list"},
@@ -160,7 +176,10 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_dm_list_threads":       {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
 				"ig_dm_get_thread":         {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
 				"ig_dm_send":               {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
+				"ig_dm_set_profile":        {"instagram_basic", "instagram_manage_messages", "pages_show_list"},
 				"ig_private_reply":         {"instagram_basic", "instagram_manage_comments", "instagram_manage_messages", "pages_show_list"},
+				"ig_autodm_rule_list":      {"instagram_basic", "instagram_manage_comments", "instagram_manage_messages", "pages_show_list"},
+				"ig_autodm_rule_set":       {"instagram_basic", "instagram_manage_comments", "instagram_manage_messages", "pages_show_list"},
 			},
 		},
 		domain.AuthUnified: {
@@ -174,6 +193,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_get_media":             {"instagram_basic"},
 				"ig_get_quota":             {"instagram_basic"},
 				"ig_business_discovery":    {"instagram_basic"},
+				"ig_search_audio":          {"instagram_basic"},
 				"ig_search_hashtag":        {"instagram_basic"},
 				"ig_get_hashtag_media":     {"instagram_basic"},
 				"ig_list_collab_invites":   {"instagram_basic"},
@@ -191,7 +211,10 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_dm_list_threads":       {"instagram_basic", "instagram_manage_messages"},
 				"ig_dm_get_thread":         {"instagram_basic", "instagram_manage_messages"},
 				"ig_dm_send":               {"instagram_basic", "instagram_manage_messages"},
+				"ig_dm_set_profile":        {"instagram_basic", "instagram_manage_messages"},
 				"ig_private_reply":         {"instagram_basic", "instagram_manage_comments", "instagram_manage_messages"},
+				"ig_autodm_rule_list":      {"instagram_basic", "instagram_manage_comments", "instagram_manage_messages"},
+				"ig_autodm_rule_set":       {"instagram_basic", "instagram_manage_comments", "instagram_manage_messages"},
 			},
 		},
 	}

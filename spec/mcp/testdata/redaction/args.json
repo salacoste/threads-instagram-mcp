@@ -49,6 +49,9 @@
   },
   "ig_list_mentions": {},
   "ig_me": {},
+  "ig_search_audio": {
+    "audio_type": "music"
+  },
   "ig_search_hashtag": {
     "q": "photography"
   },

@@ -3404,6 +3404,29 @@
         "alt_text": {
           "type": "string"
         },
+        "audio_configuration": {
+          "additionalProperties": false,
+          "properties": {
+            "audio_id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "audio_volume": {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "video_volume": {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "audio_id"
+          ],
+          "type": "object"
+        },
         "branded_content_sponsor_ids": {
           "items": {
             "type": "string"
@@ -3426,6 +3449,11 @@
         },
         "dry_run": {
           "type": "boolean"
+        },
+        "first_comment": {
+          "maxLength": 2200,
+          "minLength": 1,
+          "type": "string"
         },
         "is_ai_generated": {
           "type": "boolean"
@@ -3581,6 +3609,12 @@
           "type": "string"
         },
         "expires_at": {
+          "type": "string"
+        },
+        "first_comment_error": {
+          "type": "string"
+        },
+        "first_comment_id": {
           "type": "string"
         },
         "job_id": {
@@ -3783,6 +3817,121 @@
       },
       "required": [
         "phase"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "ig_search_audio",
+    "toolset": "ig.read",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "audio_type": {
+          "enum": [
+            "music",
+            "original_sound"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "search_query": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "audio_type": {
+          "enum": [
+            "music",
+            "original_sound"
+          ],
+          "type": "string"
+        },
+        "next_cursor": {
+          "type": "string"
+        },
+        "search_query": {
+          "type": "string"
+        },
+        "tracks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_type": {
+                "type": "string"
+              },
+              "duration_ms": {
+                "type": "integer"
+              },
+              "explicit": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_trending": {
+                "type": "boolean"
+              },
+              "preview_url": {
+                "type": "string"
+              },
+              "untrusted": {
+                "additionalProperties": false,
+                "properties": {
+                  "artist_name": {
+                    "type": "string"
+                  },
+                  "notice": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "untrusted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "untrusted",
+                  "source",
+                  "notice"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "untrusted"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "audio_type",
+        "tracks"
       ],
       "type": "object"
     }

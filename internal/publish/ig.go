@@ -196,11 +196,40 @@ func resolveIGMediaRefs(
 }
 
 // igContainerRecord is JSON-compatible with ContainerRecord while also tracking
-// whether the reconciler has already used its single allowed re-publish on FINISHED.
+// whether the reconciler has already used its single allowed re-publish on FINISHED,
+// plus optional post-publish atomic first_comment metadata (STORY-30-03).
 type igContainerRecord struct {
 	ContainerID          string   `json:"container_id"`
 	ChildIDs             []string `json:"child_ids,omitempty"`
 	ReconcileRepublished bool     `json:"reconcile_republished,omitempty"`
+	FirstCommentID       string   `json:"first_comment_id,omitempty"`
+	FirstCommentError    string   `json:"first_comment_error,omitempty"`
+}
+
+// IGPublishResult holds optional post-publish metadata persisted inside
+// op.ContainerIDsJSON for an ig_publish operation (STORY-30-03).
+type IGPublishResult struct {
+	ContainerID       string   `json:"container_id,omitempty"`
+	ChildIDs          []string `json:"child_ids,omitempty"`
+	FirstCommentID    string   `json:"first_comment_id,omitempty"`
+	FirstCommentError string   `json:"first_comment_error,omitempty"`
+}
+
+// ParseIGPublishResult decodes IGPublishResult from op.ContainerIDsJSON.
+func ParseIGPublishResult(op domain.Operation) (IGPublishResult, bool) {
+	raw := strings.TrimSpace(op.ContainerIDsJSON)
+	if raw == "" {
+		return IGPublishResult{}, false
+	}
+	var res IGPublishResult
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		return IGPublishResult{}, false
+	}
+	return res, true
+}
+
+type igCommentCreator interface {
+	CreateComment(ctx context.Context, mediaID, text string) (string, error)
 }
 
 func parseIGContainerRecord(op domain.Operation) (igContainerRecord, error) {
@@ -309,7 +338,7 @@ func (e *Executor) executeIGPublish(ctx context.Context, op domain.Operation, in
 		stagedIDs = append(stagedIDs, coverStagedIDs...)
 	}
 
-	pub, _, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
+	pub, client, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
 	if err != nil {
 		return e.failOp(ctx, op, domain.APPROVED, opErrorFromErr(err), err, "")
 	}
@@ -350,7 +379,7 @@ func (e *Executor) executeIGPublish(ctx context.Context, op domain.Operation, in
 		return domain.Operation{}, err
 	}
 
-	return e.publishIGContainer(ctx, pub, op, parentID, stagedIDs)
+	return e.publishIGContainer(ctx, pub, client, op, parentID, stagedIDs, intent.FirstComment)
 }
 
 // PrecreateIGContainer executes Phase 1 of 3-phase scheduled publishing (STORY-29-04):
@@ -554,7 +583,7 @@ func (e *Executor) resumeIGFromContainer(
 		return e.failOp(ctx, op, op.Phase, oe, errs.New(errs.CodeInternal, oe.Message), op.ContainerIDsJSON)
 	}
 
-	pub, _, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
+	pub, client, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
 	if err != nil {
 		return e.failOp(ctx, op, op.Phase, opErrorFromErr(err), err, op.ContainerIDsJSON)
 	}
@@ -575,15 +604,17 @@ func (e *Executor) resumeIGFromContainer(
 		}
 	}
 
-	return e.publishIGContainer(ctx, pub, op, rec.ContainerID, collectIGStagedIDs(intent))
+	return e.publishIGContainer(ctx, pub, client, op, rec.ContainerID, collectIGStagedIDs(intent), intent.FirstComment)
 }
 
 func (e *Executor) publishIGContainer(
 	ctx context.Context,
 	pub instagram.Publisher,
+	client instagram.Client,
 	op domain.Operation,
 	parentID string,
 	stagedIDs []string,
+	firstComment string,
 ) (domain.Operation, error) {
 	// Invariant I3: persist PUBLISHING via CAS BEFORE calling instagram.Publisher.Publish.
 	if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
@@ -629,7 +660,37 @@ func (e *Executor) publishIGContainer(
 	applyQuotaPhase(ctx, e.quota, op.ID, domain.PUBLISHED)
 	markStagedPublished(ctx, e.media, e.clk, stagedIDs)
 
-	return e.db.Operations().Get(ctx, op.ID)
+	publishedOp, err := e.db.Operations().Get(ctx, op.ID)
+	if err != nil {
+		return domain.Operation{}, err
+	}
+
+	// STORY-30-03 / FR-243 AC2: Atomic first_comment chaining immediately after PUBLISHED.
+	// If comment creation fails (e.g., Meta error 1772107), MUST keep Phase=PUBLISHED,
+	// preserve MediaID, record FirstCommentError, and NEVER retry media_publish.
+	if strings.TrimSpace(firstComment) != "" {
+		rec, _ := parseIGContainerRecord(publishedOp)
+		if strings.TrimSpace(rec.ContainerID) == "" {
+			rec.ContainerID = parentID
+		}
+		if cc, ok := client.(igCommentCreator); ok {
+			commentID, commentErr := cc.CreateComment(ctx, mediaID, firstComment)
+			if commentErr != nil {
+				rec.FirstCommentError = commentErr.Error()
+			} else {
+				rec.FirstCommentID = commentID
+			}
+		} else {
+			rec.FirstCommentError = "instagram client does not support creating comments"
+		}
+		persistCtx := context.WithoutCancel(ctx)
+		_ = updateContainerIDsInPlace(persistCtx, e.db, e.clk, op.ID, domain.PUBLISHED, encodeJSON(rec))
+		if updated, gErr := e.db.Operations().Get(persistCtx, op.ID); gErr == nil {
+			return updated, nil
+		}
+	}
+
+	return publishedOp, nil
 }
 
 func toIGUserTags(tags []domain.IGUserTag) []instagram.UserTag {
@@ -651,11 +712,24 @@ func (e *Executor) createAndUploadIGVideoContainer(
 	ctx context.Context,
 	pub instagram.Publisher,
 	spec instagram.ContainerSpec,
+	audio *instagram.AudioConfig,
 	localPath string,
 	accountID string,
 ) (string, error) {
 	if strings.TrimSpace(localPath) == "" {
-		id, err := pub.CreateContainer(ctx, spec)
+		var (
+			id  string
+			err error
+		)
+		if audio != nil {
+			acp, ok := pub.(instagram.AudioContainerPublisher)
+			if !ok {
+				return "", errs.New(errs.CodeInternal, "instagram publisher does not support audio_configuration")
+			}
+			id, err = acp.CreateContainerWithAudio(ctx, spec, audio)
+		} else {
+			id, err = pub.CreateContainer(ctx, spec)
+		}
 		if err != nil {
 			observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
 			return "", err
@@ -675,7 +749,16 @@ func (e *Executor) createAndUploadIGVideoContainer(
 	}
 
 	spec.VideoURL = ""
-	containerID, err := rp.CreateResumableContainer(ctx, spec)
+	var containerID string
+	if audio != nil {
+		acp, ok := pub.(instagram.AudioContainerPublisher)
+		if !ok {
+			return "", errs.New(errs.CodeInternal, "instagram publisher does not support audio_configuration")
+		}
+		containerID, err = acp.CreateResumableContainerWithAudio(ctx, spec, audio)
+	} else {
+		containerID, err = rp.CreateResumableContainer(ctx, spec)
+	}
 	if err != nil {
 		observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
 		return "", err
@@ -763,7 +846,15 @@ func (e *Executor) createIGParentContainer(
 		} else if intent.ThumbOffset != nil {
 			spec.ThumbOffset = intent.ThumbOffset
 		}
-		parentID, err = e.createAndUploadIGVideoContainer(ctx, pub, spec, resolvedMedia[0].localPath, accountID)
+		var audioCfg *instagram.AudioConfig
+		if intent.IGKind == domain.IGKindReel && intent.AudioConfiguration != nil {
+			audioCfg = &instagram.AudioConfig{
+				AudioID:     intent.AudioConfiguration.AudioID,
+				AudioVolume: intent.AudioConfiguration.AudioVolume,
+				VideoVolume: intent.AudioConfiguration.VideoVolume,
+			}
+		}
+		parentID, err = e.createAndUploadIGVideoContainer(ctx, pub, spec, audioCfg, resolvedMedia[0].localPath, accountID)
 		if err != nil {
 			return "", nil, opErrorFromErr(err), err
 		}
@@ -787,7 +878,7 @@ func (e *Executor) createIGParentContainer(
 		}
 		if resolvedMedia[0].ref.Kind == domain.MediaKindVideo {
 			spec.VideoURL = resolvedMedia[0].ref.URL
-			parentID, err = e.createAndUploadIGVideoContainer(ctx, pub, spec, resolvedMedia[0].localPath, accountID)
+			parentID, err = e.createAndUploadIGVideoContainer(ctx, pub, spec, nil, resolvedMedia[0].localPath, accountID)
 		} else {
 			spec.ImageURL = resolvedMedia[0].ref.URL
 			parentID, err = pub.CreateContainer(ctx, spec)
@@ -822,7 +913,7 @@ func (e *Executor) createIGParentContainer(
 				childSpec.MediaType = "VIDEO"
 				childSpec.ImageURL = ""
 				childSpec.VideoURL = item.ref.URL
-				cid, cErr = e.createAndUploadIGVideoContainer(ctx, pub, childSpec, item.localPath, accountID)
+				cid, cErr = e.createAndUploadIGVideoContainer(ctx, pub, childSpec, nil, item.localPath, accountID)
 			} else {
 				alt := item.ref.AltText
 				if alt == "" && intent.ItemAltTexts != nil {

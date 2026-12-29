@@ -22,11 +22,13 @@ import (
 
 // Runner executes the full suite of doctor health checks with injected dependencies.
 type Runner struct {
-	deps Deps
+	deps            Deps
+	checkFilter     string
+	appReviewProber AppReviewScopeProber
 }
 
-// New constructs a Runner with deps.
-func New(deps Deps) *Runner {
+// New constructs a Runner with deps and optional RunnerOption overrides.
+func New(deps Deps, opts ...RunnerOption) *Runner {
 	if deps.Clock == nil {
 		deps.Clock = clock.Real{}
 	}
@@ -36,14 +38,24 @@ func New(deps Deps) *Runner {
 	if deps.Secrets == nil {
 		deps.Secrets = obs.DefaultRegistry()
 	}
-	return &Runner{deps: deps}
+	r := &Runner{deps: deps}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(r)
+		}
+	}
+	return r
 }
 
 // Run executes all health checks (or a single check when filter is a specific check name)
 // and returns a redacted Report.
 func (r *Runner) Run(ctx context.Context, filter string) Report {
 	f := strings.ToLower(strings.TrimSpace(filter))
+	if f == "" && r.checkFilter != "" {
+		f = strings.ToLower(strings.TrimSpace(r.checkFilter))
+	}
 	runAll := f == "" || f == "all"
+	runAppReview := f == "app-review" || f == "app_review"
 
 	mode := strings.TrimSpace(r.deps.Config.Mode)
 	if mode == "" {
@@ -95,7 +107,7 @@ func (r *Runner) Run(ctx context.Context, filter string) Report {
 	// 4. accounts
 	var connectedAccounts []accounts.Account
 	accountsLoaded := false
-	if runAll || f == "accounts" || f == "tokens_grant" || f == "quota_breakers" {
+	if runAll || runAppReview || f == "accounts" || f == "tokens_grant" || f == "quota_breakers" {
 		if !configFailed && !storeFailed && r.deps.DB != nil {
 			reg := accounts.NewRegistry(
 				r.deps.DB,
@@ -175,6 +187,16 @@ func (r *Runner) Run(ctx context.Context, filter string) Report {
 			checks = append(checks, skippedCheck("remote_security", "config invalid"))
 		} else {
 			checks = append(checks, r.checkRemoteSecurity(ctx, mode))
+		}
+	}
+
+	// 10. app_review (opt-in via --check=app-review / CheckFilter)
+	if runAppReview {
+		switch {
+		case storeFailed || r.deps.DB == nil:
+			checks = append(checks, skippedCheck("app_review", "store unavailable"))
+		default:
+			checks = append(checks, r.checkAppReview(ctx, connectedAccounts, accountsLoaded)...)
 		}
 	}
 

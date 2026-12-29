@@ -44,6 +44,7 @@ func KindClass(kind domain.Kind) confirm.Class {
 		domain.KindIGPrivateReply,
 		domain.KindIGToggleComments,
 		domain.KindIGCollabRespond,
+		domain.KindIGDMSetProfile,
 		domain.KindIGBatchCommentActions,
 		domain.KindThreadsBatchReplyActions:
 		return confirm.ClassWrite

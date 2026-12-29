@@ -23,15 +23,16 @@ func TestCatalog_IGDMRegisteredOnlyWithFlag(t *testing.T) {
 		}
 	}
 
-	// IGDMCatalog() returns the 4 DM tools with exact toolset, classes, and annotations.
+	// IGDMCatalog() returns the 5 DM tools with exact toolset, classes, and annotations.
 	dm := tools.IGDMCatalog()
-	if len(dm) != 4 {
-		t.Fatalf("len(IGDMCatalog()) = %d, want 4", len(dm))
+	if len(dm) != 5 {
+		t.Fatalf("len(IGDMCatalog()) = %d, want 5", len(dm))
 	}
 	wantClasses := map[string]tools.Class{
 		"ig_dm_get_thread":   tools.ClassRead,
 		"ig_dm_list_threads": tools.ClassRead,
 		"ig_dm_send":         tools.ClassWrite,
+		"ig_dm_set_profile":  tools.ClassWrite,
 		"ig_private_reply":   tools.ClassWrite,
 	}
 	for _, e := range dm {
@@ -51,22 +52,34 @@ func TestCatalog_IGDMRegisteredOnlyWithFlag(t *testing.T) {
 		}
 	}
 
-	allWithDM := append(tools.Catalog(), dm...)
+	// IGAutoDMCatalog() returns the 2 opt-in AutoDM tools (7 ig.dm tools total).
+	autoDM := tools.IGAutoDMCatalog()
+	if len(autoDM) != 2 {
+		t.Fatalf("len(IGAutoDMCatalog()) = %d, want 2", len(autoDM))
+	}
 
-	// Without flag, even explicit --toolsets=ig.dm or ig.* yields zero DM tools.
-	for _, ts := range [][]string{nil, {"ig.dm"}, {"ig.read", "ig.write", "ig.dm"}, {"ig.*"}} {
-		got, err := tools.Enabled(allWithDM, config.Config{Toolsets: ts})
+	allWithDM := append(append(tools.Catalog(), dm...), autoDM...)
+
+	// Without --enable-ig-dm, even explicit --toolsets=ig.dm, ig.*, or --enable-ig-autodm yields zero ig.dm tools.
+	for _, cfg := range []config.Config{
+		{Toolsets: nil},
+		{Toolsets: []string{"ig.dm"}},
+		{Toolsets: []string{"ig.read", "ig.write", "ig.dm"}},
+		{Toolsets: []string{"ig.*"}},
+		{IGDM: config.IGDM{AutoDMEnabled: true}},
+	} {
+		got, err := tools.Enabled(allWithDM, cfg)
 		if err != nil {
-			t.Fatalf("Enabled(%v, flag=false): %v", ts, err)
+			t.Fatalf("Enabled(%+v): %v", cfg, err)
 		}
 		for _, e := range got {
 			if e.Toolset == "ig.dm" {
-				t.Errorf("Enabled(%v, flag=false) leaked %q", ts, e.Name)
+				t.Errorf("Enabled(%+v) leaked %q", cfg, e.Name)
 			}
 		}
 	}
 
-	// With flag ON, ig.dm is automatically enabled and exposes all 3 tools.
+	// With --enable-ig-dm ONLY (without --enable-ig-autodm), exposes the 5 DM tools and hides the 2 AutoDM tools.
 	gotOn, err := tools.Enabled(allWithDM, config.Config{IGDM: config.IGDM{Enabled: true}})
 	if err != nil {
 		t.Fatalf("Enabled(flag=true): %v", err)
@@ -77,18 +90,37 @@ func TestCatalog_IGDMRegisteredOnlyWithFlag(t *testing.T) {
 			gotDM = append(gotDM, e.Name)
 		}
 	}
-	wantDM := []string{"ig_dm_get_thread", "ig_dm_list_threads", "ig_dm_send", "ig_private_reply"}
+	wantDM := []string{"ig_dm_get_thread", "ig_dm_list_threads", "ig_dm_send", "ig_dm_set_profile", "ig_private_reply"}
 	if !slices.Equal(gotDM, wantDM) {
 		t.Errorf("Enabled(flag=true) DM tools = %v, want %v", gotDM, wantDM)
 	}
 
-	// With flag ON + readonly, only the 2 read DM tools remain.
+	// With BOTH --enable-ig-dm AND --enable-ig-autodm (double opt-in), exposes all 7 ig.dm tools.
+	gotAutoDM, err := tools.Enabled(allWithDM, config.Config{IGDM: config.IGDM{Enabled: true, AutoDMEnabled: true}})
+	if err != nil {
+		t.Fatalf("Enabled(dm+autodm): %v", err)
+	}
+	var gotAllDM []string
+	for _, e := range gotAutoDM {
+		if e.Toolset == "ig.dm" {
+			gotAllDM = append(gotAllDM, e.Name)
+		}
+	}
+	wantAllDM := []string{
+		"ig_dm_get_thread", "ig_dm_list_threads", "ig_dm_send", "ig_dm_set_profile", "ig_private_reply",
+		"ig_autodm_rule_list", "ig_autodm_rule_set",
+	}
+	if !slices.Equal(gotAllDM, wantAllDM) {
+		t.Errorf("Enabled(dm+autodm) DM tools = %v, want %v", gotAllDM, wantAllDM)
+	}
+
+	// With BOTH flags ON + readonly, only the 3 read ig.dm tools remain.
 	gotRO, err := tools.Enabled(allWithDM, config.Config{
 		ReadOnly: true,
-		IGDM:     config.IGDM{Enabled: true},
+		IGDM:     config.IGDM{Enabled: true, AutoDMEnabled: true},
 	})
 	if err != nil {
-		t.Fatalf("Enabled(flag=true, readonly=true): %v", err)
+		t.Fatalf("Enabled(dm+autodm, readonly=true): %v", err)
 	}
 	var gotDMRO []string
 	for _, e := range gotRO {
@@ -96,8 +128,8 @@ func TestCatalog_IGDMRegisteredOnlyWithFlag(t *testing.T) {
 			gotDMRO = append(gotDMRO, e.Name)
 		}
 	}
-	wantDMRO := []string{"ig_dm_get_thread", "ig_dm_list_threads"}
+	wantDMRO := []string{"ig_dm_get_thread", "ig_dm_list_threads", "ig_autodm_rule_list"}
 	if !slices.Equal(gotDMRO, wantDMRO) {
-		t.Errorf("Enabled(flag=true, readonly=true) DM tools = %v, want %v", gotDMRO, wantDMRO)
+		t.Errorf("Enabled(dm+autodm, readonly=true) DM tools = %v, want %v", gotDMRO, wantDMRO)
 	}
 }

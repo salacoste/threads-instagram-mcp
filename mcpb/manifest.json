@@ -3,7 +3,7 @@
   "manifest_version": "0.2",
   "name": "threads-instagram-mcp",
   "display_name": "Threads & Instagram MCP Server",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Local-first MCP server for Meta Threads and Instagram APIs",
   "author": {
     "name": "salacoste",
@@ -119,6 +119,22 @@
     {
       "name": "analytics_media_kit",
       "description": "Generate a multi-account sponsorship Media Kit with demographics, format stats, and top posts"
+    },
+    {
+      "name": "ig_search_audio",
+      "description": "Search or browse trending Instagram Reels music or original_sound tracks"
+    },
+    {
+      "name": "ig_dm_set_profile",
+      "description": "Configure or clear Instagram DM ice breakers (<= 4) and persistent menu items (<= 3)"
+    },
+    {
+      "name": "ig_autodm_rule_set",
+      "description": "Create, update, enable/disable, or delete an opt-in Instagram Comment-to-DM webhook rule"
+    },
+    {
+      "name": "ig_autodm_rule_list",
+      "description": "List configured Instagram Comment-to-DM webhook rules and delivery counters"
     }
   ]
 }

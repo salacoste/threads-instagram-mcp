@@ -742,3 +742,128 @@ func TestParseIGPublish_CreatorParityAndScheduling(t *testing.T) {
 		}
 	})
 }
+
+func TestParseIGPublish_AudioConfigAndFirstComment(t *testing.T) {
+	lookup := makeStubIGLookup()
+
+	t.Run("reel_audio_config_and_first_comment_ok", func(t *testing.T) {
+		raw := json.RawMessage(`{
+			"kind":"reel",
+			"caption":"new reel",
+			"media":[{"staged_media_id":"sm_vid_30s"}],
+			"audio_configuration":{"audio_id":"9988776655","audio_volume":80,"video_volume":20},
+			"first_comment":"Drop a comment below!"
+		}`)
+		in, err := tools.ParseIGPublish(raw, lookup)
+		if err != nil {
+			t.Fatalf("ParseIGPublish(reel audio+comment): %v", err)
+		}
+		if in.AudioConfiguration == nil || in.AudioConfiguration.AudioID != "9988776655" {
+			t.Fatalf("AudioConfiguration = %+v, want audio_id=9988776655", in.AudioConfiguration)
+		}
+		if in.AudioConfiguration.AudioVolume == nil || *in.AudioConfiguration.AudioVolume != 80 {
+			t.Errorf("AudioVolume = %v, want 80", in.AudioConfiguration.AudioVolume)
+		}
+		if in.AudioConfiguration.VideoVolume == nil || *in.AudioConfiguration.VideoVolume != 20 {
+			t.Errorf("VideoVolume = %v, want 20", in.AudioConfiguration.VideoVolume)
+		}
+		if in.FirstComment != "Drop a comment below!" {
+			t.Errorf("FirstComment = %q", in.FirstComment)
+		}
+	})
+
+	t.Run("first_comment_2200_runes_ok_2201_fail", func(t *testing.T) {
+		okRaw, _ := json.Marshal(map[string]any{
+			"kind":          "image",
+			"media":         []map[string]any{{"staged_media_id": "sm_jpg"}},
+			"first_comment": strings.Repeat("🔥", 2200),
+		})
+		if _, err := tools.ParseIGPublish(okRaw, lookup); err != nil {
+			t.Fatalf("2200-rune first_comment failed: %v", err)
+		}
+
+		badRaw, _ := json.Marshal(map[string]any{
+			"kind":          "image",
+			"media":         []map[string]any{{"staged_media_id": "sm_jpg"}},
+			"first_comment": strings.Repeat("🔥", 2201),
+		})
+		_, err := tools.ParseIGPublish(badRaw, lookup)
+		de, ok := errs.As(err)
+		if !ok || de.Code != errs.CodeInvalidArgument || de.Details["field"] != "first_comment" {
+			t.Fatalf("2201-rune first_comment err = %v, want invalid_argument{field=first_comment}", err)
+		}
+	})
+
+	invalidCases := []struct {
+		name string
+		raw  string
+	}{
+		{"audio_on_image", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"audio_configuration":{"audio_id":"123"}}`},
+		{"audio_on_video", `{"kind":"video","media":[{"staged_media_id":"sm_vid_30s"}],"audio_configuration":{"audio_id":"123"}}`},
+		{"audio_on_story", `{"kind":"story","media":[{"staged_media_id":"sm_vid_15s"}],"audio_configuration":{"audio_id":"123"}}`},
+		{"audio_on_carousel", `{"kind":"carousel","media":[{"staged_media_id":"sm_jpg_00"},{"staged_media_id":"sm_jpg_01"}],"audio_configuration":{"audio_id":"123"}}`},
+		{"audio_missing_id", `{"kind":"reel","media":[{"staged_media_id":"sm_vid_30s"}],"audio_configuration":{"audio_id":"  "}}`},
+		{"audio_volume_negative", `{"kind":"reel","media":[{"staged_media_id":"sm_vid_30s"}],"audio_configuration":{"audio_id":"123","audio_volume":-1}}`},
+		{"audio_volume_over_100", `{"kind":"reel","media":[{"staged_media_id":"sm_vid_30s"}],"audio_configuration":{"audio_id":"123","audio_volume":101}}`},
+		{"video_volume_negative", `{"kind":"reel","media":[{"staged_media_id":"sm_vid_30s"}],"audio_configuration":{"audio_id":"123","video_volume":-1}}`},
+		{"video_volume_over_100", `{"kind":"reel","media":[{"staged_media_id":"sm_vid_30s"}],"audio_configuration":{"audio_id":"123","video_volume":101}}`},
+		{"first_comment_on_story", `{"kind":"story","media":[{"staged_media_id":"sm_jpg"}],"first_comment":"nope"}`},
+		{"first_comment_blank", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"first_comment":"   "}`},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := tools.ParseIGPublish(json.RawMessage(tc.raw), lookup)
+			de, ok := errs.As(err)
+			if !ok || de.Code != errs.CodeInvalidArgument {
+				t.Fatalf("case %s: err = %v, want invalid_argument", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestParseIGSearchAudio(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		got, err := tools.ParseIGSearchAudio(nil)
+		if err != nil {
+			t.Fatalf("ParseIGSearchAudio(nil): %v", err)
+		}
+		if got.AudioType != "music" || got.Limit != 10 || got.SearchQuery != "" || got.Account != "" {
+			t.Errorf("got = %+v", got)
+		}
+	})
+
+	t.Run("explicit_original_sound", func(t *testing.T) {
+		got, err := tools.ParseIGSearchAudio(map[string]any{
+			"account":      " @creator ",
+			"audio_type":   "ORIGINAL_SOUND",
+			"search_query": " ambient ",
+			"limit":        float64(25),
+		})
+		if err != nil {
+			t.Fatalf("ParseIGSearchAudio: %v", err)
+		}
+		if got.Account != "@creator" || got.AudioType != "original_sound" || got.SearchQuery != "ambient" || got.Limit != 25 {
+			t.Errorf("got = %+v", got)
+		}
+	})
+
+	badCases := []struct {
+		name string
+		raw  map[string]any
+	}{
+		{"bad_audio_type", map[string]any{"audio_type": "sfx"}},
+		{"limit_zero", map[string]any{"limit": 0}},
+		{"limit_26", map[string]any{"limit": 26}},
+		{"limit_float", map[string]any{"limit": 1.5}},
+		{"unknown_field", map[string]any{"foo": "bar"}},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := tools.ParseIGSearchAudio(tc.raw)
+			de, ok := errs.As(err)
+			if !ok || de.Code != errs.CodeInvalidArgument {
+				t.Fatalf("case %s: err = %v, want invalid_argument", tc.name, err)
+			}
+		})
+	}
+}

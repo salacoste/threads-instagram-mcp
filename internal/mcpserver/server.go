@@ -146,6 +146,10 @@ type Options struct {
 	DryRun          bool
 	DisabledActions []string
 	RuploadClient   *instagram.RuploadClient
+
+	// Optional Wave 9 opt-in flags (mirrored with Config.EnableMCPUI and Config.IGDM.AutoDMEnabled).
+	EnableMCPUI     bool
+	IGAutoDMEnabled bool
 }
 
 // Stats is a snapshot of server-wide counters.
@@ -246,6 +250,14 @@ func New(opts Options) (*Server, error) {
 	dryRun := opts.DryRun || opts.Config.DryRun
 	opts.DryRun = dryRun
 	opts.Config.DryRun = dryRun
+
+	enableMCPUI := opts.EnableMCPUI || opts.Config.EnableMCPUI
+	opts.EnableMCPUI = enableMCPUI
+	opts.Config.EnableMCPUI = enableMCPUI
+
+	autoDMEnabled := opts.IGAutoDMEnabled || opts.Config.IGDM.AutoDMEnabled
+	opts.IGAutoDMEnabled = autoDMEnabled
+	opts.Config.IGDM.AutoDMEnabled = autoDMEnabled
 
 	mergedDisabled := make([]string, 0, len(opts.DisabledActions)+len(opts.Config.Policy.DisabledActions))
 	mergedDisabled = append(mergedDisabled, opts.Config.Policy.DisabledActions...)
@@ -353,13 +365,14 @@ func New(opts Options) (*Server, error) {
 		}
 	}
 
-	// Register Wave 6 IG DM tools ONLY when --enable-ig-dm is set (STORY-20-02, FR-123 AC1).
+	// Register Wave 6 + Wave 7B + Wave 9 IG DM tools ONLY when --enable-ig-dm is set (STORY-20-02, FR-123 AC1, STORY-30-01).
 	// When the flag is off, the tools are omitted from tools/list and calling them returns
 	// tool_disabled with a hint naming --enable-ig-dm.
 	dmHandlers := map[string]Handler{
 		"ig_dm_list_threads": s.handleIGDMListThreads,
 		"ig_dm_get_thread":   s.handleIGDMGetThread,
 		"ig_dm_send":         s.handleIGDMSend,
+		"ig_dm_set_profile":  s.handleIGDMSetProfile,
 		"ig_private_reply":   s.handleIGPrivateReply,
 	}
 	for _, entry := range tools.IGDMCatalog() {
@@ -380,7 +393,33 @@ func New(opts Options) (*Server, error) {
 		}
 	}
 
+	// Register Wave 9 AutoDM tools ONLY behind DOUBLE OPT-IN: BOTH --enable-ig-dm AND --enable-ig-autodm (NFR-30-1).
+	autoDMHandlers := map[string]Handler{
+		"ig_autodm_rule_list": s.handleIGAutoDMRuleList,
+		"ig_autodm_rule_set":  s.handleIGAutoDMRuleSet,
+	}
+	for _, entry := range tools.IGAutoDMCatalog() {
+		if !opts.Config.IGDM.AutoDMActive() {
+			s.mu.Lock()
+			s.disabled[entry.Name] = disabledTool{
+				entry:  entry,
+				reason: "flag_disabled",
+				hint:   "start the server with both --enable-ig-dm and --enable-ig-autodm",
+			}
+			s.mu.Unlock()
+			continue
+		}
+		if h, ok := autoDMHandlers[entry.Name]; ok {
+			if err := s.AddTool(entry, h); err != nil {
+				return nil, err
+			}
+		}
+	}
+
 	s.registerResources()
+	if opts.Config.EnableMCPUI {
+		s.registerUIResources()
+	}
 	s.registerPrompts()
 
 	return s, nil
@@ -435,6 +474,7 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	m["ig_publish"] = s.handleIGPublish
 	m["ig_reply_comment"] = s.handleIGReplyComment
 	m["ig_respond_collab_invite"] = s.handleIGRespondCollabInvite
+	m["ig_search_audio"] = s.handleIGSearchAudio
 	m["ig_search_hashtag"] = s.handleIGSearchHashtag
 	m["ig_toggle_comments"] = s.handleIGToggleComments
 	m["operation_cancel"] = s.handleOperationCancel
@@ -1086,10 +1126,13 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 				}
 				prof, _ := instagram.ProfileFor(domain.AuthProfile(a.AuthProfile))
 				availMap := tools.IGAvailability(domain.AuthProfile(a.AuthProfile), a.Scopes)
-				diagTools := make([]string, 0, len(instagram.W4Tools)+len(instagram.DMTools))
+				diagTools := make([]string, 0, len(instagram.W4Tools)+len(instagram.DMTools)+len(instagram.AutoDMTools))
 				diagTools = append(diagTools, instagram.W4Tools...)
 				if s.opts.Config.IGDM.Enabled {
 					diagTools = append(diagTools, instagram.DMTools...)
+					if s.opts.Config.IGDM.AutoDMActive() {
+						diagTools = append(diagTools, instagram.AutoDMTools...)
+					}
 					sort.Strings(diagTools)
 				}
 				availTools := make([]string, 0, len(diagTools))

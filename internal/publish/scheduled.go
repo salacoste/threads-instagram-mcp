@@ -210,7 +210,7 @@ func (e *Executor) resumeFromContainer(
 		stagedIDs = collectStagedIDs(in.Media)
 	case domain.ChainIntent, domain.DeletePostIntent, domain.DisconnectIntent,
 		domain.HideReplyIntent, domain.IGPostIntent, domain.IGCommentReply,
-		domain.IGCommentHide, domain.IGCommentDelete, domain.IGDMSend,
+		domain.IGCommentHide, domain.IGCommentDelete, domain.IGDMSend, domain.IGDMRichSendIntent, domain.IGDMSetProfileIntent,
 		domain.IGPrivateReply, domain.IGToggleComments, domain.IGDeleteMedia, domain.IGCollabRespond,
 		domain.IGBatchCommentActionsIntent, domain.ThreadsBatchReplyActionsIntent,
 		domain.RepostIntent, domain.ReviewReplyIntent, domain.UnhideReplyIntent:

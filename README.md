@@ -8,11 +8,14 @@
 
 *Читать на русском: [README.ru.md](README.ru.md) · Website: [salacoste.github.io/threads-instagram-mcp](https://salacoste.github.io/threads-instagram-mcp/) ([EN](https://salacoste.github.io/threads-instagram-mcp/en/) · [RU](https://salacoste.github.io/threads-instagram-mcp/ru/) · [ES](https://salacoste.github.io/threads-instagram-mcp/es/) · [PT](https://salacoste.github.io/threads-instagram-mcp/pt/))*
 
-`threads-instagram-mcp` (`v1.2.0`) is a local-first **Model Context Protocol (MCP)** server in Go for **Threads** and **Instagram** via the **Meta Graph API**. Built for **Claude**, **Cursor**, **VS Code**, **Codex**, and **ChatGPT**, it ships **66 MCP tools** (62 catalog + 4 opt-in `ig.dm`) across 16 toolsets, **6 MCP prompts**, and **7 MCP resources** (including `threads-instagram-mcp://platform-limits` and `threads-instagram-mcp://drafts`), providing safe, human-confirmed publishing (Trial Reels, collabs, 3-phase scheduled container pre-creation, direct local video `rupload.facebook.com`, cross-reshare), local-first drafts & pre-publish linting, a unified cross-platform triage inbox & batch moderation, computed creator analytics & media kits, context-window profiles (`--tools`), `format: "compact"` outputs, zero-friction CLI `install` / `call`, opt-in Instagram Direct Messages (`ig_dm_*` and `ig_private_reply`), `appsecret_proof` signing, and tamper-evident audit verification, backed by an AES-256-GCM encrypted vault, SQLite WAL / PostgreSQL 17 storage, and fail-closed defaults.
+`threads-instagram-mcp` (`v1.3.0`) is a local-first **Model Context Protocol (MCP)** server in Go for **Threads** and **Instagram** via the **Meta Graph API**. Built for **Claude**, **Cursor**, **VS Code**, **Codex**, and **ChatGPT**, it ships **70 MCP tools** (63 catalog + 7 opt-in `ig.dm`: 5 behind `--enable-ig-dm` + 2 double-opt-in behind `--enable-ig-dm --enable-ig-autodm`) across 16 toolsets, **6 MCP prompts**, and **7 MCP resources** (+ 2 experimental opt-in `ui://` MCP Apps preview resources via `--enable-mcp-ui`), providing safe, human-confirmed publishing (Trial Reels, collabs, Reels `audio_configuration` & atomic `first_comment`, 3-phase scheduled container pre-creation, direct local video `rupload.facebook.com`, cross-reshare), local-first drafts & pre-publish linting, a unified cross-platform triage inbox & batch moderation, computed creator analytics & media kits, context-window profiles (`--tools`), `format: "compact"` outputs, zero-friction CLI `install` / `call`, opt-in Instagram Direct Messages (`ig_dm_*`, `ig_dm_set_profile`, `ig_private_reply`, and webhook Comment-to-DM rules), stateless HMAC DCR (`--remote-stateless-dcr`) + refresh-family replay revocation, `doctor --check=app-review`, `appsecret_proof` signing, and tamper-evident audit verification, backed by an AES-256-GCM encrypted vault, SQLite WAL / PostgreSQL 17 storage, and fail-closed defaults.
 
 ## What It Provides
 
-- **66 MCP tools (62 catalog + 4 opt-in `ig.dm`), 6 MCP prompts, and 7 MCP resources** across 16 toolsets ([LLM Index](llms.txt) · [Agent Operator Guide](AGENTS.md))
+- **70 MCP tools (63 catalog + 7 opt-in `ig.dm`), 6 MCP prompts, and 7 MCP resources (+ 2 opt-in `ui://`)** across 16 toolsets ([LLM Index](llms.txt) · [Agent Operator Guide](AGENTS.md))
+- **IG Business DM Automation & Comment-to-DM Rules (`EPIC-30`)**: `ig_dm_set_profile` (Ice Breakers `<= 4`, Persistent Menu `<= 3`), rich `ig_dm_send` (`quick_replies`, `reply_to_mid`, `reaction`, SSRF-guarded `media_attachment`), and double-opt-in webhook Comment-to-DM rule engine (`--enable-ig-dm --enable-ig-autodm`, `ig_autodm_rule_set`, `ig_autodm_rule_list`, anti-replay/per-user dedup, template rotation, `>= 5s` pacing)
+- **Reels Audio & Atomic First-Comment Chaining (`EPIC-30`)**: `ig_search_audio` (`music` / `original_sound`), `audio_configuration` volume mixing, and atomic `first_comment` chaining in `ig_publish` with partial-success transparency (`first_comment_id` / `first_comment_error`)
+- **Remote OAuth 2.1 Hardening, App-Review Doctor & MCP UI (`EPIC-30`)**: atomic refresh-token family replay revocation, `--remote-stateless-dcr` stateless HMAC Dynamic Client Registration, `doctor --check=app-review` (4 additive codes: `app_review_ok`, `app_review_scope_missing`, `app_review_dm_pending`, `app_review_discovery_pending`), and experimental opt-in CSP-locked `ui://` MCP Apps read-only preview resources (`--enable-mcp-ui`)
 - **Local-first Drafts & Idea Bank (`EPIC-26`)**: `draft_save` (with deterministic pre-publish linter and bigram Jaccard similarity check), `draft_list`, `draft_delete`, `draft_promote`, and `threads-instagram-mcp://drafts`
 - **Unified Triage Inbox & Batch Moderation (`EPIC-27`)**: `inbox_list` (merging persisted webhooks with live IG comments and tags), `inbox_mark_handled`, `ig_batch_comment_actions` (1–50 ops with dynamic destructive escalation on `delete`), and `threads_batch_reply_actions`
 - **Computed Creator Analytics & Media Kit (`EPIC-28`)**: `analytics_snapshot` (plus optional `--analytics-snapshot-interval-hours`), `analytics_growth_report`, `analytics_best_time`, and `analytics_media_kit`
@@ -21,7 +24,7 @@
 - **Mandatory human confirmation** for every write and destructive operation ([Confirmation Channels](docs/confirm-channels.md))
 - **Envelope encryption (AES-256-GCM)** for tokens and secrets using a 256-bit Key Encryption Key (KEK) in the OS keyring, environment variable, or `0600` file
 - **Tamper-evident hash-chained audit log** (`audit verify`) and per-account write circuit breakers (`breaker reset`)
-- **Built-in diagnostics** (`doctor`) covering config, KEK, SQLite WAL store, accounts, 90-day grants, 2027-03-22 eligibility, media probing, quotas, and remote security ([Doctor Reference](docs/doctor.md))
+- **Built-in diagnostics** (`doctor`) covering config, KEK, SQLite WAL store, accounts, 90-day grants, 2027-03-22 eligibility, media probing, quotas, remote security, and `app-review` readiness ([Doctor Reference](docs/doctor.md))
 
 ## Context-Window Token Benchmark
 
@@ -31,13 +34,13 @@ Scope exposed tool schemas with `--tools=<profile>`, switch list tools to `forma
 |---|---:|---:|---:|---|
 | `threads-instagram-mcp call <tool>` | 0 (CLI) | 0 | **0** | Direct CLI runner; interactive TTY gate for writes |
 | `default` (omitted `--tools` / `--toolsets`) | 27 | 47,353 | ~11,838 | `threads.read,threads.write,media,accounts,ops` |
-| `--tools=instagram` | 32 | 42,237 | ~10,559 | Instagram read, write, moderation, delete, insights, ops |
+| `--tools=instagram` | 33 | 44,091 | ~11,022 | Instagram read (incl. `ig_search_audio`), write, moderation, delete, insights, ops |
 | `--tools=threads` | 33 | 56,399 | ~14,099 | Threads read, write, moderation, delete, media, accounts, ops |
-| `--tools=instagram --enable-ig-dm` | 36 | 47,369 | ~11,842 | Instagram + opt-in `ig.dm` (4 DM tools) |
-| `--tools=read` | 41 | 66,479 | ~16,619 | Read-only across Threads, IG, insights, drafts, ops, audit |
-| `--tools=creator` | 50 | 85,198 | ~21,299 | Daily creator workflow: Threads + IG + drafts + insights + ops |
-| `--tools=all` | 62 | 101,266 | ~25,316 | Full catalog excluding opt-in `ig.dm` |
-| `--tools=all --enable-ig-dm` | 66 | 106,398 | ~26,599 | Complete 66-tool surface across all 16 toolsets |
+| `--tools=instagram --enable-ig-dm` | 38 | 51,503 | ~12,875 | Instagram + 5 `ig.dm` tools (+2 `ig_autodm_*` with `--enable-ig-autodm`) |
+| `--tools=read` | 42 | 67,920 | ~16,980 | Read-only across Threads, IG (incl. `ig_search_audio`), insights, drafts, ops, audit |
+| `--tools=creator` | 51 | 87,052 | ~21,763 | Daily creator workflow: Threads + IG + drafts + insights + ops |
+| `--tools=all` | 63 | 103,120 | ~25,780 | Full catalog excluding opt-in `ig.dm` |
+| `--tools=all --enable-ig-dm` | 68 | 110,532 | ~27,633 | Catalog + 5 `ig.dm` tools (add `--enable-ig-autodm` for all **70** tools) |
 | `format: "compact"` (list payloads) | — | **-68.50%** | **~68.5% smaller** | Tab-delimited output with `<untrusted-content>` escaping |
 
 ## Installation
@@ -51,7 +54,7 @@ npx -y threads-instagram-mcp serve --mode=local
 ### Docker
 
 ```sh
-docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.2.0 serve --mode=local
+docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.3.0 serve --mode=local
 ```
 
 ### Homebrew (macOS / Linux)
@@ -105,7 +108,7 @@ threads-instagram-mcp serve --mode=local --tools=creator --dry-run
 - [Confirmation Channels](docs/confirm-channels.md) — `mrtr`, `elicitation`, `approval_link`, `tool_code`, `scheduled`, and `deny`
 - [Doctor Reference](docs/doctor.md) — every `doctor` diagnostic code and its fix
 - [Deployment Modes](docs/modes.md) — `local`, `local-daemon`, and `remote`
-- [Agent Operator Guide](AGENTS.md) & [llms.txt](llms.txt) — tool safety classes, `dry_run`, untrusted content rules, and full 66-tool / 6-prompt / 7-resource index
+- [Agent Operator Guide](AGENTS.md) & [llms.txt](llms.txt) — tool safety classes, `dry_run`, untrusted content rules, and full 70-tool / 6-prompt / 7-resource (+ 2 `ui://`) index
 
 ## Security Summary
 

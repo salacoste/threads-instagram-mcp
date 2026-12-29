@@ -25,7 +25,14 @@ type IGUserTag struct {
 	Y        float64 `json:"y"`
 }
 
-// IGPostIntent is the parsed intent for ig_publish (STORY-16-06, STORY-16-07, STORY-21-01, STORY-21-02).
+// IGAudioConfig configures a Reels audio track overlay on ig_publish (STORY-30-03).
+type IGAudioConfig struct {
+	AudioID     string `json:"audio_id"`
+	AudioVolume *int   `json:"audio_volume,omitempty"`
+	VideoVolume *int   `json:"video_volume,omitempty"`
+}
+
+// IGPostIntent is the parsed intent for ig_publish (STORY-16-06, STORY-16-07, STORY-21-01, STORY-21-02, STORY-30-03).
 // IGKind uses the JSON tag "ig_kind" so canonical PayloadDigest can attach
 // top-level "kind": "ig_publish" without colliding with the IG media kind.
 type IGPostIntent struct {
@@ -46,6 +53,8 @@ type IGPostIntent struct {
 	IsAIGenerated            bool                `json:"is_ai_generated,omitempty"`
 	IsPaidPartnership        bool                `json:"is_paid_partnership,omitempty"`
 	BrandedContentSponsorIDs []string            `json:"branded_content_sponsor_ids,omitempty"`
+	AudioConfiguration       *IGAudioConfig      `json:"audio_configuration,omitempty"`
+	FirstComment             string              `json:"first_comment,omitempty"`
 	ScheduleAt               *time.Time          `json:"schedule_at,omitempty"`
 	DryRun                   bool                `json:"-"`
 }

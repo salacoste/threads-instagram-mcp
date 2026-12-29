@@ -145,6 +145,11 @@ type igMessage struct {
 	acct string
 }
 
+type igMessengerProfile struct {
+	iceBreakers    []map[string]any
+	persistentMenu []map[string]any
+}
+
 func (ct *igContainer) status(now time.Time) string {
 	age := now.Sub(ct.createdAt)
 	ready := ct.readyAfter
@@ -655,6 +660,27 @@ func (c *core) igMessagesOf(account, conversation string) []IGMessage {
 			continue
 		}
 		out = append(out, m.IGMessage)
+	}
+	return out
+}
+
+func (c *core) igMessengerProfileOf(igUserID string) IGMessengerProfile {
+	p := c.igMessengerProfiles[igUserID]
+	if p == nil {
+		return IGMessengerProfile{}
+	}
+	var out IGMessengerProfile
+	if len(p.iceBreakers) > 0 {
+		out.IceBreakers = make([]map[string]any, len(p.iceBreakers))
+		for i, m := range p.iceBreakers {
+			out.IceBreakers[i] = cloneMap(m)
+		}
+	}
+	if len(p.persistentMenu) > 0 {
+		out.PersistentMenu = make([]map[string]any, len(p.persistentMenu))
+		for i, m := range p.persistentMenu {
+			out.PersistentMenu[i] = cloneMap(m)
+		}
 	}
 	return out
 }

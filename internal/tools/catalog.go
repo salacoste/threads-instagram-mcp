@@ -64,6 +64,7 @@ func Catalog() []Entry {
 		igPublishEntry(),
 		igReplyCommentEntry(),
 		igRespondCollabInviteEntry(),
+		igSearchAudioEntry(),
 		igSearchHashtagEntry(),
 		igToggleCommentsEntry(),
 		inboxListEntry(),

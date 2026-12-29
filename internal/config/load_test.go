@@ -841,3 +841,224 @@ func TestLoad_SchedulerPrecreateLeadMinutes(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_Wave9OptInFlags(t *testing.T) {
+	const (
+		envAutoDM       = "THREADS_INSTAGRAM_MCP_IG_AUTODM_ENABLED"
+		envEnableIGDM   = "THREADS_INSTAGRAM_MCP_ENABLE_IG_DM"
+		envStatelessDCR = "THREADS_INSTAGRAM_MCP_REMOTE_STATELESS_DCR"
+		envEnableMCPUI  = "THREADS_INSTAGRAM_MCP_ENABLE_MCP_UI"
+	)
+
+	t.Run("defaults-all-false-no-warnings", func(t *testing.T) {
+		got, err := config.Load(config.Sources{})
+		if err != nil {
+			t.Fatalf("Load() = %v, want nil", err)
+		}
+		if got.IGDM.AutoDMEnabled {
+			t.Errorf("IGDM.AutoDMEnabled = true, want false")
+		}
+		if got.IGDM.AutoDMActive() {
+			t.Errorf("IGDM.AutoDMActive() = true, want false")
+		}
+		if got.Remote.StatelessDCR {
+			t.Errorf("Remote.StatelessDCR = true, want false")
+		}
+		if got.EnableMCPUI {
+			t.Errorf("EnableMCPUI = true, want false")
+		}
+		if ws := got.Warnings(); len(ws) != 0 {
+			t.Errorf("Warnings() = %v, want empty", ws)
+		}
+	})
+
+	t.Run("yaml-enables-all-three", func(t *testing.T) {
+		got, err := config.Load(config.Sources{
+			File: []byte("ig_dm:\n  enabled: true\n  autodm_enabled: true\nremote:\n  stateless_dcr: true\nenable_mcp_ui: true\n"),
+		})
+		if err != nil {
+			t.Fatalf("Load() = %v, want nil", err)
+		}
+		if !got.IGDM.Enabled || !got.IGDM.AutoDMEnabled || !got.IGDM.AutoDMActive() {
+			t.Errorf("IGDM = %+v, want Enabled=true AutoDMEnabled=true AutoDMActive=true", got.IGDM)
+		}
+		if !got.Remote.StatelessDCR {
+			t.Errorf("Remote.StatelessDCR = false, want true")
+		}
+		if !got.EnableMCPUI {
+			t.Errorf("EnableMCPUI = false, want true")
+		}
+		if ws := got.Warnings(); len(ws) != 0 {
+			t.Errorf("Warnings() = %v, want empty when ig_dm.enabled=true", ws)
+		}
+	})
+
+	t.Run("precedence-flag-over-env-over-yaml", func(t *testing.T) {
+		got, err := config.Load(config.Sources{
+			File: []byte("ig_dm:\n  enabled: true\n  autodm_enabled: false\nremote:\n  stateless_dcr: true\nenable_mcp_ui: false\n"),
+			Env: map[string]string{
+				envAutoDM:       "1",
+				envStatelessDCR: "0",
+				envEnableMCPUI:  "true",
+			},
+			Args: []string{
+				"--enable-ig-autodm=false",
+				"--remote-stateless-dcr",
+				"--enable-mcp-ui=false",
+			},
+		})
+		if err != nil {
+			t.Fatalf("Load() = %v, want nil", err)
+		}
+		if got.IGDM.AutoDMEnabled || got.IGDM.AutoDMActive() {
+			t.Errorf("IGDM.AutoDMEnabled = true, want false (flag beats env)")
+		}
+		if !got.Remote.StatelessDCR {
+			t.Errorf("Remote.StatelessDCR = false, want true (flag beats env)")
+		}
+		if got.EnableMCPUI {
+			t.Errorf("EnableMCPUI = true, want false (flag beats env)")
+		}
+	})
+
+	t.Run("precedence-env-over-yaml", func(t *testing.T) {
+		got, err := config.Load(config.Sources{
+			File: []byte("ig_dm:\n  enabled: false\n  autodm_enabled: false\nremote:\n  stateless_dcr: false\nenable_mcp_ui: false\n"),
+			Env: map[string]string{
+				envEnableIGDM:   "true",
+				envAutoDM:       "1",
+				envStatelessDCR: "true",
+				envEnableMCPUI:  "1",
+			},
+		})
+		if err != nil {
+			t.Fatalf("Load() = %v, want nil", err)
+		}
+		if !got.IGDM.AutoDMActive() {
+			t.Errorf("IGDM.AutoDMActive() = false, want true (env beats yaml)")
+		}
+		if !got.Remote.StatelessDCR {
+			t.Errorf("Remote.StatelessDCR = false, want true (env beats yaml)")
+		}
+		if !got.EnableMCPUI {
+			t.Errorf("EnableMCPUI = false, want true (env beats yaml)")
+		}
+	})
+
+	t.Run("autodm-without-ig-dm-warns-and-stays-inactive", func(t *testing.T) {
+		cases := []struct {
+			name string
+			src  config.Sources
+		}{
+			{
+				name: "flag",
+				src:  config.Sources{Args: []string{"--enable-ig-autodm"}},
+			},
+			{
+				name: "env",
+				src:  config.Sources{Env: map[string]string{envAutoDM: "true"}},
+			},
+			{
+				name: "yaml",
+				src:  config.Sources{File: []byte("ig_dm:\n  autodm_enabled: true\n")},
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := config.Load(tc.src)
+				if err != nil {
+					t.Fatalf("Load() = %v, want nil", err)
+				}
+				if got.IGDM.Enabled {
+					t.Errorf("IGDM.Enabled = true, want false")
+				}
+				if got.IGDM.AutoDMActive() {
+					t.Errorf("IGDM.AutoDMActive() = true, want false when --enable-ig-dm is off (NFR-30-1)")
+				}
+				ws := got.Warnings()
+				if len(ws) == 0 {
+					t.Fatalf("Warnings() = empty, want warning when autodm enabled without --enable-ig-dm")
+				}
+			})
+		}
+	})
+
+	t.Run("invalid-values-rejected-with-key-error", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			src     config.Sources
+			wantKey string
+		}{
+			{
+				name:    "bad-autodm-flag",
+				src:     config.Sources{Args: []string{"--enable-ig-autodm=maybe"}},
+				wantKey: "enable_ig_autodm",
+			},
+			{
+				name:    "bad-autodm-env",
+				src:     config.Sources{Env: map[string]string{envAutoDM: "yes"}},
+				wantKey: "ig_dm.autodm_enabled",
+			},
+			{
+				name:    "bad-autodm-yaml",
+				src:     config.Sources{File: []byte("ig_dm:\n  autodm_enabled: maybe\n")},
+				wantKey: "ig_dm.autodm_enabled",
+			},
+			{
+				name:    "bad-stateless-dcr-flag",
+				src:     config.Sources{Args: []string{"--remote-stateless-dcr=nope"}},
+				wantKey: "remote_stateless_dcr",
+			},
+			{
+				name:    "bad-stateless-dcr-env",
+				src:     config.Sources{Env: map[string]string{envStatelessDCR: "invalid"}},
+				wantKey: "remote.stateless_dcr",
+			},
+			{
+				name:    "bad-stateless-dcr-yaml",
+				src:     config.Sources{File: []byte("remote:\n  stateless_dcr: nope\n")},
+				wantKey: "remote.stateless_dcr",
+			},
+			{
+				name:    "unknown-remote-subkey",
+				src:     config.Sources{File: []byte("remote:\n  unknown_key: true\n")},
+				wantKey: "remote.unknown_key",
+			},
+			{
+				name:    "non-mapping-remote",
+				src:     config.Sources{File: []byte("remote: true\n")},
+				wantKey: "remote",
+			},
+			{
+				name:    "bad-enable-mcp-ui-flag",
+				src:     config.Sources{Args: []string{"--enable-mcp-ui=yes"}},
+				wantKey: "enable_mcp_ui",
+			},
+			{
+				name:    "bad-enable-mcp-ui-env",
+				src:     config.Sources{Env: map[string]string{envEnableMCPUI: "yep"}},
+				wantKey: "enable_mcp_ui",
+			},
+			{
+				name:    "bad-enable-mcp-ui-yaml",
+				src:     config.Sources{File: []byte("enable_mcp_ui: maybe\n")},
+				wantKey: "enable_mcp_ui",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := config.Load(tc.src)
+				var ke *config.KeyError
+				if !errors.As(err, &ke) {
+					t.Fatalf("Load() error = %v (%T), want *config.KeyError", err, err)
+				}
+				if ke.Key != tc.wantKey {
+					t.Errorf("KeyError.Key = %q, want %q", ke.Key, tc.wantKey)
+				}
+				if ke.Hint == "" {
+					t.Error("KeyError.Hint is empty")
+				}
+			})
+		}
+	})
+}

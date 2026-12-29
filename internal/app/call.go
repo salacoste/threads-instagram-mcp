@@ -550,6 +550,8 @@ func buildCallServer(
 		DryRun:          cfg.DryRun || cf.dryRun,
 		DisabledActions: cfg.Policy.DisabledActions,
 		RuploadClient:   ruploadClient,
+		EnableMCPUI:     cfg.EnableMCPUI,
+		IGAutoDMEnabled: cfg.IGDM.AutoDMEnabled,
 	})
 	if err != nil {
 		return nil, err

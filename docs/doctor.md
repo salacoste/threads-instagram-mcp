@@ -34,6 +34,30 @@ Exit codes: `0` when all checks pass (warnings allowed), `1` when one or more ch
 - **Meaning:** One or more active connected accounts exist with all required scopes for the enabled toolsets.
 - **Fix:** No action required.
 
+## app_review_discovery_pending
+
+- **Check:** `app_review` | **Status:** `warn`
+- **Meaning:** The connected account lacks Meta App Review approval or a compatible Instagram auth profile for discovery features (`threads_profile_discovery`, or `fb_login_page`/`unified` with `instagram_basic` for `business_discovery` and hashtag search).
+- **Fix:** Complete Meta App Review for `threads_profile_discovery` (see [Meta App Review](meta-app-review.md)) or connect Instagram via `fb_login_page`/`unified` and reconnect `@<handle>`.
+
+## app_review_dm_pending
+
+- **Check:** `app_review` | **Status:** `warn`
+- **Meaning:** The connected Instagram account is missing `instagram_manage_messages` (or `HUMAN_AGENT` when `ig_dm.human_agent_enabled` is enabled), which requires Meta App Review approval.
+- **Fix:** Complete Meta App Review for `instagram_manage_messages` (and `HUMAN_AGENT` if enabled, see [Meta App Review](meta-app-review.md)) and reconnect `@<handle>`.
+
+## app_review_ok
+
+- **Check:** `app_review` | **Status:** `ok`
+- **Meaning:** All connected accounts satisfy the Meta App Review scope requirements for Standard Publish, IG Discovery, IG DMs, and Threads Profile Discovery.
+- **Fix:** No action required.
+
+## app_review_scope_missing
+
+- **Check:** `app_review` | **Status:** `warn`
+- **Meaning:** No connected accounts were found, or one or more accounts are missing standard publish scopes (`threads_basic`/`threads_content_publish` or `instagram_basic`/`instagram_content_publish`).
+- **Fix:** Request the missing standard publish scopes in your Meta App Dashboard (see [Meta App Review](meta-app-review.md)) and reconnect `@<handle>`.
+
 ## audit_chain_broken
 
 - **Check:** `audit_chain` | **Status:** `fail`

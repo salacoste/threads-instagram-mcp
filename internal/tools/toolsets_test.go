@@ -28,10 +28,10 @@ var (
 	}
 	setDrafts = []string{"draft_delete", "draft_list", "draft_promote", "draft_save"}
 	setAudit  = []string{"audit_query"}
-	setIGRead   = []string{
+	setIGRead = []string{
 		"ig_business_discovery", "ig_get_hashtag_media", "ig_get_media", "ig_get_quota",
 		"ig_list_collab_invites", "ig_list_comments", "ig_list_media", "ig_list_mentions",
-		"ig_me", "ig_search_hashtag",
+		"ig_me", "ig_search_audio", "ig_search_hashtag",
 	}
 	setIGWrite      = []string{"ig_publish", "ig_reply_comment", "ig_respond_collab_invite"}
 	setIGModeration = []string{"ig_batch_comment_actions", "ig_hide_comment", "ig_toggle_comments"}

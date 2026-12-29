@@ -10,6 +10,9 @@ const (
 	ActAccountDisconnect      = "account.disconnect"
 	ActKeysRotate         = "keys.rotate"
 	ActBreakerReset       = "breaker.reset"
-	ActWebhookSigRejected = "webhook.signature_rejected"
-	ActionPublishMissed   = "publish.missed"
+	ActWebhookSigRejected    = "webhook.signature_rejected"
+	ActionPublishMissed      = "publish.missed"
+	ActionOAuthRefreshReplay = "oauth_refresh_replay"
+	ActionIGAutoDM           = "webhook.autodm_sent"
+	ActionIGDMSetProfile     = "ig_dm.set_profile"
 )

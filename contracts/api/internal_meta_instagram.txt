@@ -1,3 +1,5 @@
+const AudioTypeMusic untyped string = "music"
+const AudioTypeOriginalSound untyped string = "original_sound"
 const AuthorizeURLFacebook untyped string = "https://www.facebook.com/v22.0/dialog/oauth"
 const AuthorizeURLInstagram untyped string = "https://www.instagram.com/oauth/authorize"
 const ContainerStatusError ContainerStatus = "ERROR"
@@ -10,6 +12,7 @@ const DMSenderSourceUnavailable untyped string = "unavailable"
 const DMSenderSourceWebhooks untyped string = "webhooks"
 const DefaultAPIVersion untyped string = "v22.0"
 const DefaultAccountInsightsDays untyped int = 7
+const DefaultAudioSearchLimit untyped int = 10
 const DefaultRuploadStallTimeout time.Duration = 120000000000
 const HostFacebook untyped string = "graph.facebook.com"
 const HostInstagram untyped string = "graph.instagram.com"
@@ -19,6 +22,7 @@ const InsightWarningMetricUnsupported untyped string = "metric_unsupported"
 const InsightWarningPrivacyFloor untyped string = "demographics_privacy_floor"
 const InsightWarningProfileUnsupported untyped string = "profile_metric_unsupported"
 const MaxAccountInsightsDays untyped int = 30
+const MaxAudioSearchLimit untyped int = 25
 const MaxInsightsConcurrency untyped int = 4
 const MaxPrivateReplyBytes untyped int = 1000
 const RefreshEndpoint RefreshStrategy = "refresh_endpoint"
@@ -33,6 +37,19 @@ field AccountRef.Name string "json:\"name,omitempty\""
 field AccountRef.PageID string "json:\"page_id,omitempty\""
 field AccountRef.PageName string "json:\"page_name,omitempty\""
 field AccountRef.Username string "json:\"username,omitempty\""
+field AudioConfig.AudioID string "json:\"audio_id\""
+field AudioConfig.AudioVolume *int "json:\"audio_volume,omitempty\""
+field AudioConfig.VideoVolume *int "json:\"video_volume,omitempty\""
+field AudioSearchResult.NextCursor string "json:\"next_cursor,omitempty\""
+field AudioSearchResult.Tracks []AudioTrack "json:\"tracks\""
+field AudioTrack.ArtistName string "json:\"artist_name,omitempty\""
+field AudioTrack.AudioType string "json:\"audio_type,omitempty\""
+field AudioTrack.DurationMs int "json:\"duration_ms,omitempty\""
+field AudioTrack.Explicit bool "json:\"explicit,omitempty\""
+field AudioTrack.ID string "json:\"id\""
+field AudioTrack.IsTrending bool "json:\"is_trending,omitempty\""
+field AudioTrack.PreviewURL string "json:\"preview_url,omitempty\""
+field AudioTrack.Title string "json:\"title,omitempty\""
 field BusinessDiscoveryMedia.Caption string
 field BusinessDiscoveryMedia.CommentsCount *int
 field BusinessDiscoveryMedia.ID string
@@ -96,14 +113,21 @@ field Conversation.Messages []DMMessage
 field Conversation.Participants []DMParticipant
 field Conversation.SenderSource string
 field Conversation.UpdatedAt time.Time
+field DMMediaAttachment.Type string "json:\"type\""
+field DMMediaAttachment.URL string "json:\"url\""
 field DMMessage.At time.Time
 field DMMessage.FromID string
 field DMMessage.FromUser string
 field DMMessage.ID string
 field DMMessage.Text string
 field DMMessage.ToID string
+field DMMessageResult.MessageID string "json:\"message_id,omitempty\""
+field DMMessageResult.RecipientID string "json:\"recipient_id,omitempty\""
 field DMParticipant.IGSID string
 field DMParticipant.Username string
+field DMReaction.Action string "json:\"action\""
+field DMReaction.Emoji string "json:\"emoji,omitempty\""
+field DMReaction.MID string "json:\"mid\""
 field ExchangeCodeRequest.ClientID string
 field ExchangeCodeRequest.ClientSecret string
 field ExchangeCodeRequest.Code string
@@ -121,6 +145,8 @@ field HashtagMedia.Permalink string
 field HashtagMedia.Timestamp time.Time
 field HashtagSearchResult.ID string
 field HashtagSearchResult.Name string
+field IceBreaker.Payload string "json:\"payload\""
+field IceBreaker.Question string "json:\"question\""
 field InsightBreakdownValue.Dimension string "json:\"dimension,omitempty\""
 field InsightBreakdownValue.Key string "json:\"key,omitempty\""
 field InsightBreakdownValue.Keys map[string]string "json:\"keys,omitempty\""
@@ -211,6 +237,8 @@ field MentionedMedia.MediaURL string
 field MentionedMedia.Permalink string
 field MentionedMedia.Timestamp time.Time
 field MentionedMedia.Username string
+field MessengerProfileRequest.IceBreakers []IceBreaker "json:\"ice_breakers,omitempty\""
+field MessengerProfileRequest.PersistentMenu []PersistentMenuItem "json:\"persistent_menu,omitempty\""
 field Page.After string
 field Page.Items []T
 field PageDiscoveryResult.Accounts []AccountRef
@@ -220,6 +248,10 @@ field PageDiscoveryWarning.Message string "json:\"message\""
 field PageDiscoveryWarning.PageID string "json:\"page_id,omitempty\""
 field PageDiscoveryWarning.PageName string "json:\"page_name,omitempty\""
 field PageDiscoveryWarning.Source string "json:\"source,omitempty\""
+field PersistentMenuItem.Payload string "json:\"payload,omitempty\""
+field PersistentMenuItem.Title string "json:\"title\""
+field PersistentMenuItem.Type string "json:\"type\""
+field PersistentMenuItem.URL string "json:\"url,omitempty\""
 field Profile.Host string
 field Profile.Name github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile
 field Profile.Refresh RefreshStrategy
@@ -230,6 +262,15 @@ field PublishingLimit.FetchedAt time.Time
 field PublishingLimit.Total int
 field PublishingLimit.Used int
 field PublishingLimit.Window time.Duration
+field QuickReply.Payload string "json:\"payload\""
+field QuickReply.Title string "json:\"title\""
+field RichDMRequest.MediaAttachment *DMMediaAttachment
+field RichDMRequest.QuickReplies []QuickReply
+field RichDMRequest.Reaction *DMReaction
+field RichDMRequest.RecipientIGSID string
+field RichDMRequest.ReplyToMID string
+field RichDMRequest.Tag string
+field RichDMRequest.Text string
 field RuploadClient.APIVersion string
 field RuploadClient.HTTPClient *net/http.Client
 field RuploadClient.RuploadBaseURL string
@@ -282,10 +323,13 @@ method (*HTTPClient) BusinessDiscovery(ctx context.Context, igUserID string, use
 method (*HTTPClient) ContainerStatus(ctx context.Context, id string) (ContainerStatus, string, error)
 method (*HTTPClient) CreateComment(ctx context.Context, mediaID string, text string) (string, error)
 method (*HTTPClient) CreateContainer(ctx context.Context, s ContainerSpec) (string, error)
+method (*HTTPClient) CreateContainerWithAudio(ctx context.Context, s ContainerSpec, audio *AudioConfig) (string, error)
 method (*HTTPClient) CreateResumableContainer(ctx context.Context, s ContainerSpec) (string, error)
+method (*HTTPClient) CreateResumableContainerWithAudio(ctx context.Context, s ContainerSpec, audio *AudioConfig) (string, error)
 method (*HTTPClient) DebugToken(ctx context.Context, inputToken string) (TokenDebug, error)
 method (*HTTPClient) DeleteComment(ctx context.Context, commentID string) error
 method (*HTTPClient) DeleteMedia(ctx context.Context, mediaID string) error
+method (*HTTPClient) DeleteMessengerProfile(ctx context.Context, token string, dmBase string, fields []string) error
 method (*HTTPClient) DiscoverPageAccounts(ctx context.Context, grantedScopes []string) (PageDiscoveryResult, error)
 method (*HTTPClient) ExchangeCode(ctx context.Context, req ExchangeCodeRequest) (LongLivedToken, error)
 method (*HTTPClient) ExchangeLongLived(ctx context.Context, shortToken string, clientSecret string) (LongLivedToken, error)
@@ -315,14 +359,20 @@ method (*HTTPClient) PublishingLimit(ctx context.Context) (PublishingLimit, erro
 method (*HTTPClient) RefreshToken(ctx context.Context) (LongLivedToken, error)
 method (*HTTPClient) ReplyComment(ctx context.Context, commentID string, text string) (string, error)
 method (*HTTPClient) RespondCollabInvite(ctx context.Context, igUserID string, mediaID string, accept bool) error
+method (*HTTPClient) SearchAudio(ctx context.Context, token string, audioType string, searchQuery string, limit int) (AudioSearchResult, error)
 method (*HTTPClient) SearchHashtag(ctx context.Context, igUserID string, normalizedTag string) (HashtagSearchResult, error)
 method (*HTTPClient) SendMessage(ctx context.Context, igUserID string, recipient string, text string, tag string) (string, error)
 method (*HTTPClient) SendPrivateReply(ctx context.Context, dmBase string, commentID string, text string) (string, error)
+method (*HTTPClient) SendRichDM(ctx context.Context, token string, dmBase string, req RichDMRequest) (DMMessageResult, error)
 method (*HTTPClient) SetCommentsEnabled(ctx context.Context, mediaID string, enabled bool) error
+method (*HTTPClient) SetMessengerProfile(ctx context.Context, token string, dmBase string, req MessengerProfileRequest) error
 method (*HTTPClient) UploadResumableVideo(ctx context.Context, token string, containerID string, body io.Reader, fileSize int64) error
 method (*HTTPClient) UploadResumableVideoForContainer(ctx context.Context, containerID string, body io.Reader, fileSize int64) error
 method (*HTTPClient) UploadResumableVideoWithClient(ctx context.Context, rc *RuploadClient, containerID string, body io.Reader, fileSize int64) error
 method (*RuploadClient) UploadResumableVideo(ctx context.Context, token string, containerID string, body io.Reader, fileSize int64) error
+method (AudioContainerPublisher) CreateContainerWithAudio(ctx context.Context, s ContainerSpec, audio *AudioConfig) (string, error)
+method (AudioContainerPublisher) CreateResumableContainerWithAudio(ctx context.Context, s ContainerSpec, audio *AudioConfig) (string, error)
+method (AudioSearchClient) SearchAudio(ctx context.Context, token string, audioType string, searchQuery string, limit int) (AudioSearchResult, error)
 method (BusinessPageDiscoverer) DiscoverPageAccounts(ctx context.Context, grantedScopes []string) (PageDiscoveryResult, error)
 method (Client) AssignedAccounts(ctx context.Context) ([]AccountRef, error)
 method (Client) DebugToken(ctx context.Context, inputToken string) (TokenDebug, error)
@@ -344,6 +394,9 @@ method (Client) PublishingLimit(ctx context.Context) (PublishingLimit, error)
 method (Client) RefreshToken(ctx context.Context) (LongLivedToken, error)
 method (Client) ReplyComment(ctx context.Context, commentID string, text string) (string, error)
 method (Client) SendMessage(ctx context.Context, igUserID string, recipient string, text string, tag string) (string, error)
+method (DMRichClient) DeleteMessengerProfile(ctx context.Context, token string, dmBase string, fields []string) error
+method (DMRichClient) SendRichDM(ctx context.Context, token string, dmBase string, req RichDMRequest) (DMMessageResult, error)
+method (DMRichClient) SetMessengerProfile(ctx context.Context, token string, dmBase string, req MessengerProfileRequest) error
 method (DiscoveryClient) BusinessDiscovery(ctx context.Context, igUserID string, username string, mediaLimit int, after string) (BusinessDiscoveryResult, error)
 method (DiscoveryClient) GetHashtagMedia(ctx context.Context, igUserID string, hashtagID string, kind string, limit int, after string) (Page[HashtagMedia], error)
 method (DiscoveryClient) GetMedia(ctx context.Context, mediaID string) (MediaDetail, error)
@@ -366,6 +419,11 @@ method (ResumablePublisher) CreateResumableContainer(ctx context.Context, s Cont
 method (ResumablePublisher) UploadResumableVideoForContainer(ctx context.Context, containerID string, body io.Reader, fileSize int64) error
 method (ResumablePublisher) UploadResumableVideoWithClient(ctx context.Context, rc *RuploadClient, containerID string, body io.Reader, fileSize int64) error
 type AccountRef struct
+type AudioConfig struct
+type AudioContainerPublisher interface
+type AudioSearchClient interface
+type AudioSearchResult struct
+type AudioTrack struct
 type BusinessDiscoveryMedia struct
 type BusinessDiscoveryResult struct
 type BusinessPageDiscoverer interface
@@ -379,15 +437,20 @@ type ContainerSpec struct
 type ContainerStatus string
 type Conversation struct
 type ConversationsPage = Page[Conversation]
+type DMMediaAttachment struct
 type DMMessage struct
+type DMMessageResult struct
 type DMParticipant struct
 type DMRateLimiter struct
+type DMReaction struct
+type DMRichClient interface
 type DiscoveryClient interface
 type EngagementClient interface
 type ExchangeCodeRequest struct
 type HTTPClient struct
 type HashtagMedia struct
 type HashtagSearchResult struct
+type IceBreaker struct
 type InsightBreakdownValue struct
 type InsightMetric struct
 type InsightPoint struct
@@ -403,14 +466,18 @@ type MediaDetail struct
 type MentionedComment struct
 type MentionedCommentMedia struct
 type MentionedMedia struct
+type MessengerProfileRequest struct
 type PageDiscoveryResult struct
 type PageDiscoveryWarning struct
 type Page[T any] struct
+type PersistentMenuItem struct
 type Profile struct
 type Publisher interface
 type PublishingLimit struct
+type QuickReply struct
 type RefreshStrategy string
 type ResumablePublisher interface
+type RichDMRequest struct
 type RuploadClient struct
 type RuploadOption func(*RuploadClient)
 type TaggedMedia struct
@@ -425,6 +492,7 @@ var AllowedInsightsMetricTypes map[string]bool
 var AllowedInsightsPeriods map[string]bool
 var AllowedInsightsTimeframes map[string]bool
 var AllowedMediaMetrics map[string]bool
+var AutoDMTools []string
 var CollabInviteFields []string
 var CommentFields []string
 var CommentGetFields []string

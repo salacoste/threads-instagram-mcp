@@ -38,10 +38,22 @@ const (
 	hintAnalyticsSnapshotIntervalHours = "use 0 (manual-only) or an integer between 1 and 168"
 )
 
-// IGDM configures Instagram Direct Messaging (STORY-20-02).
+// IGDM configures Instagram Direct Messaging (STORY-20-02, STORY-30-05).
 type IGDM struct {
 	Enabled           bool `json:"enabled"`
 	HumanAgentEnabled bool `json:"human_agent_enabled"`
+	AutoDMEnabled     bool `json:"autodm_enabled,omitempty" yaml:"autodm_enabled,omitempty"`
+}
+
+// AutoDMActive reports whether Instagram AutoDM is active.
+// Per NFR-30-1, AutoDM is disabled unless BOTH IGDM.Enabled and IGDM.AutoDMEnabled are true.
+func (g IGDM) AutoDMActive() bool {
+	return g.Enabled && g.AutoDMEnabled
+}
+
+// RemoteConfig configures remote MCP transport and OAuth behavior (Wave 9).
+type RemoteConfig struct {
+	StatelessDCR bool `json:"stateless_dcr,omitempty" yaml:"stateless_dcr,omitempty"`
 }
 
 // Scheduler configures background scheduled-job execution (STORY-21-02 / FR-203, STORY-29-04).
@@ -60,35 +72,42 @@ type Analytics struct {
 	SnapshotIntervalHours int `json:"snapshot_interval_hours" yaml:"snapshot_interval_hours"`
 }
 
-// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler + Wave 8 Analytics/Context/Policy).
+// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler + Wave 8 Analytics/Context/Policy + Wave 9 Opt-In Flags).
 type Config struct {
-	Mode      string       `json:"mode"`                           // local | daemon | remote
-	LogLevel  string       `json:"log_level"`                      // debug | info | warn | error
-	Tools     string       `json:"tools,omitempty" yaml:"tools"`   // threads | instagram | read | creator | all
-	Toolsets  []string     `json:"toolsets"`                       // enabled toolsets
-	ReadOnly  bool         `json:"readonly"`                       // refuse every write tool
-	DryRun    bool         `json:"dry_run,omitempty" yaml:"dry_run"`
-	PublicURL string       `json:"public_url"` // required for mode remote
-	DBPath    string       `json:"db_path"`
-	Config    string       `json:"config"` // path of the config file, if any
-	IGDM      IGDM         `json:"ig_dm,omitempty"`
-	Scheduler Scheduler    `json:"scheduler,omitempty"`
-	Analytics Analytics    `json:"analytics,omitempty" yaml:"analytics,omitempty"`
-	Policy    PolicyConfig `json:"policy,omitempty" yaml:"policy,omitempty"`
+	Mode        string       `json:"mode"`                         // local | daemon | remote
+	LogLevel    string       `json:"log_level"`                    // debug | info | warn | error
+	Tools       string       `json:"tools,omitempty" yaml:"tools"` // threads | instagram | read | creator | all
+	Toolsets    []string     `json:"toolsets"`                     // enabled toolsets
+	ReadOnly    bool         `json:"readonly"`                     // refuse every write tool
+	DryRun      bool         `json:"dry_run,omitempty" yaml:"dry_run"`
+	EnableMCPUI bool         `json:"enable_mcp_ui,omitempty" yaml:"enable_mcp_ui,omitempty"`
+	PublicURL   string       `json:"public_url"` // required for mode remote
+	DBPath      string       `json:"db_path"`
+	Config      string       `json:"config"` // path of the config file, if any
+	IGDM        IGDM         `json:"ig_dm,omitempty"`
+	Remote      RemoteConfig `json:"remote,omitempty" yaml:"remote,omitempty"`
+	Scheduler   Scheduler    `json:"scheduler,omitempty"`
+	Analytics   Analytics    `json:"analytics,omitempty" yaml:"analytics,omitempty"`
+	Policy      PolicyConfig `json:"policy,omitempty" yaml:"policy,omitempty"`
 }
 
 // Warnings returns non-fatal configuration warnings (for example requesting toolset ig.dm
-// without --enable-ig-dm).
+// or --enable-ig-autodm without --enable-ig-dm).
 func (c Config) Warnings() []string {
 	if c.IGDM.Enabled {
 		return nil
 	}
+	var warnings []string
 	for _, ts := range c.Toolsets {
 		if strings.TrimSpace(ts) == "ig.dm" {
-			return []string{"ig.dm requires --enable-ig-dm"}
+			warnings = append(warnings, "ig.dm requires --enable-ig-dm")
+			break
 		}
 	}
-	return nil
+	if c.IGDM.AutoDMEnabled {
+		warnings = append(warnings, "ig_dm.autodm_enabled (--enable-ig-autodm) requires --enable-ig-dm (ig_dm.enabled=true); AutoDM remains disabled")
+	}
+	return warnings
 }
 
 // Sources are the three inputs of Load. Nothing is read from the process environment or the disk by Load itself.
@@ -239,6 +258,12 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 				return err
 			}
 			cfg.DryRun = b
+		case "enable_mcp_ui":
+			b, err := decodeYAMLBool(key, valNode)
+			if err != nil {
+				return err
+			}
+			cfg.EnableMCPUI = b
 		case "tools":
 			s, err := decodeYAMLString(key, valNode)
 			if err != nil {
@@ -259,6 +284,10 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 			if err := decodeYAMLIGDM(&cfg.IGDM, valNode); err != nil {
 				return err
 			}
+		case "remote":
+			if err := decodeYAMLRemote(&cfg.Remote, valNode); err != nil {
+				return err
+			}
 		case "scheduler":
 			if err := decodeYAMLScheduler(&cfg.Scheduler, valNode); err != nil {
 				return err
@@ -275,7 +304,7 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 			return &KeyError{
 				Key:   key,
 				Value: valNode.Value,
-				Hint:  "unknown configuration key; allowed keys: mode, log_level, tools, toolsets, readonly, dry_run, public_url, db, db_path, config, ig_dm, scheduler, analytics, policy",
+				Hint:  "unknown configuration key; allowed keys: mode, log_level, tools, toolsets, readonly, dry_run, enable_mcp_ui, public_url, db, db_path, config, ig_dm, remote, scheduler, analytics, policy",
 			}
 		}
 	}
@@ -284,13 +313,13 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 
 func decodeYAMLIGDM(dst *IGDM, n *yaml.Node) error {
 	if n.Kind != yaml.MappingNode {
-		return &KeyError{Key: "ig_dm", Hint: "ig_dm must be a YAML mapping with keys: enabled, human_agent_enabled"}
+		return &KeyError{Key: "ig_dm", Hint: "ig_dm must be a YAML mapping with keys: enabled, human_agent_enabled, autodm_enabled"}
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		subKey := n.Content[i].Value
 		subVal := n.Content[i+1]
 		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
-			if subKey != "enabled" && subKey != "human_agent_enabled" {
+			if subKey != "enabled" && subKey != "human_agent_enabled" && subKey != "autodm_enabled" {
 				return &KeyError{Key: "ig_dm." + subKey, Hint: "unknown configuration key"}
 			}
 			continue
@@ -308,11 +337,48 @@ func decodeYAMLIGDM(dst *IGDM, n *yaml.Node) error {
 				return err
 			}
 			dst.HumanAgentEnabled = b
+		case "autodm_enabled":
+			b, err := decodeYAMLBool("ig_dm.autodm_enabled", subVal)
+			if err != nil {
+				return err
+			}
+			dst.AutoDMEnabled = b
 		default:
 			return &KeyError{
 				Key:   "ig_dm." + subKey,
 				Value: subVal.Value,
-				Hint:  "unknown configuration key; allowed keys under ig_dm: enabled, human_agent_enabled",
+				Hint:  "unknown configuration key; allowed keys under ig_dm: enabled, human_agent_enabled, autodm_enabled",
+			}
+		}
+	}
+	return nil
+}
+
+func decodeYAMLRemote(dst *RemoteConfig, n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return &KeyError{Key: "remote", Hint: "remote must be a YAML mapping with keys: stateless_dcr"}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		subKey := n.Content[i].Value
+		subVal := n.Content[i+1]
+		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
+			if subKey != "stateless_dcr" {
+				return &KeyError{Key: "remote." + subKey, Hint: "unknown configuration key"}
+			}
+			continue
+		}
+		switch subKey {
+		case "stateless_dcr":
+			b, err := decodeYAMLBool("remote.stateless_dcr", subVal)
+			if err != nil {
+				return err
+			}
+			dst.StatelessDCR = b
+		default:
+			return &KeyError{
+				Key:   "remote." + subKey,
+				Value: subVal.Value,
+				Hint:  "unknown configuration key; allowed keys under remote: stateless_dcr",
 			}
 		}
 	}
@@ -452,7 +518,7 @@ func decodeYAMLInt(key string, n *yaml.Node, hint string) (int, error) {
 
 func isKnownKey(key string) bool {
 	switch key {
-	case "mode", "log_level", "tools", "toolsets", "readonly", "dry_run", "public_url", "db", "db_path", "config", "ig_dm", "scheduler", "analytics", "policy":
+	case "mode", "log_level", "tools", "toolsets", "readonly", "dry_run", "enable_mcp_ui", "public_url", "db", "db_path", "config", "ig_dm", "remote", "scheduler", "analytics", "policy":
 		return true
 	default:
 		return false
@@ -562,19 +628,20 @@ func applyEnv(cfg *Config, st *loadState, env map[string]string) error {
 		}
 		cfg.Policy.DisabledActions = list
 	}
-	if v := env[EnvPrefix+"ENABLE_IG_DM"]; v != "" {
-		b, err := parseBool(v)
-		if err != nil {
-			return &KeyError{Key: "enable_ig_dm", Value: v, Hint: hintBool}
-		}
-		cfg.IGDM.Enabled = b
+	if err := applyBoolEnv(&cfg.IGDM.Enabled, env, "ENABLE_IG_DM", "enable_ig_dm"); err != nil {
+		return err
 	}
-	if v := env[EnvPrefix+"IG_DM_HUMAN_AGENT"]; v != "" {
-		b, err := parseBool(v)
-		if err != nil {
-			return &KeyError{Key: "ig_dm_human_agent", Value: v, Hint: hintBool}
-		}
-		cfg.IGDM.HumanAgentEnabled = b
+	if err := applyBoolEnv(&cfg.IGDM.HumanAgentEnabled, env, "IG_DM_HUMAN_AGENT", "ig_dm_human_agent"); err != nil {
+		return err
+	}
+	if err := applyBoolEnv(&cfg.IGDM.AutoDMEnabled, env, "IG_AUTODM_ENABLED", "ig_dm.autodm_enabled"); err != nil {
+		return err
+	}
+	if err := applyBoolEnv(&cfg.Remote.StatelessDCR, env, "REMOTE_STATELESS_DCR", "remote.stateless_dcr"); err != nil {
+		return err
+	}
+	if err := applyBoolEnv(&cfg.EnableMCPUI, env, "ENABLE_MCP_UI", "enable_mcp_ui"); err != nil {
+		return err
 	}
 	if v := env[EnvPrefix+"MISSED_GRACE_MINUTES"]; v != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(v))
@@ -658,27 +725,33 @@ func applyArgs(cfg *Config, st *loadState, args []string) error {
 			continue
 		}
 		if key == "enable_ig_dm" {
-			if !hasEq {
-				cfg.IGDM.Enabled = true
-				continue
+			if err := applyBoolFlag(&cfg.IGDM.Enabled, "enable_ig_dm", val, hasEq); err != nil {
+				return err
 			}
-			b, err := parseBool(val)
-			if err != nil {
-				return &KeyError{Key: "enable_ig_dm", Value: val, Hint: hintBool}
-			}
-			cfg.IGDM.Enabled = b
 			continue
 		}
 		if key == "ig_dm_human_agent" {
-			if !hasEq {
-				cfg.IGDM.HumanAgentEnabled = true
-				continue
+			if err := applyBoolFlag(&cfg.IGDM.HumanAgentEnabled, "ig_dm_human_agent", val, hasEq); err != nil {
+				return err
 			}
-			b, err := parseBool(val)
-			if err != nil {
-				return &KeyError{Key: "ig_dm_human_agent", Value: val, Hint: hintBool}
+			continue
+		}
+		if key == "enable_ig_autodm" {
+			if err := applyBoolFlag(&cfg.IGDM.AutoDMEnabled, "enable_ig_autodm", val, hasEq); err != nil {
+				return err
 			}
-			cfg.IGDM.HumanAgentEnabled = b
+			continue
+		}
+		if key == "remote_stateless_dcr" {
+			if err := applyBoolFlag(&cfg.Remote.StatelessDCR, "remote_stateless_dcr", val, hasEq); err != nil {
+				return err
+			}
+			continue
+		}
+		if key == "enable_mcp_ui" {
+			if err := applyBoolFlag(&cfg.EnableMCPUI, "enable_mcp_ui", val, hasEq); err != nil {
+				return err
+			}
 			continue
 		}
 		if key == "missed_grace_minutes" {
@@ -858,6 +931,32 @@ func normalizeDisabledActions(items []string, key string) ([]string, error) {
 		out = append(out, norm)
 	}
 	return out, nil
+}
+
+func applyBoolEnv(dst *bool, env map[string]string, suffix, errKey string) error {
+	v := env[EnvPrefix+suffix]
+	if v == "" {
+		return nil
+	}
+	b, err := parseBool(v)
+	if err != nil {
+		return &KeyError{Key: errKey, Value: v, Hint: hintBool}
+	}
+	*dst = b
+	return nil
+}
+
+func applyBoolFlag(dst *bool, errKey, val string, hasEq bool) error {
+	if !hasEq {
+		*dst = true
+		return nil
+	}
+	b, err := parseBool(val)
+	if err != nil {
+		return &KeyError{Key: errKey, Value: val, Hint: hintBool}
+	}
+	*dst = b
+	return nil
 }
 
 func parseBool(s string) (bool, error) {

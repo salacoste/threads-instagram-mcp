@@ -31,6 +31,7 @@ var phase1Registry = []Entry{
 	{Name: "ig_publish", Toolset: "ig.write", Class: ClassWrite, Annotations: Annotations{OpenWorldHint: true}},
 	{Name: "ig_reply_comment", Toolset: "ig.write", Class: ClassWrite, Annotations: Annotations{OpenWorldHint: true}},
 	{Name: "ig_respond_collab_invite", Toolset: "ig.write", Class: ClassWrite, Annotations: Annotations{OpenWorldHint: true}},
+	{Name: "ig_search_audio", Toolset: "ig.read", Class: ClassRead, Annotations: Annotations{ReadOnlyHint: true, OpenWorldHint: true}},
 	{Name: "ig_search_hashtag", Toolset: "ig.read", Class: ClassRead, Annotations: Annotations{ReadOnlyHint: true, OpenWorldHint: true}},
 	{Name: "ig_toggle_comments", Toolset: "ig.moderation", Class: ClassWrite, Annotations: Annotations{IdempotentHint: true, OpenWorldHint: true}},
 	{Name: "inbox_list", Toolset: "threads.read", Class: ClassRead, Annotations: Annotations{ReadOnlyHint: true, IdempotentHint: true}},

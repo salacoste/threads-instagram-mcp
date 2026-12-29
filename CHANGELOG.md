@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-29
+
+### Added
+
+#### Instagram Business DM Automation (`EPIC-30` / `STORY-30-01`, +1 tool in `ig.dm`)
+- **Conversational DM Profile (`ig_dm_set_profile`)**: Configure or clear Instagram DM Ice Breakers (up to 4 prompts) and Persistent Menu items (up to 3 `postback` or `https://` `web_url` items) behind `confirm.Gate` and `dry_run`.
+- **Rich DM Extensions (`ig_dm_send`)**: Added `quick_replies` (up to 13 items, 20-rune titles), `reply_to_mid` threaded replies, `reaction` (`react` / `unreact`), and SSRF-guarded `media_attachment` (`image`, `video`, `audio`).
+
+#### Opt-In Comment-to-DM Webhook Rule Engine (`EPIC-30` / `STORY-30-02`, +2 double-opt-in tools in `ig.dm`)
+- **Double Opt-In (`--enable-ig-dm --enable-ig-autodm`)**: Added `ig_autodm_rule_set` (`write`, `dry_run` supported) and `ig_autodm_rule_list` (`read`) for keyword/regex-free (`any`, `contains`, `word`, `exact`) Instagram comment-to-DM automation.
+- **Anti-Replay, Dedup & Pacing**: Enforces unique `(rule_id, comment_id)`, `(rule_id, media_id, commenter_id)`, and `webhook_event_id` deduplication, up to 5 rotating DM and public-reply templates, and `>= 5s` per-account send pacing.
+
+#### Reels Audio Search, Mixing & Atomic First Comment (`EPIC-30` / `STORY-30-03`, +1 tool in `ig.read`)
+- **Reels Audio Discovery (`ig_search_audio`)**: Search or browse trending Instagram Reels `music` and `original_sound` tracks (`fb_login_page` / `unified` profiles only) with untrusted-content wrapping on titles and artist names.
+- **`ig_publish` Mixing & `first_comment`**: Added `audio_configuration` (`audio_id`, `audio_volume`, `video_volume` `0..100`) for Reels and atomic `first_comment` chaining (`<= 2,200` runes, non-Stories) with partial-success transparency (`first_comment_id` / `first_comment_error`) so failed follow-up comments never trigger duplicate post publishes.
+
+#### Remote OAuth 2.1 Hardening & App-Review Doctor (`EPIC-30` / `STORY-30-04`)
+- **Refresh-Token Family Replay Revocation & Stateless DCR**: Added atomic refresh-token rotation and family-wide replay revocation across SQLite and PostgreSQL 17, plus optional `--remote-stateless-dcr` issuing HMAC-SHA256 self-verifying `sdcr1.` client IDs without DB persistence.
+- **App-Review Readiness (`doctor --check=app-review`)**: Added `--check=app-review` and 4 additive diagnostic codes (`app_review_ok`, `app_review_scope_missing`, `app_review_dm_pending`, `app_review_discovery_pending`), expanding the frozen doctor code set from 39 to 43.
+
+#### Experimental MCP UI Preview Resources (`EPIC-30` / `STORY-30-05`)
+- **Opt-In Sandboxed `ui://` Resources (`--enable-mcp-ui`)**: Added `ui://threads-instagram-mcp/post-preview` and `ui://threads-instagram-mcp/analytics-card` with strict CSP (`default-src 'none'; style-src 'unsafe-inline'`), HTML escaping for untrusted fields, and dual `_meta.ui` / `_meta["openai/ui"]` metadata.
+
+#### Storage Migrations
+- Added paired SQLite and PostgreSQL 17 migrations `0015_ig_autodm_rules.sql` and `0016_oauth_refresh_families.sql`.
+
+### Notes
+- **MCP Tasks (`EPIC-19`) Re-check**: Re-verified upstream `modelcontextprotocol/go-sdk#626` (`SEP-1686`); still deferred pending a stable upstream release shipping server-side Tasks support. Operations continue via `op_id`, `operation_get`, and `threads-instagram-mcp://operations/{id}`.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added
@@ -109,7 +138,8 @@ Initial open-source release of **Threads & Instagram MCP Server** (`io.github.sa
 ### Notes
 - **MCP Tasks (`EPIC-19`)**: Deferred pending upstream `modelcontextprotocol/go-sdk#626` (`docs/spikes/S-tasks-go-sdk.md`). Operations remain accessible via `op_id`, `operation_get`, and `threads-instagram-mcp://operations/{id}`.
 
-[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/salacoste/threads-instagram-mcp/compare/v1.0.2...v1.0.3

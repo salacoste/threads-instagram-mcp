@@ -405,15 +405,19 @@ func (s *Server) handleIGDMGetThread(ctx context.Context, call Call) (Reply, err
 // ---- ig_dm_send (STORY-20-05) --------------------------------------------------------
 
 type igDMSendPreview struct {
-	Platform        string                  `json:"platform"`
-	Action          string                  `json:"action"`
-	Account         string                  `json:"account"`
-	ThreadID        string                  `json:"thread_id,omitempty"`
-	RecipientIGSID  string                  `json:"recipient_igsid"`
-	LastUserMessage *igCommentTextUntrusted `json:"last_user_message,omitempty"`
-	ReplyText       string                  `json:"reply_text"`
-	Window          igDMWindowView          `json:"window"`
-	Tag             string                  `json:"tag,omitempty"`
+	Platform        string                      `json:"platform"`
+	Action          string                      `json:"action"`
+	Account         string                      `json:"account"`
+	ThreadID        string                      `json:"thread_id,omitempty"`
+	RecipientIGSID  string                      `json:"recipient_igsid"`
+	LastUserMessage *igCommentTextUntrusted     `json:"last_user_message,omitempty"`
+	ReplyText       string                      `json:"reply_text,omitempty"`
+	QuickReplies    []domain.IGDMQuickReply     `json:"quick_replies,omitempty"`
+	ReplyToMID      string                      `json:"reply_to_mid,omitempty"`
+	Reaction        *domain.IGDMReaction        `json:"reaction,omitempty"`
+	MediaAttachment *domain.IGDMMediaAttachment `json:"media_attachment,omitempty"`
+	Window          igDMWindowView              `json:"window"`
+	Tag             string                      `json:"tag,omitempty"`
 }
 
 type igDMSendOutput struct {
@@ -531,6 +535,13 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 		return nil, err
 	}
 
+	// Validate media_attachment.url through netguard SSRF guard BEFORE confirmation or any Meta call (STORY-30-01).
+	if parsed.MediaAttachment != nil {
+		if ssrfErr := publish.ValidateIGDMMediaURL(ctx, parsed.MediaAttachment.URL); ssrfErr != nil {
+			return nil, ssrfErr
+		}
+	}
+
 	acct, client, _, err := s.resolveIGClient(ctx, "ig_dm_send", parsed.Account)
 	if err != nil {
 		return nil, err
@@ -597,7 +608,8 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 		}
 
 		w := dmwindow.Evaluate(lastUserAt, now)
-		dec, decErr := tools.DecideIGDMSend(w, parsed.HumanAgent, s.opts.Config.IGDM.HumanAgentEnabled, parsed.Text)
+		hasRichBody := parsed.MediaAttachment != nil || parsed.Reaction != nil
+		dec, decErr := tools.DecideIGDMRichSend(w, parsed.HumanAgent, s.opts.Config.IGDM.HumanAgentEnabled, parsed.Text, hasRichBody)
 		if decErr != nil {
 			// Policy violation -> return immediately with ZERO Operation created (T-20-05-9).
 			return nil, decErr
@@ -612,23 +624,42 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 			return nil, errs.InvalidArgument("recipient_igsid", "unable to resolve recipient_igsid for thread")
 		}
 
-		intent := domain.IGDMSend{
-			AccountID:      domain.AccountID(acct.ID),
-			ThreadID:       resolvedThreadID,
-			RecipientIGSID: resolvedRecipient,
-			Text:           parsed.Text,
-			HumanAgent:     parsed.HumanAgent,
+		var intent domain.Intent
+		if parsed.HasRichFields() {
+			intent = domain.IGDMRichSendIntent{
+				AccountID:       domain.AccountID(acct.ID),
+				ThreadID:        resolvedThreadID,
+				RecipientIGSID:  resolvedRecipient,
+				Text:            parsed.Text,
+				HumanAgent:      parsed.HumanAgent,
+				QuickReplies:    parsed.QuickReplies,
+				ReplyToMID:      parsed.ReplyToMID,
+				Reaction:        parsed.Reaction,
+				MediaAttachment: parsed.MediaAttachment,
+			}
+		} else {
+			intent = domain.IGDMSend{
+				AccountID:      domain.AccountID(acct.ID),
+				ThreadID:       resolvedThreadID,
+				RecipientIGSID: resolvedRecipient,
+				Text:           parsed.Text,
+				HumanAgent:     parsed.HumanAgent,
+			}
 		}
 
 		prevObj := igDMSendPreview{
-			Platform:       "instagram",
-			Action:         "dm_send",
-			Account:        acct.Handle,
-			ThreadID:       resolvedThreadID,
-			RecipientIGSID: resolvedRecipient,
-			ReplyText:      parsed.Text,
-			Window:         makeIGDMWindowView(w),
-			Tag:            dec.Tag,
+			Platform:        "instagram",
+			Action:          "dm_send",
+			Account:         acct.Handle,
+			ThreadID:        resolvedThreadID,
+			RecipientIGSID:  resolvedRecipient,
+			ReplyText:       parsed.Text,
+			QuickReplies:    parsed.QuickReplies,
+			ReplyToMID:      parsed.ReplyToMID,
+			Reaction:        parsed.Reaction,
+			MediaAttachment: parsed.MediaAttachment,
+			Window:          makeIGDMWindowView(w),
+			Tag:             dec.Tag,
 		}
 		if hasLastMsg {
 			u := makeIGUntrustedText(lastMsg.Text)
@@ -728,7 +759,7 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, d.Reason)
 			return nil, d.Err()
 		case confirm.Proceed:
-			return s.finishIGDMSend(ctx, acct, d.Approval, resolvedThreadID, resolvedRecipient, dec.Tag)
+			return s.finishIGDMSend(ctx, acct, d.Approval, resolvedThreadID, resolvedRecipient, dec.Tag, parsed.HasRichFields())
 		default:
 			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "unexpected_gate_decision")
 			return nil, errs.New(errs.CodeInternal, "unexpected confirmation gate decision")
@@ -763,12 +794,27 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 	}
 	resolvedRecipient := deriveRecipientIGSID(parsed, conv, acct.MetaUserID)
 
-	intent := domain.IGDMSend{
-		AccountID:      domain.AccountID(acct.ID),
-		ThreadID:       resolvedThreadID,
-		RecipientIGSID: resolvedRecipient,
-		Text:           parsed.Text,
-		HumanAgent:     parsed.HumanAgent,
+	var intent domain.Intent
+	if parsed.HasRichFields() {
+		intent = domain.IGDMRichSendIntent{
+			AccountID:       domain.AccountID(acct.ID),
+			ThreadID:        resolvedThreadID,
+			RecipientIGSID:  resolvedRecipient,
+			Text:            parsed.Text,
+			HumanAgent:      parsed.HumanAgent,
+			QuickReplies:    parsed.QuickReplies,
+			ReplyToMID:      parsed.ReplyToMID,
+			Reaction:        parsed.Reaction,
+			MediaAttachment: parsed.MediaAttachment,
+		}
+	} else {
+		intent = domain.IGDMSend{
+			AccountID:      domain.AccountID(acct.ID),
+			ThreadID:       resolvedThreadID,
+			RecipientIGSID: resolvedRecipient,
+			Text:           parsed.Text,
+			HumanAgent:     parsed.HumanAgent,
+		}
 	}
 	digest, err := domain.PayloadDigest(intent)
 	if err != nil {
@@ -797,7 +843,7 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 
 	switch d := gateDec.(type) {
 	case confirm.Proceed:
-		return s.finishIGDMSend(ctx, acct, d.Approval, resolvedThreadID, resolvedRecipient, tag)
+		return s.finishIGDMSend(ctx, acct, d.Approval, resolvedThreadID, resolvedRecipient, tag, parsed.HasRichFields())
 	case confirm.Deny:
 		if d.Reason == "rejected_by_human" {
 			rejOp, rejErr := s.opts.Ops.Reject(ctx, opID, principal)
@@ -817,7 +863,7 @@ func (s *Server) handleIGDMSend(ctx context.Context, call Call) (Reply, error) {
 	}
 }
 
-func (s *Server) finishIGDMSend(ctx context.Context, acct accounts.Account, approval confirm.Approval, threadID, recipientIGSID, tag string) (Reply, error) {
+func (s *Server) finishIGDMSend(ctx context.Context, acct accounts.Account, approval confirm.Approval, threadID, recipientIGSID, tag string, isRich bool) (Reply, error) {
 	approvedOp, err := s.opts.Ops.Approve(ctx, approval)
 	if err != nil {
 		return nil, err
@@ -828,7 +874,15 @@ func (s *Server) finishIGDMSend(ctx context.Context, acct accounts.Account, appr
 		return nil, errs.New(errs.CodeUnavailable, "publish executor is not configured")
 	}
 
-	finalOp, execErr := s.opts.Executor.Execute(ctx, approval)
+	var (
+		finalOp domain.Operation
+		execErr error
+	)
+	if isRich {
+		finalOp, execErr = s.opts.Executor.ExecuteIGDMRichSend(ctx, approval)
+	} else {
+		finalOp, execErr = s.opts.Executor.Execute(ctx, approval)
+	}
 	s.notifyResourceUpdated(ctx, ops.OperationResourceURI(approvedOp.ID))
 	if execErr != nil {
 		return nil, execErr
@@ -1139,6 +1193,284 @@ func (s *Server) finishIGPrivateReply(ctx context.Context, acct accounts.Account
 			ConfirmChannel: finalOp.ConfirmChannel,
 			MessageID:      finalOp.MediaID,
 			CommentID:      commentID,
+		},
+	}, nil
+}
+
+// ---- ig_dm_set_profile (STORY-30-01) -------------------------------------------------
+
+type igDMSetProfilePreview struct {
+	Platform       string                          `json:"platform"`
+	Action         string                          `json:"action"`
+	Account        string                          `json:"account"`
+	IceBreakers    []domain.IGDMIceBreaker         `json:"ice_breakers,omitempty"`
+	PersistentMenu []domain.IGDMPersistentMenuItem `json:"persistent_menu,omitempty"`
+	Clear          []string                        `json:"clear,omitempty"`
+}
+
+type igDMSetProfileOutput struct {
+	OpID           string `json:"op_id"`
+	Kind           string `json:"kind,omitempty"`
+	Account        string `json:"account,omitempty"`
+	Phase          string `json:"phase"`
+	ConfirmChannel string `json:"confirm_channel,omitempty"`
+	ApprovalURL    string `json:"approval_url,omitempty"`
+	ExpiresAt      string `json:"expires_at,omitempty"`
+}
+
+func (s *Server) handleIGDMSetProfile(ctx context.Context, call Call) (Reply, error) {
+	if !s.opts.Config.IGDM.Enabled {
+		return nil, errs.New(
+			errs.CodeToolDisabled,
+			"ig_dm_set_profile is disabled; start the server with --enable-ig-dm",
+			errs.WithHint("Enable Instagram DM tools with --enable-ig-dm or ig_dm.enabled: true."),
+		)
+	}
+
+	parsed, err := tools.ParseIGDMSetProfileArgs(call.Args)
+	if err != nil {
+		return nil, err
+	}
+
+	acct, _, _, err := s.resolveIGClient(ctx, "ig_dm_set_profile", parsed.Account)
+	if err != nil {
+		return nil, err
+	}
+
+	if s.opts.Ops == nil || s.opts.Gate == nil {
+		return nil, errs.New(errs.CodeUnavailable, "confirmation services are not configured")
+	}
+
+	intent := parsed
+	intent.AccountID = domain.AccountID(acct.ID)
+	digest, err := domain.PayloadDigest(intent)
+	if err != nil {
+		return nil, errs.InvalidArgument("arguments", err.Error())
+	}
+
+	meta := callMetaFrom(ctx)
+	principal := meta.principal
+	isRoundTwo := call.Responses != nil || call.State != ""
+	now := s.now()
+	gateIn := confirm.GateInput{
+		Class:           confirm.ClassWrite,
+		Caps:            meta.caps,
+		Era:             confirm.ParseEra(meta.era),
+		Transport:       meta.transport,
+		Mode:            confirm.Mode(s.opts.Config.Mode),
+		ToolCodeEnabled: s.opts.ToolCodeEnabled,
+		Source:          confirm.SourceInteractive,
+		Now:             now,
+	}
+
+	buildResult := func(op domain.Operation, approvalURL, expiresAt string) igDMSetProfileOutput {
+		return igDMSetProfileOutput{
+			OpID:           op.ID,
+			Kind:           string(domain.KindIGDMSetProfile),
+			Account:        acct.Handle,
+			Phase:          string(op.Phase),
+			ConfirmChannel: op.ConfirmChannel,
+			ApprovalURL:    approvalURL,
+			ExpiresAt:      expiresAt,
+		}
+	}
+
+	if !isRoundTwo {
+		if s.opts.Breaker != nil {
+			if err := s.opts.Breaker.Check(ctx, acct.ID, domain.BucketIGPosts); err != nil {
+				return nil, err
+			}
+		}
+
+		prevBytes, mErr := json.Marshal(igDMSetProfilePreview{
+			Platform:       "instagram",
+			Action:         "dm_set_profile",
+			Account:        acct.Handle,
+			IceBreakers:    intent.IceBreakers,
+			PersistentMenu: intent.PersistentMenu,
+			Clear:          intent.Clear,
+		})
+		preview := string(prevBytes)
+		if mErr != nil {
+			preview = fmt.Sprintf("Update Instagram DM messenger profile for @%s", acct.Handle)
+		}
+
+		if parsed.DryRun || s.isDryRun() {
+			var planned []string
+			if len(intent.IceBreakers) > 0 || len(intent.PersistentMenu) > 0 {
+				planned = append(planned, fmt.Sprintf("POST /%s/messenger_profile?platform=instagram", acct.MetaUserID))
+			}
+			if len(intent.Clear) > 0 {
+				planned = append(planned, fmt.Sprintf("DELETE /%s/messenger_profile?platform=instagram", acct.MetaUserID))
+			}
+			return Result{
+				Text: fmt.Sprintf("DRY_RUN (ig_dm_set_profile): %s", preview),
+				Structured: igDryRunOutput{
+					Kind:          string(domain.KindIGDMSetProfile),
+					Account:       acct.Handle,
+					Phase:         "DRY_RUN",
+					PreviewText:   preview,
+					PayloadDigest: digest,
+					PlannedCalls:  planned,
+				},
+			}, nil
+		}
+
+		op, prepErr := s.opts.Ops.Prepare(ctx, ops.PrepareInput{
+			Principal: principal,
+			AccountID: acct.ID,
+			Intent:    intent,
+			Preview:   preview,
+			Actor:     ops.ActorAgent,
+		})
+		if prepErr != nil {
+			return nil, prepErr
+		}
+		s.notifyResourceUpdated(ctx, ops.OperationResourceURI(op.ID))
+
+		gateIn.Op = confirm.OpMeta{
+			ID:        op.ID,
+			Digest:    op.PayloadDigest,
+			Principal: op.PrincipalID,
+			Preview:   op.PreviewText,
+			ExpiresAt: op.ExpiresAt,
+		}
+		gateDec := s.opts.Gate.Decide(gateIn)
+		s.recordIGGateAudit(ctx, principal, ops.ActorAgent, op.ID, confirm.ClassWrite, gateDec)
+
+		switch d := gateDec.(type) {
+		case confirm.NeedInput:
+			return NeedInput{
+				Form: Form{
+					Message: d.Form.Message,
+					Schema:  d.Form.Schema,
+				},
+				State: d.RequestState,
+			}, nil
+		case confirm.Pending:
+			if d.Channel == confirm.ChannelApprovalLink && s.opts.LinkIssuer != nil {
+				_, approvalURL, expiresAt, linkErr := s.opts.LinkIssuer.Issue(ctx, op)
+				if linkErr != nil {
+					_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "approval_link_failed")
+					return nil, linkErr
+				}
+				expStr := expiresAt.UTC().Format(time.RFC3339)
+				op.ConfirmChannel = string(confirm.ChannelApprovalLink)
+				return Result{
+					Text:       fmt.Sprintf("Human approval required. Open this link to review and approve operation %s (expires %s): %s", op.ID, expStr, approvalURL),
+					Structured: buildResult(op, approvalURL, expStr),
+				}, nil
+			}
+			if d.Channel == confirm.ChannelToolCode {
+				s.rememberOpMeta(op)
+				reqRes, codeErr := s.opts.Ops.RequestCode(ctx, principal, op.ID, confirm.Mode(s.opts.Config.Mode), s.opts.ToolCodeEnabled)
+				if codeErr != nil {
+					s.forgetOpMeta(op.ID)
+					_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "tool_code_failed")
+					return nil, codeErr
+				}
+				op.ConfirmChannel = reqRes.Channel
+				return Result{
+					Text:       reqRes.Instruction,
+					Structured: buildResult(op, "", ""),
+				}, nil
+			}
+			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "confirmation_channel_unavailable")
+			return nil, errs.New(
+				errs.CodeConfirmationDenied,
+				"no_confirmation_channel",
+				errs.WithDetails{"reason": "no_confirmation_channel"},
+				errs.WithHint("approval_link is not configured; use an MCP client with MRTR or elicitation form support"),
+			)
+		case confirm.Deny:
+			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, d.Reason)
+			return nil, d.Err()
+		case confirm.Proceed:
+			return s.finishIGDMSetProfile(ctx, acct, d.Approval)
+		default:
+			_, _ = s.opts.Ops.CancelForPrincipal(ctx, principal, op.ID, ops.ActorSystem, "unexpected_gate_decision")
+			return nil, errs.New(errs.CodeInternal, "unexpected confirmation gate decision")
+		}
+	}
+
+	// Round two: verify single-use PREPARED state and confirm.Gate cryptographic state.
+	opID, ok := peekStateOpID(call.State)
+	if !ok {
+		return nil, errs.New(errs.CodeConfirmationMismatch, "confirmation state is invalid")
+	}
+
+	opView, err := s.opts.Ops.Get(ctx, principal, opID)
+	if err != nil {
+		return nil, errs.New(errs.CodeConfirmationMismatch, "confirmation state does not match an active operation")
+	}
+	if opView.Phase != domain.PREPARED {
+		return nil, errs.New(
+			errs.CodeConfirmationMismatch,
+			fmt.Sprintf("operation %s is no longer PREPARED (phase %s)", opID, opView.Phase),
+		)
+	}
+
+	gateIn.Op = confirm.OpMeta{
+		ID:        opID,
+		Digest:    digest,
+		Principal: principal,
+		Preview:   opView.PreviewText,
+	}
+	if opView.ExpiresAt != nil {
+		gateIn.Op.ExpiresAt = opView.ExpiresAt.UTC()
+	}
+	gateIn.RequestState = call.State
+	gateIn.Responses = mapElicitResponse(call.Responses)
+
+	gateDec := s.opts.Gate.Decide(gateIn)
+	s.recordIGGateAudit(ctx, principal, ops.HumanActor(principal), opID, confirm.ClassWrite, gateDec)
+
+	switch d := gateDec.(type) {
+	case confirm.Proceed:
+		return s.finishIGDMSetProfile(ctx, acct, d.Approval)
+	case confirm.Deny:
+		if d.Reason == "rejected_by_human" {
+			rejOp, rejErr := s.opts.Ops.Reject(ctx, opID, principal)
+			if rejErr != nil {
+				return nil, rejErr
+			}
+			s.notifyResourceUpdated(ctx, ops.OperationResourceURI(rejOp.ID))
+			return Result{
+				Structured: buildResult(rejOp, "", ""),
+			}, nil
+		}
+		return nil, d.Err()
+	case confirm.NeedInput, confirm.Pending:
+		return nil, errs.New(errs.CodeConfirmationMismatch, "confirmation round two did not produce a final decision")
+	default:
+		return nil, errs.New(errs.CodeInternal, "unexpected confirmation gate decision")
+	}
+}
+
+func (s *Server) finishIGDMSetProfile(ctx context.Context, acct accounts.Account, approval confirm.Approval) (Reply, error) {
+	approvedOp, err := s.opts.Ops.Approve(ctx, approval)
+	if err != nil {
+		return nil, err
+	}
+	s.notifyResourceUpdated(ctx, ops.OperationResourceURI(approvedOp.ID))
+
+	if s.opts.Executor == nil {
+		return nil, errs.New(errs.CodeUnavailable, "publish executor is not configured")
+	}
+
+	finalOp, execErr := s.opts.Executor.ExecuteIGDMSetProfile(ctx, approval)
+	s.notifyResourceUpdated(ctx, ops.OperationResourceURI(approvedOp.ID))
+	if execErr != nil {
+		return nil, execErr
+	}
+
+	return Result{
+		Structured: igDMSetProfileOutput{
+			OpID:           finalOp.ID,
+			Kind:           string(domain.KindIGDMSetProfile),
+			Account:        acct.Handle,
+			Phase:          string(finalOp.Phase),
+			ConfirmChannel: finalOp.ConfirmChannel,
 		},
 	}, nil
 }

@@ -11,10 +11,11 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/testkit"
 )
 
-// Tables of architecture section 8.1 (phase 1) plus Wave 8A tables (drafts, inbox_handled, analytics_snapshots).
+// Tables of architecture section 8.1 (phase 1) plus Wave 8A tables (drafts, inbox_handled, analytics_snapshots)
+// and Wave 9 tables (ig_autodm_rules, ig_autodm_deliveries).
 var section81Tables = []string{
 	"accounts", "analytics_snapshots", "approval_codes", "approval_links", "audit_log", "drafts",
-	"inbox_handled", "inbox_items", "jobs", "meta_apps",
+	"ig_autodm_deliveries", "ig_autodm_rules", "inbox_handled", "inbox_items", "jobs", "meta_apps",
 	"oauth_clients", "oauth_codes", "oauth_tokens", "operation_events", "operations", "principals",
 	"quota_ledger", "quota_snapshots", "staged_media", "tokens", "webhook_events",
 }
@@ -111,6 +112,18 @@ func TestMigrate_EmptyDBAndIdempotent(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("wave9-schema-additions", func(t *testing.T) {
+		if got := columns(t, db.SQL(), "oauth_tokens"); !slices.Contains(got, "rotated_at") || !slices.Contains(got, "revoked_reason") {
+			t.Errorf("oauth_tokens missing Wave 9 refresh family columns (rotated_at, revoked_reason); columns: %v", got)
+		}
+		if got := columns(t, db.SQL(), "ig_autodm_rules"); !slices.Contains(got, "match_mode") || !slices.Contains(got, "dm_templates_json") {
+			t.Errorf("ig_autodm_rules missing expected columns; columns: %v", got)
+		}
+		if got := columns(t, db.SQL(), "ig_autodm_deliveries"); !slices.Contains(got, "webhook_event_id") || !slices.Contains(got, "commenter_id") {
+			t.Errorf("ig_autodm_deliveries missing expected columns; columns: %v", got)
+		}
+	})
 }
 
 func userTablesForDialect(t *testing.T, db *store.DB) []string {
@@ -180,7 +193,7 @@ func TestMigrate_AllTablesAndIdempotent(t *testing.T) {
 		}
 	}
 
-	const expectedGooseVersion = 14
+	const expectedGooseVersion = 16
 	ver1 := gooseVersion(t, db)
 	if ver1 != expectedGooseVersion {
 		t.Fatalf("goose version (%s) = %d, want %d", db.Dialect(), ver1, expectedGooseVersion)

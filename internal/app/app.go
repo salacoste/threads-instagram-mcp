@@ -3,6 +3,8 @@ package app
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -183,6 +185,9 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --precreate-lead-minutes=N   Lead time in minutes before schedule_at for IG container pre-creation (1..60)")
 	_, _ = fmt.Fprintln(w, "  --enable-ig-dm               Enable Instagram Direct Messaging tools (ig.dm)")
 	_, _ = fmt.Fprintln(w, "  --ig-dm-human-agent          Allow HUMAN_AGENT tag for 7-day Instagram DM window")
+	_, _ = fmt.Fprintln(w, "  --enable-ig-autodm           Enable opt-in Instagram Comment-to-DM automation (requires --enable-ig-dm)")
+	_, _ = fmt.Fprintln(w, "  --remote-stateless-dcr       Enable stateless HMAC Dynamic Client Registration in remote mode")
+	_, _ = fmt.Fprintln(w, "  --enable-mcp-ui              Enable experimental sandboxed ui:// preview resources")
 	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
 	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
@@ -193,7 +198,7 @@ func writeRootHelp(w io.Writer) {
 }
 
 func writeConfigHelp(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--tools=PROFILE] [--toolsets=LIST] [--readonly] [--dry-run] [--disabled-actions=LIST] [--precreate-lead-minutes=N] [--enable-ig-dm] [--ig-dm-human-agent] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--tools=PROFILE] [--toolsets=LIST] [--readonly] [--dry-run] [--disabled-actions=LIST] [--precreate-lead-minutes=N] [--enable-ig-dm] [--ig-dm-human-agent] [--enable-ig-autodm] [--remote-stateless-dcr] [--enable-mcp-ui] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
 }
 
 func writeServeHelp(w io.Writer) {
@@ -210,6 +215,9 @@ func writeServeHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --precreate-lead-minutes=N   Lead time in minutes before schedule_at for IG container pre-creation (1..60)")
 	_, _ = fmt.Fprintln(w, "  --enable-ig-dm               Enable Instagram Direct Messaging tools (ig.dm)")
 	_, _ = fmt.Fprintln(w, "  --ig-dm-human-agent          Allow HUMAN_AGENT tag for 7-day Instagram DM window")
+	_, _ = fmt.Fprintln(w, "  --enable-ig-autodm           Enable opt-in Instagram Comment-to-DM automation (requires --enable-ig-dm)")
+	_, _ = fmt.Fprintln(w, "  --remote-stateless-dcr       Enable stateless HMAC Dynamic Client Registration in remote mode")
+	_, _ = fmt.Fprintln(w, "  --enable-mcp-ui              Enable experimental sandboxed ui:// preview resources")
 	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
 	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
@@ -575,6 +583,8 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 			DryRun:          cfg.DryRun,
 			DisabledActions: cfg.Policy.DisabledActions,
 			RuploadClient:   newRuploadClient(env),
+			EnableMCPUI:     cfg.EnableMCPUI,
+			IGAutoDMEnabled: cfg.IGDM.AutoDMEnabled,
 		})
 		if initErr != nil {
 			_ = db.Close()
@@ -897,6 +907,8 @@ func serveHTTPMode(
 		DryRun:           cfg.DryRun,
 		DisabledActions:  cfg.Policy.DisabledActions,
 		RuploadClient:    ruploadClient,
+		EnableMCPUI:      cfg.EnableMCPUI,
+		IGAutoDMEnabled:  cfg.IGDM.AutoDMEnabled,
 	})
 	if err != nil {
 		var ke *config.KeyError
@@ -934,14 +946,30 @@ func serveHTTPMode(
 		Clock:     clk,
 	}))
 	sched.Register(jobs.KindReconcile, publish.NewReconcileHandler(reconciler))
-	sched.Register(jobs.KindWebhookProcess, webhook.NewProcessHandler(webhook.ProcessDeps{
+	whDeps := webhook.ProcessDeps{
 		DB:          db,
 		Audit:       auditLog,
 		Notify:      srv,
 		Clock:       clk,
 		IDs:         ids,
 		IGDMEnabled: cfg.IGDM.Enabled,
-	}))
+	}
+	if cfg.IGDM.AutoDMActive() {
+		autoDMStore := webhook.NewAutoDMStore(db, clk, ids)
+		autoDMEval := webhook.NewAutoDMEvaluator(webhook.AutoDMOptions{
+			Store:      autoDMStore,
+			Dispatcher: appAutoDMDispatcher{accounts: acctReg, db: db},
+			Breaker:    breaker,
+			Audit:      auditLog,
+			Clock:      clk,
+			IDs:        ids,
+			Enabled:    cfg.IGDM.AutoDMActive(),
+			ReadOnly:   cfg.ReadOnly,
+		})
+		sched.Register(jobs.KindWebhookProcess, webhook.NewProcessHandlerWithAutoDM(whDeps, autoDMEval))
+	} else {
+		sched.Register(jobs.KindWebhookProcess, webhook.NewProcessHandler(whDeps))
+	}
 	analyticsStore := analytics.NewStore(db, clk, ids)
 	analyticsCollector := analytics.NewCollector(
 		analyticsStore,
@@ -1024,15 +1052,22 @@ func serveHTTPMode(
 			Audit:     auditLog,
 			SecretReg: secReg,
 		})
+		var statelessDCRSecret []byte
+		if cfg.Remote.StatelessDCR {
+			statelessDCRSecret = deriveStatelessDCRSecret(stateKey)
+			defer clear(statelessDCRSecret)
+		}
 		asSrv := authserver.New(authserver.Config{
-			PublicURL: cfg.PublicURL,
-			DB:        db,
-			Clock:     clk,
-			IDs:       ids,
-			Auth:      threadsAuth,
-			Audit:     auditLog,
-			Registry:  secReg,
-			Metrics:   metrics,
+			PublicURL:          cfg.PublicURL,
+			DB:                 db,
+			Clock:              clk,
+			IDs:                ids,
+			Auth:               threadsAuth,
+			Audit:              auditLog,
+			Registry:           secReg,
+			Metrics:            metrics,
+			StatelessDCR:       cfg.Remote.StatelessDCR,
+			StatelessDCRSecret: statelessDCRSecret,
 		})
 
 		prmURL := authserver.PRMURL(cfg.PublicURL)
@@ -1415,4 +1450,50 @@ func (b appThreadsAnalyticsReader) MediaInsights(ctx context.Context, postID str
 		return nil
 	})
 	return out, err
+}
+
+func deriveStatelessDCRSecret(stateKey []byte) []byte {
+	mac := hmac.New(sha256.New, stateKey)
+	_, _ = mac.Write([]byte("threads-instagram-mcp:stateless-dcr:v1"))
+	return mac.Sum(nil)
+}
+
+type appAutoDMDispatcher struct {
+	accounts *accounts.Registry
+	db       *store.DB
+}
+
+func (d appAutoDMDispatcher) SendPrivateReply(ctx context.Context, accountID, commentID, text string) (string, error) {
+	if d.accounts == nil {
+		return "", errors.New("instagram accounts registry is not configured")
+	}
+	client, _, err := d.accounts.IGClient(ctx, domain.AccountID(accountID))
+	if err != nil {
+		return "", err
+	}
+	eng, ok := client.(instagram.EngagementClient)
+	if !ok {
+		return "", errors.New("instagram client does not implement EngagementClient")
+	}
+	dmBase := "me"
+	if d.db != nil && d.db.SQL() != nil {
+		var metaUserID string
+		if qErr := d.db.SQL().QueryRowContext(ctx,
+			`SELECT meta_user_id FROM accounts WHERE id = ?`, accountID,
+		).Scan(&metaUserID); qErr == nil && strings.TrimSpace(metaUserID) != "" {
+			dmBase = strings.TrimSpace(metaUserID)
+		}
+	}
+	return eng.SendPrivateReply(ctx, dmBase, commentID, text)
+}
+
+func (d appAutoDMDispatcher) ReplyComment(ctx context.Context, accountID, commentID, text string) (string, error) {
+	if d.accounts == nil {
+		return "", errors.New("instagram accounts registry is not configured")
+	}
+	client, _, err := d.accounts.IGClient(ctx, domain.AccountID(accountID))
+	if err != nil {
+		return "", err
+	}
+	return client.ReplyComment(ctx, commentID, text)
 }

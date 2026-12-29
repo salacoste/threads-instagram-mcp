@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -1049,5 +1050,129 @@ func TestFlow_IGPublishCarousel_ParentVsChildPlacement(t *testing.T) {
 		if p.collaborators != `["collab_user"]` || p.locationID != "loc_42" || p.isAIGenerated != "true" || p.isPaidPartnership != "true" || p.brandedContentSponsorIDs != `["sp_1"]` {
 			t.Errorf("parent missing expected fields: %+v", p)
 		}
+	})
+}
+
+// STORY-30-03 / FR-243 AC1 & AC2
+func TestFlow_IGPublishReel_AudioConfigAndFirstComment(t *testing.T) {
+	t.Run("happy_path_audio_config_and_first_comment", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			e := newIGCommentsTestEnv(t)
+			var capturedAudioConfig string
+			e.mf.Faults().Add(metafake.Fault{
+				Endpoint: "ig_media_create",
+				OnRequest: func(req metafake.Request) {
+					capturedAudioConfig = req.Form.Get("audio_configuration")
+				},
+			})
+
+			av, vv := 75, 25
+			_, approval := prepareAndApproveIG(t, e, domain.IGPostIntent{
+				IGKind:  domain.IGKindReel,
+				Caption: "reel with trending audio",
+				Items:   []domain.MediaRef{{URL: "https://media.example.invalid/reel.mp4", Kind: domain.MediaKindVideo}},
+				AudioConfiguration: &domain.IGAudioConfig{
+					AudioID:     "9988776655",
+					AudioVolume: &av,
+					VideoVolume: &vv,
+				},
+				FirstComment: "Link in bio for full breakdown!",
+			})
+
+			op, err := e.exec.Execute(context.Background(), approval)
+			if err != nil {
+				t.Fatalf("Execute(reel audio+comment): %v", err)
+			}
+			if op.Phase != domain.PUBLISHED {
+				t.Fatalf("phase = %s, want PUBLISHED", op.Phase)
+			}
+			if op.MediaID == "" {
+				t.Fatalf("expected non-empty MediaID")
+			}
+
+			wantAudio := `{"audio_id":"9988776655","audio_volume":75,"video_volume":25}`
+			if capturedAudioConfig != wantAudio {
+				t.Errorf("audio_configuration = %q, want %q", capturedAudioConfig, wantAudio)
+			}
+
+			res, ok := publish.ParseIGPublishResult(op)
+			if !ok {
+				t.Fatalf("ParseIGPublishResult returned ok=false")
+			}
+			if res.FirstCommentID == "" {
+				t.Errorf("expected non-empty FirstCommentID, got %+v", res)
+			}
+			if res.FirstCommentError != "" {
+				t.Errorf("unexpected FirstCommentError: %q", res.FirstCommentError)
+			}
+
+			comments := e.mf.Inspect().IGComments(op.MediaID)
+			if len(comments) != 1 || comments[0].ID != res.FirstCommentID || comments[0].Text != "Link in bio for full breakdown!" {
+				t.Errorf("Inspect().IGComments(%s) = %+v", op.MediaID, comments)
+			}
+			if n := countCalls(e.mf.Inspect().Calls(), "ig_media_publish"); n != 1 {
+				t.Errorf("ig_media_publish calls = %d, want 1", n)
+			}
+		})
+	})
+
+	t.Run("first_comment_error_1772107_preserves_published_and_media_id", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			e := newIGTestEnv(t, igEnvOpts{
+				rtWrap: func(base http.RoundTripper) http.RoundTripper {
+					return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+						if req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/comments") {
+							return &http.Response{
+								StatusCode: http.StatusBadRequest,
+								Header:     http.Header{"Content-Type": []string{"application/json"}},
+								Body: io.NopCloser(strings.NewReader(`{
+									"error": {
+										"message": "Comments are disabled or restricted on this media.",
+										"type": "IGApiException",
+										"code": 1772107
+									}
+								}`)),
+							}, nil
+						}
+						return base.RoundTrip(req)
+					})
+				},
+			})
+
+			_, approval := prepareAndApproveIG(t, e, domain.IGPostIntent{
+				IGKind:       domain.IGKindImage,
+				Caption:      "post whose first comment fails",
+				Items:        []domain.MediaRef{{URL: "https://media.example.invalid/pic.jpg", Kind: domain.MediaKindImage}},
+				FirstComment: "This comment will fail with 1772107",
+			})
+
+			op, err := e.exec.Execute(context.Background(), approval)
+			if err != nil {
+				t.Fatalf("Execute must NOT return error on first_comment failure, got: %v", err)
+			}
+			if op.Phase != domain.PUBLISHED {
+				t.Fatalf("phase = %s, want PUBLISHED (NEVER FAILED on first_comment error)", op.Phase)
+			}
+			if op.MediaID == "" {
+				t.Fatalf("MediaID must be preserved on first_comment failure")
+			}
+
+			res, ok := publish.ParseIGPublishResult(op)
+			if !ok {
+				t.Fatalf("ParseIGPublishResult returned ok=false")
+			}
+			if res.FirstCommentID != "" {
+				t.Errorf("FirstCommentID = %q, want empty", res.FirstCommentID)
+			}
+			if res.FirstCommentError == "" || !strings.Contains(res.FirstCommentError, "1772107") && !strings.Contains(res.FirstCommentError, "Comments are disabled") {
+				t.Errorf("FirstCommentError = %q, want populated error describing 1772107 failure", res.FirstCommentError)
+			}
+			if n := countCalls(e.mf.Inspect().Calls(), "ig_media_publish"); n != 1 {
+				t.Errorf("ig_media_publish calls = %d, want exactly 1 (must NEVER retry media_publish)", n)
+			}
+			if st := queryQuotaState(t, e.db, op.ID); st != "committed" {
+				t.Errorf("quota state = %q, want committed", st)
+			}
+		})
 	})
 }

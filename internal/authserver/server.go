@@ -52,34 +52,40 @@ type Authenticator interface {
 
 // Config configures the OAuth 2.1 Authorization Server.
 type Config struct {
-	PublicURL   string
-	DB          *store.DB
-	Clock       clock.Clock
-	IDs         idgen.IDGen
-	Auth        Authenticator
-	Clients     ClientResolver
-	Audit       *audit.Log
-	Registry    *obs.SecretRegistry
-	Metrics     obs.Metrics
-	Rand        io.Reader // optional; defaults to crypto/rand.Reader
-	DCRDisabled bool
+	PublicURL          string
+	DB                 *store.DB
+	Clock              clock.Clock
+	IDs                idgen.IDGen
+	Auth               Authenticator
+	Clients            ClientResolver
+	Audit              *audit.Log
+	Registry           *obs.SecretRegistry
+	Metrics            obs.Metrics
+	Rand               io.Reader // optional; defaults to crypto/rand.Reader
+	DCRDisabled        bool
+	StatelessDCR       bool
+	StatelessDCRSecret []byte
+	StatelessDCRTTL    time.Duration
 }
 
-// Server is the OAuth 2.1 Authorization Server (STORY-11-03..11-06).
+// Server is the OAuth 2.1 Authorization Server (STORY-11-03..11-06, STORY-30-04).
 type Server struct {
-	publicURL   string
-	resourceURL string
-	db          *store.DB
-	clk         clock.Clock
-	ids         idgen.IDGen
-	auth        Authenticator
-	clients     ClientResolver
-	audit       *audit.Log
-	reg         *obs.SecretRegistry
-	metrics     obs.Metrics
-	rand        io.Reader
-	dcrDisabled bool
-	dcrLimiter  *dcrRateLimiter
+	publicURL          string
+	resourceURL        string
+	db                 *store.DB
+	clk                clock.Clock
+	ids                idgen.IDGen
+	auth               Authenticator
+	clients            ClientResolver
+	audit              *audit.Log
+	reg                *obs.SecretRegistry
+	metrics            obs.Metrics
+	rand               io.Reader
+	dcrDisabled        bool
+	dcrLimiter         *dcrRateLimiter
+	statelessDCR       bool
+	statelessDCRSecret []byte
+	statelessDCRTTL    time.Duration
 }
 
 // New constructs an OAuth 2.1 Authorization Server.
@@ -101,24 +107,52 @@ func New(cfg Config) *Server {
 		metrics = obs.NopMetrics()
 	}
 	pub := normalizePublicURL(cfg.PublicURL)
-	clients := cfg.Clients
-	if clients == nil && cfg.DB != nil {
-		clients = NewClientResolver(nil, cfg.DB)
+
+	var sdcrSecret []byte
+	sdcrTTL := cfg.StatelessDCRTTL
+	if cfg.StatelessDCR {
+		if len(cfg.StatelessDCRSecret) > 0 {
+			sdcrSecret = append([]byte(nil), cfg.StatelessDCRSecret...)
+		} else {
+			sdcrSecret = newStatelessDCRSecret(cfg.Rand)
+		}
+		if sdcrTTL <= 0 {
+			sdcrTTL = DefaultStatelessDCRTTL
+		}
 	}
+
+	clients := cfg.Clients
+	if clients == nil && (cfg.DB != nil || cfg.StatelessDCR) {
+		var opts []ClientResolverOption
+		if cfg.StatelessDCR {
+			opts = append(opts, WithStatelessDCR(sdcrSecret, clk))
+		}
+		clients = NewClientResolver(nil, cfg.DB, opts...)
+	} else if cfg.StatelessDCR && clients != nil {
+		clients = &statelessDCRWrapper{
+			secret:   sdcrSecret,
+			clk:      clk,
+			fallback: clients,
+		}
+	}
+
 	return &Server{
-		publicURL:   pub,
-		resourceURL: ResourceURL(pub),
-		db:          cfg.DB,
-		clk:         clk,
-		ids:         ids,
-		auth:        cfg.Auth,
-		clients:     clients,
-		audit:       cfg.Audit,
-		reg:         reg,
-		metrics:     metrics,
-		rand:        cfg.Rand,
-		dcrDisabled: cfg.DCRDisabled,
-		dcrLimiter:  newDCRRateLimiter(),
+		publicURL:          pub,
+		resourceURL:        ResourceURL(pub),
+		db:                 cfg.DB,
+		clk:                clk,
+		ids:                ids,
+		auth:               cfg.Auth,
+		clients:            clients,
+		audit:              cfg.Audit,
+		reg:                reg,
+		metrics:            metrics,
+		rand:               cfg.Rand,
+		dcrDisabled:        cfg.DCRDisabled,
+		dcrLimiter:         newDCRRateLimiter(),
+		statelessDCR:       cfg.StatelessDCR,
+		statelessDCRSecret: sdcrSecret,
+		statelessDCRTTL:    sdcrTTL,
 	}
 }
 
@@ -437,6 +471,19 @@ func (s *Server) handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Req
 		writeOAuthJSONError(w, http.StatusBadRequest, "invalid_request", "code, client_id, redirect_uri, and code_verifier are required")
 		return
 	}
+	if s.statelessDCR && strings.HasPrefix(clientID, StatelessDCRPrefix) {
+		client, err := s.clients.Resolve(ctx, clientID)
+		if err != nil {
+			s.metrics.AuthEvent("token", "invalid_client")
+			writeOAuthJSONError(w, http.StatusBadRequest, "invalid_client", "stateless client_id verification failed")
+			return
+		}
+		if !client.HasRedirectURI(redirectURI) {
+			s.metrics.AuthEvent("token", "invalid_redirect_uri")
+			writeOAuthJSONError(w, http.StatusBadRequest, "invalid_grant", "redirect_uri is not registered for this client")
+			return
+		}
+	}
 	if s.db == nil {
 		writeOAuthJSONError(w, http.StatusInternalServerError, "server_error", "database unavailable")
 		return
@@ -490,7 +537,7 @@ func (s *Server) handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Req
 	if rowUsedAt != "" {
 		if rowFamilyID != "" {
 			_, _ = tx.ExecContext(ctx, `
-				UPDATE oauth_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at = ''
+				UPDATE oauth_tokens SET revoked_at = ?, revoked_reason = 'code_reuse' WHERE family_id = ? AND revoked_at = ''
 			`, formatTime(now), rowFamilyID)
 			if err := tx.Commit(); err == nil {
 				committed = true
@@ -575,6 +622,13 @@ func (s *Server) handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request)
 		writeOAuthJSONError(w, http.StatusBadRequest, "invalid_request", "refresh_token and client_id are required")
 		return
 	}
+	if s.statelessDCR && strings.HasPrefix(clientID, StatelessDCRPrefix) {
+		if _, err := s.clients.Resolve(ctx, clientID); err != nil {
+			s.metrics.AuthEvent("refresh", "invalid_client")
+			writeOAuthJSONError(w, http.StatusBadRequest, "invalid_client", "stateless client_id verification failed")
+			return
+		}
+	}
 	if s.db == nil {
 		writeOAuthJSONError(w, http.StatusInternalServerError, "server_error", "database unavailable")
 		return
@@ -604,15 +658,16 @@ func (s *Server) handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request)
 		rowFamilyID        string
 		rowFamilyExpiryStr string
 		rowUsedAt          string
+		rowRotatedAt       string
 		rowRevokedAt       string
 	)
 	err = tx.QueryRowContext(ctx, `
-		SELECT resource, scope, expires_at, principal_id, client_id, family_id, family_expires_at, used_at, revoked_at
+		SELECT resource, scope, expires_at, principal_id, client_id, family_id, family_expires_at, used_at, rotated_at, revoked_at
 		FROM oauth_tokens
 		WHERE token_hash = ? AND kind = 'refresh'
 	`, refreshHash).Scan(
 		&rowResource, &rowScope, &rowExpiresStr, &rowPrincipalID,
-		&rowClientID, &rowFamilyID, &rowFamilyExpiryStr, &rowUsedAt, &rowRevokedAt,
+		&rowClientID, &rowFamilyID, &rowFamilyExpiryStr, &rowUsedAt, &rowRotatedAt, &rowRevokedAt,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -641,9 +696,9 @@ func (s *Server) handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Presenting an already-used refresh token revokes the entire token family (STORY-11-04 AC2, AC3).
-	if rowUsedAt != "" {
-		if err := s.revokeFamilyTx(ctx, tx, rowFamilyID, now); err != nil {
+	// Presenting an already-rotated or already-used refresh token revokes the entire token family (STORY-11-04 AC2..3, STORY-30-04).
+	if rowRotatedAt != "" || rowUsedAt != "" {
+		if err := s.revokeFamilyTx(ctx, tx, rowFamilyID, now, "refresh_replay"); err != nil {
 			writeOAuthJSONError(w, http.StatusInternalServerError, "server_error", "revocation failed")
 			return
 		}
@@ -652,7 +707,7 @@ func (s *Server) handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		committed = true
-		s.emitRefreshReuseAudit(ctx, rowPrincipalID, rowFamilyID)
+		s.emitRefreshReplayAudit(ctx, rowPrincipalID, rowFamilyID)
 		s.metrics.AuthEvent("refresh", "reuse_revoked")
 		writeOAuthJSONError(w, http.StatusBadRequest, "invalid_grant", "refresh token reuse detected; token family revoked")
 		return
@@ -669,12 +724,13 @@ func (s *Server) handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Single atomic CAS on used_at IS empty (STORY-11-04 Implementation Notes).
+	// Single atomic CAS on used_at and rotated_at being empty (STORY-11-04, STORY-30-04).
+	nowStr := formatTime(now)
 	res, err := tx.ExecContext(ctx, `
 		UPDATE oauth_tokens
-		SET used_at = ?
-		WHERE token_hash = ? AND kind = 'refresh' AND used_at = '' AND revoked_at = ''
-	`, formatTime(now), refreshHash)
+		SET used_at = ?, rotated_at = ?
+		WHERE token_hash = ? AND kind = 'refresh' AND used_at = '' AND rotated_at = '' AND revoked_at = ''
+	`, nowStr, nowStr, refreshHash)
 	if err != nil {
 		writeOAuthJSONError(w, http.StatusInternalServerError, "server_error", "rotation update failed")
 		return
@@ -686,12 +742,12 @@ func (s *Server) handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request)
 	}
 	if n != 1 {
 		// Concurrent reuse lost the CAS: revoke the entire family (including the winner's new tokens).
-		if err := s.revokeFamilyTx(ctx, tx, rowFamilyID, now); err == nil {
+		if err := s.revokeFamilyTx(ctx, tx, rowFamilyID, now, "refresh_replay"); err == nil {
 			if err := tx.Commit(); err == nil {
 				committed = true
 			}
 		}
-		s.emitRefreshReuseAudit(ctx, rowPrincipalID, rowFamilyID)
+		s.emitRefreshReplayAudit(ctx, rowPrincipalID, rowFamilyID)
 		s.metrics.AuthEvent("refresh", "reuse_revoked")
 		writeOAuthJSONError(w, http.StatusBadRequest, "invalid_grant", "refresh token reuse detected; token family revoked")
 		return
@@ -789,17 +845,17 @@ func (s *Server) RevokeFamily(ctx context.Context, familyID FamilyID, reason str
 
 	_, err := s.db.SQL().ExecContext(ctx, `
 		UPDATE oauth_tokens
-		SET revoked_at = ?
+		SET revoked_at = ?, revoked_reason = ?
 		WHERE family_id = ? AND revoked_at = ''
-	`, formatTime(now), string(familyID))
+	`, formatTime(now), reason, string(familyID))
 	if err != nil {
 		return fmt.Errorf("authserver: revoke family %q: %w", familyID, err)
 	}
 
 	if s.audit != nil && reason != "" {
 		action := "oauth.family_revoked"
-		if reason == "refresh_reuse" {
-			action = "oauth.refresh_reuse"
+		if reason == "refresh_reuse" || reason == "refresh_replay" {
+			action = "oauth_refresh_replay"
 		}
 		_, _ = s.audit.Append(ctx, audit.Entry{
 			PrincipalID: principalID,
@@ -815,29 +871,30 @@ func (s *Server) RevokeFamily(ctx context.Context, familyID FamilyID, reason str
 	return nil
 }
 
-func (s *Server) revokeFamilyTx(ctx context.Context, tx *sql.Tx, familyID string, now time.Time) error {
+func (s *Server) revokeFamilyTx(ctx context.Context, tx *sql.Tx, familyID string, now time.Time, reason string) error {
 	if familyID == "" {
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `
 		UPDATE oauth_tokens
-		SET revoked_at = ?
+		SET revoked_at = ?, revoked_reason = ?
 		WHERE family_id = ? AND revoked_at = ''
-	`, formatTime(now), familyID)
+	`, formatTime(now), reason, familyID)
 	return err
 }
 
-func (s *Server) emitRefreshReuseAudit(ctx context.Context, principalID, familyID string) {
+func (s *Server) emitRefreshReplayAudit(ctx context.Context, principalID, familyID string) {
 	if s.audit == nil {
 		return
 	}
 	_, _ = s.audit.Append(ctx, audit.Entry{
 		PrincipalID: principalID,
 		Actor:       "authserver",
-		Action:      "oauth.refresh_reuse",
+		Action:      "oauth_refresh_replay",
 		Target:      familyID,
 		Detail: map[string]any{
 			"family_id": familyID,
+			"reason":    "refresh_replay",
 		},
 	})
 }

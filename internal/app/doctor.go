@@ -170,7 +170,7 @@ func runDoctorFull(ctx context.Context, opts doctorOpts, clk clock.Clock, prober
 		MediaProber:            prober,
 		AllowInsecurePublicURL: opts.allowInsecurePublicURL,
 		Secrets:                secReg,
-	})
+	}, doctor.WithCheckFilter(opts.check))
 
 	rep := runner.Run(ctx, opts.check)
 
@@ -237,7 +237,7 @@ func (e errKEKProvider) KEK(_ context.Context) (string, []byte, error) {
 }
 
 func writeDoctorHelp(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp doctor [--check=all|media|config|kek|store|accounts|tokens_grant|quota_breakers|audit_chain|remote_security] [--db-path=PATH] [--db=PATH] [--kek-file=PATH] [--config=PATH] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--toolsets=LIST] [--public-url=URL] [--principal=ID] [--allow-insecure-public-url] [--media-host=self|s3|none] [--media-url=presigned|public] [--probe-url=URL] [--probe-via=URL] [--s3-endpoint=URL] [--s3-bucket=NAME] [--s3-region=REGION] [--s3-access-key=KEY] [--s3-secret-key=SECRET] [--s3-path-style=on|off] [--s3-insecure-http] [--json|--format=json|text] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp doctor [--check=all|media|config|kek|store|accounts|tokens_grant|quota_breakers|audit_chain|remote_security|app-review] [--db-path=PATH] [--db=PATH] [--kek-file=PATH] [--config=PATH] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--toolsets=LIST] [--public-url=URL] [--principal=ID] [--allow-insecure-public-url] [--media-host=self|s3|none] [--media-url=presigned|public] [--probe-url=URL] [--probe-via=URL] [--s3-endpoint=URL] [--s3-bucket=NAME] [--s3-region=REGION] [--s3-access-key=KEY] [--s3-secret-key=SECRET] [--s3-path-style=on|off] [--s3-insecure-http] [--json|--format=json|text] [--help|-h]")
 	_, _ = fmt.Fprintln(w, "Exit codes: 0 all checks healthy (warnings allowed), 1 one or more checks failed, 2 invalid flags")
 }
 
@@ -313,9 +313,9 @@ func parseDoctorArgs(args []string, env map[string]string) (doctorOpts, bool, er
 	}
 
 	switch opts.check {
-	case "all", "media", "config", "kek", "store", "accounts", "tokens_grant", "quota_breakers", "audit_chain", "remote_security":
+	case "all", "media", "config", "kek", "store", "accounts", "tokens_grant", "quota_breakers", "audit_chain", "remote_security", "app-review", "app_review":
 	default:
-		return doctorOpts{}, false, fmt.Errorf("invalid --check %q (use all, media, config, kek, store, accounts, tokens_grant, quota_breakers, audit_chain, or remote_security)", opts.check)
+		return doctorOpts{}, false, fmt.Errorf("invalid --check %q (use all, media, config, kek, store, accounts, tokens_grant, quota_breakers, audit_chain, remote_security, or app-review)", opts.check)
 	}
 
 	return opts, false, nil

@@ -1,19 +1,21 @@
 # threads-instagram-mcp
 
-> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 66 MCP tools across 16 toolsets (62 catalog + 4 opt-in `ig.dm`), 6 MCP prompts, and 7 MCP resources.
+> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 70 MCP tools across 16 toolsets (63 catalog + 7 opt-in `ig.dm`: 5 behind `--enable-ig-dm` + 2 double-opt-in behind `--enable-ig-dm --enable-ig-autodm`), 6 MCP prompts, and 7 MCP resources (+ 2 experimental opt-in `ui://` preview resources via `--enable-mcp-ui`).
 
 ## Install, CLI & Run
 
 - npx: `npx -y threads-instagram-mcp serve --mode=local`
-- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.2.0 serve --mode=local`
+- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.3.0 serve --mode=local`
 - Homebrew: `brew install salacoste/tap/threads-instagram-mcp`
 - Configure client: `threads-instagram-mcp install <claude-desktop|claude-code|cursor|vscode|codex>` (`--dry-run` for diff preview)
 - Direct tool runner: `threads-instagram-mcp call <tool> --args='{...}' --json` (zero idle MCP context tokens)
-- Check health: `threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mcp/kek.key"`
+- Check health: `threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mcp/kek.key"` (or `--check=app-review` for Meta App Review readiness)
 - Default toolsets when `--toolsets` and `--tools` are omitted: `threads.read,threads.write,media,accounts,ops` (27 tools)
-- Tool profiles (`--tools`): `threads` (33), `instagram` (32, +4 with `--enable-ig-dm`), `read` (41), `creator` (50), `all` (62, +4 with `--enable-ig-dm`)
+- Tool profiles (`--tools`): `threads` (33), `instagram` (33, +5 with `--enable-ig-dm`, +7 with `--enable-ig-dm --enable-ig-autodm`), `read` (42), `creator` (51), `all` (63, +5 with `--enable-ig-dm`, +7 with `--enable-ig-dm --enable-ig-autodm`)
 - Enable Instagram toolsets: `--toolsets=threads.read,threads.write,ig.*,media,accounts,ops`
 - Enable Instagram DMs (opt-in): `--enable-ig-dm` (and `--ig-dm-human-agent` only after Meta Human Agent approval)
+- Enable Instagram Comment-to-DM rules (double opt-in): `--enable-ig-dm --enable-ig-autodm`
+- Remote OAuth 2.1 / experimental UI: `--remote-stateless-dcr` (stateless HMAC Dynamic Client Registration), `--enable-mcp-ui` (CSP-locked `ui://` preview resources)
 - Read-only mode: `--readonly` (removes all `write` and `destructive` tools)
 - Global pre-flight / policy controls: `--dry-run`, `--disabled-actions=LIST` (`policy.disabled_actions`), `--precreate-lead-minutes=N`, `--analytics-snapshot-interval-hours=N`
 
@@ -25,7 +27,7 @@
 - **Untrusted content framing**: External Meta user text (captions, bios, comments, mentions, DMs, search results) is wrapped with `<untrusted-content>` and structured `untrusted` metadata (preserved across both `json` and `format: "compact"` list outputs).
 - **Dry-run & direct video rupload**: Pass `dry_run: true` (or global `--dry-run`) to validate without mutating Meta; local Instagram videos/Reels upload directly via `rupload.facebook.com` without an external HTTPS/S3 `video_url`.
 
-## MCP Tools (66 across 16 toolsets)
+## MCP Tools (70 across 16 toolsets)
 
 ### threads.read (10)
 - `threads_me`: Fetch authenticated Threads profile identity and bio.
@@ -62,7 +64,7 @@
 - `analytics_best_time`: Compute top recommended `(weekday, hour)` publishing windows in any IANA timezone.
 - `analytics_media_kit`: Build a multi-account sponsorship Media Kit with top-3 demographics, 30d/90d format stats, and top posts.
 
-### ig.read (10)
+### ig.read (11)
 - `ig_me`: Fetch authenticated Instagram Professional profile metadata.
 - `ig_list_media`: List Instagram media items with opaque cursor pagination (`format: "json" | "compact"`).
 - `ig_get_quota`: Inspect Instagram publishing quota and 30/7-day hashtag budget.
@@ -70,12 +72,13 @@
 - `ig_business_discovery`: Inspect a public Instagram Business/Creator profile and media (`fb_login_page` / `unified` only).
 - `ig_search_hashtag`: Search an Instagram hashtag ID with Unicode NFC normalization and 30/7-day budget tracking (`fb_login_page` / `unified` only).
 - `ig_get_hashtag_media`: Fetch top or recent media for an Instagram hashtag ID (`fb_login_page` / `unified` only).
+- `ig_search_audio`: Search or browse Instagram Reels `music` or `original_sound` tracks (`fb_login_page` / `unified` only; titles/artists wrapped as untrusted).
 - `ig_list_mentions`: List tagged media, mentioned media, or mentioned comments.
 - `ig_get_media`: Inspect a single Instagram media item or active Story.
 - `ig_list_collab_invites`: List pending Instagram collaboration invites.
 
 ### ig.write (3)
-- `ig_publish`: Publish or schedule Instagram image, carousel, Reels (including `trial_params`, `collaborators`, `user_tags`, per-slide `alt_text`, `location_id`, `thumb_offset`, `is_ai_generated`, `is_paid_partnership`, `branded_content_sponsor_ids`, `schedule_at`, `dry_run`), or Story.
+- `ig_publish`: Publish or schedule Instagram image, carousel, Reels (including `trial_params`, `collaborators`, `user_tags`, per-slide `alt_text`, `location_id`, `thumb_offset`, `audio_configuration` volume mixing, atomic `first_comment` chaining, `is_ai_generated`, `is_paid_partnership`, `branded_content_sponsor_ids`, `schedule_at`, `dry_run`), or Story.
 - `ig_reply_comment`: Reply publicly to an Instagram comment (supports `dry_run`).
 - `ig_respond_collab_invite`: Accept or decline an Instagram collaboration invite (supports `dry_run`).
 
@@ -91,11 +94,14 @@
 ### ig.insights (1)
 - `ig_get_insights`: Fetch fault-isolated parallel Instagram media, account, Reels, Story, and audience demographic insights (`views`, `metric_type`, `breakdown`, `timeframe`, `period`).
 
-### ig.dm (4, opt-in via `--enable-ig-dm`)
+### ig.dm (7: 5 opt-in via `--enable-ig-dm` + 2 double-opt-in via `--enable-ig-dm --enable-ig-autodm`)
 - `ig_dm_list_threads`: List Instagram DM conversation threads and 24h/7d window state.
 - `ig_dm_get_thread`: Fetch messages in an Instagram DM thread.
-- `ig_dm_send`: Send a DM reply inside an open 24h (or opt-in 7d `HUMAN_AGENT`) window (supports `dry_run`).
+- `ig_dm_send`: Send a DM reply inside an open 24h (or opt-in 7d `HUMAN_AGENT`) window with optional `quick_replies`, `reply_to_mid`, `reaction`, SSRF-guarded `media_attachment`, and `dry_run`.
+- `ig_dm_set_profile`: Configure or clear Instagram DM Ice Breakers (`<= 4`) and Persistent Menu items (`<= 3`, `postback` / `web_url`) with `dry_run`.
 - `ig_private_reply`: Send a private DM reply to an Instagram comment within Meta's 7-day window (supports `dry_run`).
+- `ig_autodm_rule_set`: Create, update, enable/disable, or delete an opt-in Comment-to-DM webhook rule (`--enable-ig-dm --enable-ig-autodm`, template rotation, `>= 5s` pacing, anti-replay/per-user dedup, `dry_run`).
+- `ig_autodm_rule_list`: List configured Instagram Comment-to-DM webhook rules and delivery counters (`--enable-ig-dm --enable-ig-autodm`).
 
 ### accounts (4)
 - `accounts_list`: List connected Threads and Instagram accounts and expiry/eligibility warnings.
@@ -134,7 +140,7 @@
 - `analytics-report` (`account?`, `since?`, `until?`): Build a combined Threads and Instagram executive analytics report.
 - `trial-reel-ideation` (`competitor_username?`, `account?`): Propose 3 Instagram Trial Reel hooks using discovery and past winners.
 
-## MCP Resources (7)
+## MCP Resources (7 + 2 opt-in `ui://`)
 
 - `threads-instagram-mcp://accounts`: Connected Meta accounts (JSON, no secrets).
 - `threads-instagram-mcp://operations/{id}`: Operation state and lifecycle events (JSON).
@@ -143,6 +149,8 @@
 - `threads-instagram-mcp://inbox`: Persisted webhook inbox items (JSON, untrusted text marked).
 - `threads-instagram-mcp://drafts`: Principal-owned local drafts and idea bank (JSON).
 - `threads-instagram-mcp://platform-limits`: Machine-readable Threads & Instagram limits, windows, and retired-metric replacements (JSON).
+- `ui://threads-instagram-mcp/post-preview` (opt-in `--enable-mcp-ui`): Experimental CSP-locked (`default-src 'none'; style-src 'unsafe-inline'`) read-only post/draft preview card.
+- `ui://threads-instagram-mcp/analytics-card` (opt-in `--enable-mcp-ui`): Experimental CSP-locked (`default-src 'none'; style-src 'unsafe-inline'`) read-only analytics summary card.
 
 ## Documentation
 

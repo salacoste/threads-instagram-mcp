@@ -72,6 +72,10 @@ field IGCommentDeleteResult.AlreadyAbsent bool "json:\"already_absent,omitempty\
 field IGDeleteMediaResult.AlreadyAbsent bool "json:\"already_absent,omitempty\""
 field IGDeleteMediaResult.Deleted bool "json:\"deleted\""
 field IGDeleteMediaResult.U35Verified bool "json:\"u35_verified,omitempty\""
+field IGPublishResult.ChildIDs []string "json:\"child_ids,omitempty\""
+field IGPublishResult.ContainerID string "json:\"container_id,omitempty\""
+field IGPublishResult.FirstCommentError string "json:\"first_comment_error,omitempty\""
+field IGPublishResult.FirstCommentID string "json:\"first_comment_id,omitempty\""
 field OpError.Code string "json:\"error_code\""
 field OpError.Details map[string]any "json:\"details,omitempty\""
 field OpError.Hint string "json:\"hint,omitempty\""
@@ -141,6 +145,7 @@ func ParseChainLinks(op github.com/salacoste/threads-instagram-mcp/internal/doma
 func ParseContainerRecord(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (ContainerRecord, error)
 func ParseIGCommentDeleteResult(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) IGCommentDeleteResult
 func ParseIGDeleteMediaResult(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) IGDeleteMediaResult
+func ParseIGPublishResult(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (IGPublishResult, bool)
 func ParseOpError(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation) (OpError, bool)
 func PrecreateRunAt(op github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, scheduleAt time.Time, precreateLead time.Duration) time.Time
 func PreflightIGBatch(ctx context.Context, client github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Client, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, intent github.com/salacoste/threads-instagram-mcp/internal/domain.IGBatchCommentActionsIntent, opts IGBatchPreflightOptions) (IGBatchPreflightResult, error)
@@ -148,11 +153,16 @@ func PreflightThreadsBatch(ctx context.Context, intent github.com/salacoste/thre
 func ReconcileJobDedupeKey(opID string) string
 func ReconcilerHandledPhases() []github.com/salacoste/threads-instagram-mcp/internal/domain.Phase
 func ReportProgress(ctx context.Context, progress float64, total float64, message string)
+func SetIGDMMediaValidator(v *github.com/salacoste/threads-instagram-mcp/internal/netguard.Validator) (restore func())
 func StartupSweep(ctx context.Context, rec *Reconciler, enq github.com/salacoste/threads-instagram-mcp/internal/jobs.Enqueuer) (int, error)
 func SummarizeBatchOutcomes(outcomes []github.com/salacoste/threads-instagram-mcp/internal/domain.BatchItemOutcome) (succeeded int, failed int, unknown int)
+func ValidateIGDMMediaURL(ctx context.Context, rawURL string) error
+func ValidateIGDMMediaURLWith(ctx context.Context, v *github.com/salacoste/threads-instagram-mcp/internal/netguard.Validator, rawURL string) error
 func WithProgress(ctx context.Context, fn ProgressFunc) context.Context
 method (*Executor) Execute(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
 method (*Executor) ExecuteIGBatchCommentActions(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval, opts IGBatchExecOptions) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, []github.com/salacoste/threads-instagram-mcp/internal/domain.BatchItemOutcome, error)
+method (*Executor) ExecuteIGDMRichSend(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
+method (*Executor) ExecuteIGDMSetProfile(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
 method (*Executor) ExecuteIGEngagement(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
 method (*Executor) ExecuteThreadsBatchReplyActions(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval, opts ThreadsBatchExecOptions) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, []github.com/salacoste/threads-instagram-mcp/internal/domain.BatchItemOutcome, error)
 method (*Executor) FinishPrecreateIGContainer(ctx context.Context, approval github.com/salacoste/threads-instagram-mcp/internal/confirm.Approval) (github.com/salacoste/threads-instagram-mcp/internal/domain.Operation, error)
@@ -191,6 +201,7 @@ type IGBatchPreflightResult struct
 type IGCommentDeleteResult struct
 type IGDeleteMediaResult struct
 type IGMediaCommenter interface
+type IGPublishResult struct
 type MediaResolver interface
 type OpError struct
 type OpUpstreamError struct

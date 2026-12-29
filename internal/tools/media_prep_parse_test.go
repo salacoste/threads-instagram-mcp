@@ -145,6 +145,33 @@ func TestParseMediaExtractCoverArgs(t *testing.T) {
 			raw:     `{"path":"/tmp/reel.mp4","max_width":4096}`,
 			wantErr: true,
 		},
+		{
+			name:         "valid contact_sheet_count 4",
+			raw:          `{"path":"/tmp/reel.mp4","contact_sheet_count":4}`,
+			wantStrategy: "offset",
+			wantMaxW:     1080,
+		},
+		{
+			name:         "valid contact_sheet_count 6",
+			raw:          `{"path":"/tmp/reel.mp4","contact_sheet_count":6,"output_path":"sheet.jpg"}`,
+			wantStrategy: "offset",
+			wantMaxW:     1080,
+		},
+		{
+			name:    "contact_sheet_count below 4 rejected",
+			raw:     `{"path":"/tmp/reel.mp4","contact_sheet_count":3}`,
+			wantErr: true,
+		},
+		{
+			name:    "contact_sheet_count above 6 rejected",
+			raw:     `{"path":"/tmp/reel.mp4","contact_sheet_count":7}`,
+			wantErr: true,
+		},
+		{
+			name:    "contact_sheet_count mutually exclusive with auto_stage",
+			raw:     `{"path":"/tmp/reel.mp4","contact_sheet_count":4,"auto_stage":true}`,
+			wantErr: true,
+		},
 	}
 
 	for _, tc := range tests {
@@ -153,6 +180,10 @@ func TestParseMediaExtractCoverArgs(t *testing.T) {
 			if tc.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
+				}
+				e, ok := errs.As(err)
+				if !ok || e.Code != errs.CodeInvalidArgument {
+					t.Fatalf("expected CodeInvalidArgument, got %v", err)
 				}
 				return
 			}

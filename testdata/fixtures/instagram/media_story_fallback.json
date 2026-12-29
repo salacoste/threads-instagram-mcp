@@ -1,0 +1,18 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-22-01 synthesized fixture; https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media",
+  "_redacted": true,
+  "_endpoint": "ig_get_media",
+  "_status": 200,
+  "_note": "Synthesized IG Story media response after fallback omitting like_count and comments_count.",
+  "body": {
+    "id": "17900000000030001",
+    "media_type": "IMAGE",
+    "media_product_type": "STORY",
+    "caption": "Active story update",
+    "permalink": "https://www.instagram.com/stories/demo_creator/17900000000030001/",
+    "timestamp": "2026-12-28T14:00:00+0000",
+    "media_url": "https://scontent.cdninstagram.com/v/story_30001.jpg",
+    "thumbnail_url": "https://scontent.cdninstagram.com/v/story_30001_thumb.jpg"
+  }
+}

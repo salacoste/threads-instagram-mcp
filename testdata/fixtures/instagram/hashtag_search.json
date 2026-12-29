@@ -1,0 +1,15 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-22-02 synthesized fixture; https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-hashtag-search",
+  "_redacted": true,
+  "_endpoint": "ig_hashtag_search",
+  "_status": 200,
+  "_note": "Synthesized IG hashtag search response returning a single hashtag node ID.",
+  "body": {
+    "data": [
+      {
+        "id": "17843857450040591"
+      }
+    ]
+  }
+}

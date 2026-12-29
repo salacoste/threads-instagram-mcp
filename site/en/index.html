@@ -21,16 +21,18 @@
   <meta property="og:title" content="Threads &amp; Instagram MCP Server — Safe AI Publishing for Claude, Cursor, Codex &amp; ChatGPT">
   <meta property="og:description" content="Single 22 MiB Go binary with human-confirmed Threads &amp; Instagram publishing, AES-256-GCM vault, durable FSM reconciler, and 51 built-in doctor diagnostics.">
   <meta property="og:url" content="https://salacoste.github.io/threads-instagram-mcp/en/">
-  <meta property="og:image" content="https://salacoste.github.io/threads-instagram-mcp/assets/og-card.svg">
+  <meta property="og:image" content="https://salacoste.github.io/threads-instagram-mcp/assets/img/og-card.png">
+  <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Threads &amp; Instagram MCP Server — Safe AI Publishing">
   <meta name="twitter:description" content="Local-first Go MCP server for Meta Threads and Instagram with mandatory human confirmation, encrypted vault, and SQLite/Postgres parity.">
-  <meta name="twitter:image" content="https://salacoste.github.io/threads-instagram-mcp/assets/og-card.svg">
+  <meta name="twitter:image" content="https://salacoste.github.io/threads-instagram-mcp/assets/img/og-card.png">
 
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="apple-touch-icon" sizes="512x512" href="../assets/img/icon-512.png">
   <link rel="stylesheet" href="../assets/tokens.css">
   <link rel="stylesheet" href="../assets/style.css">
   <script>try{if(localStorage.getItem('timcp_theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
@@ -46,7 +48,7 @@
       "url": "https://salacoste.github.io/threads-instagram-mcp/en/",
       "codeRepository": "https://github.com/salacoste/threads-instagram-mcp",
       "downloadUrl": "https://github.com/salacoste/threads-instagram-mcp/releases",
-      "softwareVersion": "1.6.0",
+      "softwareVersion": "1.6.1",
       "operatingSystem": "macOS, Linux, Windows",
       "applicationCategory": "DeveloperApplication",
       "programmingLanguage": "Go",
@@ -99,7 +101,7 @@
     <section class="hero">
       <div class="site-container hero__grid">
         <div>
-          <p class="hero__eyebrow">v1.6.0 · MIT · Go 1.27 · MCP 2026-07-28 &amp; 2025-11-25</p>
+          <p class="hero__eyebrow">v1.6.1 · MIT · Go 1.27 · MCP 2026-07-28 &amp; 2025-11-25</p>
           <h1 class="hero__title">Safe AI publishing for Threads &amp; Instagram.</h1>
           <p class="hero__sub">
             A local-first Model Context Protocol server for Meta Threads and Instagram APIs—shipping
@@ -151,7 +153,7 @@
             <pre class="hero-sim__pre"><code>{
   "op_id": "op_01J9X7M4K2P8Q",
   "account": "@acme_dev",
-  "text": "Shipping v1.6.0 with zero-dup FSM.",
+  "text": "Shipping v1.6.1 with zero-dup FSM.",
   "payload_digest": "sha256:9f4b...c81e",
   "meta_api_touched": false
 }</code></pre>
@@ -294,6 +296,11 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="family-card__go">Filter 35 tools &rarr;</span>
           </a>
         </div>
+
+        <figure class="visual-showcase">
+          <img src="../assets/img/creator-os-showcase.png" alt="Creator OS overview: Web Studio drag-and-drop calendar, human approval queue, analytics PDF Media Kit, and multi-step DM flow DAG" width="1600" height="900" loading="lazy" decoding="async">
+          <figcaption>Embedded Web Studio (<code>--enable-web-ui</code>): visual calendar, R5 approval inbox, analytics PDF export, and 7-primitive DM flow builder.</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -306,6 +313,11 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
           <code>write</code>, or <code>destructive</code>) and belongs to a toggleable toolset (or <code>--tools</code> profile).
           Filter by surface, safety class, or search by name and capability.
         </p>
+
+        <figure class="visual-showcase">
+          <img src="../assets/img/context-economics.png" alt="Context-window token benchmark comparing --tools profiles, format compact payloads, and zero-token CLI call" width="1600" height="840" loading="lazy" decoding="async">
+          <figcaption>Context-window economics: scope tool schemas via <code>--tools</code>, shrink list payloads by 68.5% with <code>format: &quot;compact&quot;</code>, or run single tools with 0 idle tokens via <code>call</code>.</figcaption>
+        </figure>
 
         <div class="catalog-controls">
           <div class="catalog-row">
@@ -1234,6 +1246,11 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
           </li>
         </ol>
 
+        <figure class="visual-showcase">
+          <img src="../assets/img/safety-fsm-architecture.png" alt="Fail-closed safety pipeline: AI agent prompt routed through cryptographic confirm.Gate and durable FSM before reaching Threads and Instagram Graph APIs" width="1600" height="900" loading="lazy" decoding="async">
+          <figcaption>Fail-closed safety boundary: unforgeable HMAC-SHA256 human confirmation and durable FSM reconciliation prevent unauthorized writes and duplicate publishes.</figcaption>
+        </figure>
+
         <h3 class="subsection-title">Confirmation Channel Matrix</h3>
         <p class="subsection-lead">
           Six explicit channels govern how human approval is collected across MCP protocol eras
@@ -1381,7 +1398,7 @@ threads-instagram-mcp --version</code></pre>
                   <span>sh · Docker</span>
                   <button type="button" class="copy-btn" data-copy-label="Copy" data-copied-label="Copied!">Copy</button>
                 </div>
-                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.6.0 serve --mode=local</code></pre>
+                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.6.1 serve --mode=local</code></pre>
               </div>
             </div>
 
@@ -1607,6 +1624,11 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
             </p>
           </article>
         </div>
+
+        <figure class="visual-showcase">
+          <img src="../assets/img/deployment-modes.png" alt="Three deployment topologies from a single Go binary: local stdio, loopback HTTP daemon, and remote HTTPS with OAuth 2.1 and PostgreSQL 17" width="1600" height="900" loading="lazy" decoding="async">
+          <figcaption>One static 22 MiB binary across three topologies: <code>--mode=local</code> stdio, <code>--mode=daemon</code> loopback HTTP, and <code>--mode=remote</code> HTTPS with OAuth 2.1 &amp; PostgreSQL 17.</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -1716,7 +1738,7 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
         </p>
         <div class="cta-band__actions">
           <a class="tk-btn tk-btn--inverse" href="#install">Start with npx or Homebrew</a>
-          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Download v1.6.0 Releases &rarr;</a>
+          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Download v1.6.1 Releases &rarr;</a>
         </div>
       </div>
     </section>

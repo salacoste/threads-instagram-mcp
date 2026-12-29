@@ -495,6 +495,9 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		if !hasToolset("ig.insights") {
 			spec.toolsets = append(spec.toolsets, "ig.insights")
 		}
+		if !hasToolset("drafts") {
+			spec.toolsets = append(spec.toolsets, "drafts")
+		}
 	}
 
 	clk := testkit.FixedClock(spec.now)

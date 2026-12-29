@@ -3,6 +3,8 @@
 // section 5, rule 2).
 package tools
 
+import "sort"
+
 // Class is the safety class of a tool (architecture section 7.1).
 type Class string
 
@@ -40,7 +42,7 @@ type Entry struct {
 // Catalog returns the tools that have a handler in the current wave, with schemas.
 // Every entry matches its Registry entry in canonical lexicographical order.
 func Catalog() []Entry {
-	return []Entry{
+	out := []Entry{
 		accountsConnectEntry(),
 		accountsDisconnectEntry(),
 		accountsListEntry(),
@@ -65,6 +67,7 @@ func Catalog() []Entry {
 		igSearchHashtagEntry(),
 		igToggleCommentsEntry(),
 		inboxListEntry(),
+		inboxMarkHandledEntry(),
 		mediaListEntry(),
 		mediaReleaseEntry(),
 		mediaStageEntry(),
@@ -93,6 +96,10 @@ func Catalog() []Entry {
 		threadsSearchLocationsEntry(),
 		threadsUnhideReplyEntry(),
 	}
+	out = append(out, DraftsCatalog()...)
+	out = append(out, AnalyticsCatalog()...)
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
 }
 
 func diagProblemSchema() map[string]any {
@@ -1326,12 +1333,16 @@ func inboxItemSchema() map[string]any {
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"id":        map[string]any{"type": "string"},
-			"account":   map[string]any{"type": "string"},
-			"kind":      map[string]any{"type": "string"},
-			"ref_id":    map[string]any{"type": "string"},
-			"at":        map[string]any{"type": "string"},
-			"untrusted": inboxItemUntrustedSchema(),
+			"id":          map[string]any{"type": "string"},
+			"account":     map[string]any{"type": "string"},
+			"platform":    map[string]any{"type": "string"},
+			"kind":        map[string]any{"type": "string"},
+			"ref_id":      map[string]any{"type": "string"},
+			"at":          map[string]any{"type": "string"},
+			"handled":     map[string]any{"type": "boolean"},
+			"via_webhook": map[string]any{"type": "boolean"},
+			"unanswered":  map[string]any{"type": "boolean"},
+			"untrusted":   inboxItemUntrustedSchema(),
 		},
 		"required":             []string{"id", "account", "kind", "ref_id", "at", "untrusted"},
 		"additionalProperties": false,
@@ -1349,15 +1360,19 @@ func inboxListEntry() Entry {
 			IdempotentHint:  true,
 			OpenWorldHint:   false,
 		},
-		Description: "List persisted webhook inbox items (replies, mentions, publish, delete) for the current principal. All Meta-sourced free text is marked untrusted.",
+		Description: "List persisted webhook inbox items (replies, mentions, publish, delete) for the current principal, with optional unified cross-platform triage and live Instagram comment polling. All Meta-sourced free text is marked untrusted.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"account": map[string]any{"type": "string"},
-				"kind":    map[string]any{"type": "string", "enum": []string{"reply", "mention", "publish", "delete", "dm"}},
-				"since":   map[string]any{"type": "string"},
-				"limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
-				"cursor":  map[string]any{"type": "string"},
+				"account":                  map[string]any{"type": "string"},
+				"platform":                 map[string]any{"type": "string", "enum": []string{"all", "threads", "instagram"}},
+				"kind":                     map[string]any{"type": "string", "enum": []string{"reply", "mention", "publish", "delete", "dm"}},
+				"since":                    map[string]any{"type": "string"},
+				"limit":                    map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
+				"cursor":                   map[string]any{"type": "string"},
+				"unanswered_only":          map[string]any{"type": "boolean"},
+				"include_handled":          map[string]any{"type": "boolean"},
+				"include_live_ig_comments": map[string]any{"type": "boolean"},
 			},
 			"additionalProperties": false,
 		},
@@ -1368,6 +1383,45 @@ func inboxListEntry() Entry {
 				"next_cursor": map[string]any{"type": "string"},
 			},
 			"required":             []string{"items"},
+			"additionalProperties": false,
+		},
+	}
+}
+
+func inboxMarkHandledEntry() Entry {
+	return Entry{
+		Name:    "inbox_mark_handled",
+		Toolset: "ops",
+		Class:   ClassLocal,
+		Annotations: Annotations{
+			ReadOnlyHint:    false,
+			DestructiveHint: false,
+			IdempotentHint:  true,
+			OpenWorldHint:   false,
+		},
+		Description: "Idempotently mark up to 100 inbox item IDs as handled or unhandled for the current principal (local state only, zero Meta API calls).",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"item_ids": map[string]any{
+					"type":     "array",
+					"items":    map[string]any{"type": "string", "minLength": 1},
+					"minItems": 1,
+					"maxItems": 100,
+				},
+				"handled": map[string]any{"type": "boolean"},
+			},
+			"required":             []string{"item_ids"},
+			"additionalProperties": false,
+		},
+		OutputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"updated":  map[string]any{"type": "integer"},
+				"handled":  map[string]any{"type": "boolean"},
+				"item_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			},
+			"required":             []string{"updated", "handled", "item_ids"},
 			"additionalProperties": false,
 		},
 	}

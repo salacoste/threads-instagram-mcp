@@ -30,9 +30,10 @@ var knownToolsets = map[string]bool{
 	"ops":                true,
 	"insights":           true,
 	"audit":              true,
+	ToolsetDrafts:        true,
 }
 
-const toolsetsHint = "use one or more of: accounts, audit, ig.*, insights, media, ops, threads.delete, threads.moderation, threads.read, threads.write"
+const toolsetsHint = "use one or more of: accounts, audit, drafts, ig.*, insights, media, ops, threads.delete, threads.moderation, threads.read, threads.write"
 
 // Enabled filters reg by the toolsets and read-only switch of cfg. The default toolsets are
 // threads.read, threads.write, media, accounts and ops. cfg.Toolsets replaces the default

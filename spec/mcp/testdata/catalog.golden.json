@@ -258,6 +258,784 @@
     }
   },
   {
+    "name": "analytics_best_time",
+    "toolset": "insights",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "include_online_followers": {
+          "type": "boolean"
+        },
+        "lookback_days": {
+          "maximum": 365,
+          "minimum": 7,
+          "type": "integer"
+        },
+        "platform": {
+          "enum": [
+            "threads",
+            "instagram"
+          ],
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "top_n": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "api_calls_made": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "slots": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "avg_engagement_rate": {
+                "type": "number"
+              },
+              "confidence": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              "hour": {
+                "type": "integer"
+              },
+              "online_followers_score": {
+                "type": "number"
+              },
+              "sample_size": {
+                "type": "integer"
+              },
+              "score": {
+                "type": "number"
+              },
+              "weekday": {
+                "type": "string"
+              },
+              "weekday_num": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "weekday",
+              "weekday_num",
+              "hour",
+              "score",
+              "avg_engagement_rate",
+              "sample_size",
+              "confidence"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "total_posts_analyzed": {
+          "type": "integer"
+        },
+        "used_online_followers": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "account",
+        "platform",
+        "timezone",
+        "total_posts_analyzed",
+        "used_online_followers",
+        "slots",
+        "api_calls_made"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "analytics_growth_report",
+    "toolset": "insights",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "include_markdown": {
+          "type": "boolean"
+        },
+        "period_days": {
+          "maximum": 90,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "platform": {
+          "enum": [
+            "threads",
+            "instagram"
+          ],
+          "type": "string"
+        },
+        "refresh_snapshot": {
+          "type": "boolean"
+        },
+        "since": {
+          "type": "string"
+        },
+        "top_n": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "until": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "api_calls_made": {
+          "type": "integer"
+        },
+        "bottom_posts": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "caption": {
+                "type": "string"
+              },
+              "engagement_rate": {
+                "type": "number"
+              },
+              "format": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "interactions": {
+                "type": "integer"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string"
+              },
+              "views_or_reach": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "format",
+              "views_or_reach",
+              "interactions",
+              "engagement_rate"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "coverage_note": {
+          "type": "string"
+        },
+        "followers_delta": {
+          "type": "integer"
+        },
+        "followers_end": {
+          "type": "integer"
+        },
+        "followers_pct": {
+          "type": "number"
+        },
+        "followers_start": {
+          "type": "integer"
+        },
+        "format_breakdown": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "avg_engagement_rate": {
+                "type": "number"
+              },
+              "avg_interactions": {
+                "type": "number"
+              },
+              "avg_views_or_reach": {
+                "type": "number"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "format": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "format",
+              "count",
+              "avg_views_or_reach",
+              "avg_interactions",
+              "avg_engagement_rate"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "interactions_current": {
+          "type": "integer"
+        },
+        "interactions_delta": {
+          "type": "integer"
+        },
+        "interactions_pct": {
+          "type": "number"
+        },
+        "interactions_previous": {
+          "type": "integer"
+        },
+        "markdown": {
+          "type": "string"
+        },
+        "overall_engagement_rate": {
+          "type": "number"
+        },
+        "period_end": {
+          "type": "string"
+        },
+        "period_start": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "posting_cadence_per_week": {
+          "type": "number"
+        },
+        "snapshot_coverage": {
+          "enum": [
+            "full",
+            "partial",
+            "none"
+          ],
+          "type": "string"
+        },
+        "top_posts": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "caption": {
+                "type": "string"
+              },
+              "engagement_rate": {
+                "type": "number"
+              },
+              "format": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "interactions": {
+                "type": "integer"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string"
+              },
+              "views_or_reach": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "format",
+              "views_or_reach",
+              "interactions",
+              "engagement_rate"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "views_or_reach_current": {
+          "type": "integer"
+        },
+        "views_or_reach_delta": {
+          "type": "integer"
+        },
+        "views_or_reach_pct": {
+          "type": "number"
+        },
+        "views_or_reach_previous": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "account",
+        "platform",
+        "snapshot_coverage",
+        "followers_start",
+        "followers_end",
+        "followers_delta",
+        "followers_pct",
+        "views_or_reach_current",
+        "views_or_reach_previous",
+        "views_or_reach_delta",
+        "views_or_reach_pct",
+        "interactions_current",
+        "interactions_previous",
+        "interactions_delta",
+        "interactions_pct",
+        "overall_engagement_rate",
+        "posting_cadence_per_week",
+        "format_breakdown",
+        "top_posts",
+        "bottom_posts",
+        "api_calls_made"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "analytics_media_kit",
+    "toolset": "insights",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "accounts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "creator_name": {
+          "type": "string"
+        },
+        "include_demographics": {
+          "type": "boolean"
+        },
+        "include_markdown": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "accounts": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "avg_engagement_rate_30d": {
+                "type": "number"
+              },
+              "avg_engagement_rate_90d": {
+                "type": "number"
+              },
+              "demographics": {
+                "additionalProperties": false,
+                "properties": {
+                  "age": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "share_pct": {
+                          "type": "number"
+                        },
+                        "value": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "city": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "share_pct": {
+                          "type": "number"
+                        },
+                        "value": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "country": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "share_pct": {
+                          "type": "number"
+                        },
+                        "value": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "gender": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "share_pct": {
+                          "type": "number"
+                        },
+                        "value": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "privacy_floor_note": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "followers_count": {
+                "type": "integer"
+              },
+              "media_count": {
+                "type": "integer"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "stats_30d": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "avg_engagement_rate": {
+                      "type": "number"
+                    },
+                    "avg_interactions": {
+                      "type": "number"
+                    },
+                    "avg_views_or_reach": {
+                      "type": "number"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "format": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "format",
+                    "count",
+                    "avg_views_or_reach",
+                    "avg_interactions",
+                    "avg_engagement_rate"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "stats_90d": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "avg_engagement_rate": {
+                      "type": "number"
+                    },
+                    "avg_interactions": {
+                      "type": "number"
+                    },
+                    "avg_views_or_reach": {
+                      "type": "number"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "format": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "format",
+                    "count",
+                    "avg_views_or_reach",
+                    "avg_interactions",
+                    "avg_engagement_rate"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "username": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_id",
+              "username",
+              "platform",
+              "followers_count",
+              "media_count",
+              "stats_30d",
+              "stats_90d",
+              "avg_engagement_rate_30d",
+              "avg_engagement_rate_90d"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "api_calls_made": {
+          "type": "integer"
+        },
+        "creator_name": {
+          "type": "string"
+        },
+        "generated_at": {
+          "type": "string"
+        },
+        "markdown": {
+          "type": "string"
+        },
+        "top_posts": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "caption": {
+                "type": "string"
+              },
+              "engagement_rate": {
+                "type": "number"
+              },
+              "format": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "interactions": {
+                "type": "integer"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string"
+              },
+              "views_or_reach": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "format",
+              "views_or_reach",
+              "interactions",
+              "engagement_rate"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "total_followers": {
+          "type": "integer"
+        },
+        "total_media_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total_followers",
+        "total_media_count",
+        "accounts",
+        "top_posts",
+        "api_calls_made"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "analytics_snapshot",
+    "toolset": "insights",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "include_recent_media": {
+          "maximum": 50,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "platform": {
+          "enum": [
+            "threads",
+            "instagram"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "account_id": {
+          "type": "string"
+        },
+        "api_calls_made": {
+          "type": "integer"
+        },
+        "captured_at": {
+          "type": "string"
+        },
+        "followers_count": {
+          "type": "integer"
+        },
+        "media_count": {
+          "type": "integer"
+        },
+        "media_sampled": {
+          "type": "integer"
+        },
+        "period_metrics": {
+          "type": "object"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "snapshot_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "snapshot_id",
+        "account_id",
+        "account",
+        "platform",
+        "captured_at",
+        "followers_count",
+        "media_count",
+        "media_sampled",
+        "period_metrics",
+        "api_calls_made"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "audit_query",
     "toolset": "audit",
     "class": "read",
@@ -357,6 +1135,489 @@
       },
       "required": [
         "entries"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "draft_delete",
+    "toolset": "drafts",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "deleted": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "deleted"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "draft_list",
+    "toolset": "drafts",
+    "class": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "json",
+            "compact"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "platform": {
+          "enum": [
+            "threads",
+            "instagram"
+          ],
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "idea",
+            "ready",
+            "promoted"
+          ],
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "drafts": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "account": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "payload": {
+                "type": "object"
+              },
+              "platform": {
+                "enum": [
+                  "threads",
+                  "instagram"
+                ],
+                "type": "string"
+              },
+              "promoted_op_id": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "idea",
+                  "ready",
+                  "promoted"
+                ],
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "target_schedule_at": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "platform",
+              "status",
+              "payload",
+              "tags",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "drafts"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "draft_promote",
+    "toolset": "drafts",
+    "class": "write",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "schedule_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "draft_id": {
+          "type": "string"
+        },
+        "op_id": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "platform": {
+          "enum": [
+            "threads",
+            "instagram"
+          ],
+          "type": "string"
+        },
+        "promoted": {
+          "type": "boolean"
+        },
+        "result": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "draft_id",
+        "platform",
+        "promoted",
+        "phase"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "draft_save",
+    "toolset": "drafts",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "notes": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "platform": {
+          "enum": [
+            "threads",
+            "instagram"
+          ],
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "idea",
+            "ready"
+          ],
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "target_schedule_at": {
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "created": {
+          "type": "boolean"
+        },
+        "draft": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "payload": {
+              "type": "object"
+            },
+            "platform": {
+              "enum": [
+                "threads",
+                "instagram"
+              ],
+              "type": "string"
+            },
+            "promoted_op_id": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "idea",
+                "ready",
+                "promoted"
+              ],
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "target_schedule_at": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "platform",
+            "status",
+            "payload",
+            "tags",
+            "created_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "lint": {
+          "additionalProperties": false,
+          "properties": {
+            "errors": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "type": "object"
+                  },
+                  "field": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "enum": [
+                      "warning",
+                      "error"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "severity",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "stats": {
+              "additionalProperties": false,
+              "properties": {
+                "byte_count": {
+                  "type": "integer"
+                },
+                "char_count": {
+                  "type": "integer"
+                },
+                "char_limit": {
+                  "type": "integer"
+                },
+                "hashtag_count": {
+                  "type": "integer"
+                },
+                "max_similarity": {
+                  "type": "number"
+                },
+                "similar_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "char_count",
+                "byte_count",
+                "char_limit"
+              ],
+              "type": "object"
+            },
+            "warnings": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "type": "object"
+                  },
+                  "field": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "enum": [
+                      "warning",
+                      "error"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "severity",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "ok",
+            "warnings",
+            "errors",
+            "stats"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "draft",
+        "lint",
+        "created"
       ],
       "type": "object"
     }
@@ -2525,6 +3786,12 @@
         "cursor": {
           "type": "string"
         },
+        "include_handled": {
+          "type": "boolean"
+        },
+        "include_live_ig_comments": {
+          "type": "boolean"
+        },
         "kind": {
           "enum": [
             "reply",
@@ -2540,8 +3807,19 @@
           "minimum": 1,
           "type": "integer"
         },
+        "platform": {
+          "enum": [
+            "all",
+            "threads",
+            "instagram"
+          ],
+          "type": "string"
+        },
         "since": {
           "type": "string"
+        },
+        "unanswered_only": {
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -2559,14 +3837,23 @@
               "at": {
                 "type": "string"
               },
+              "handled": {
+                "type": "boolean"
+              },
               "id": {
                 "type": "string"
               },
               "kind": {
                 "type": "string"
               },
+              "platform": {
+                "type": "string"
+              },
               "ref_id": {
                 "type": "string"
+              },
+              "unanswered": {
+                "type": "boolean"
               },
               "untrusted": {
                 "additionalProperties": false,
@@ -2593,6 +3880,9 @@
                   "notice"
                 ],
                 "type": "object"
+              },
+              "via_webhook": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -2613,6 +3903,61 @@
       },
       "required": [
         "items"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "inbox_mark_handled",
+    "toolset": "ops",
+    "class": "local",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "handled": {
+          "type": "boolean"
+        },
+        "item_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "item_ids"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "handled": {
+          "type": "boolean"
+        },
+        "item_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "updated": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "updated",
+        "handled",
+        "item_ids"
       ],
       "type": "object"
     }

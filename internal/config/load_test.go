@@ -322,3 +322,134 @@ func TestLoad_SchedulerMissedGraceMinutes(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_AnalyticsSnapshotIntervalHours(t *testing.T) {
+	const envInterval = "THREADS_INSTAGRAM_MCP_ANALYTICS_SNAPSHOT_INTERVAL_HOURS"
+
+	cases := []struct {
+		name         string
+		src          config.Sources
+		wantInterval int
+		wantKey      string
+	}{
+		{
+			name:         "default-0-manual-only",
+			src:          config.Sources{},
+			wantInterval: 0,
+		},
+		{
+			name:         "yaml-override",
+			src:          config.Sources{File: []byte("analytics:\n  snapshot_interval_hours: 24\n")},
+			wantInterval: 24,
+		},
+		{
+			name: "env-beats-yaml",
+			src: config.Sources{
+				File: []byte("analytics:\n  snapshot_interval_hours: 24\n"),
+				Env:  map[string]string{envInterval: "12"},
+			},
+			wantInterval: 12,
+		},
+		{
+			name: "flag-equals-beats-env",
+			src: config.Sources{
+				File: []byte("analytics:\n  snapshot_interval_hours: 24\n"),
+				Env:  map[string]string{envInterval: "12"},
+				Args: []string{"--analytics-snapshot-interval-hours=6"},
+			},
+			wantInterval: 6,
+		},
+		{
+			name: "flag-space-value",
+			src: config.Sources{
+				Args: []string{"--analytics-snapshot-interval-hours", "48"},
+			},
+			wantInterval: 48,
+		},
+		{
+			name:         "min-boundary-0",
+			src:          config.Sources{Args: []string{"--analytics-snapshot-interval-hours=0"}},
+			wantInterval: 0,
+		},
+		{
+			name:         "min-active-boundary-1",
+			src:          config.Sources{Args: []string{"--analytics-snapshot-interval-hours=1"}},
+			wantInterval: 1,
+		},
+		{
+			name:         "max-boundary-168",
+			src:          config.Sources{Args: []string{"--analytics-snapshot-interval-hours=168"}},
+			wantInterval: 168,
+		},
+		{
+			name:    "reject-negative-yaml",
+			src:     config.Sources{File: []byte("analytics:\n  snapshot_interval_hours: -1\n")},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-negative-env",
+			src:     config.Sources{Env: map[string]string{envInterval: "-6"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-above-max-flag",
+			src:     config.Sources{Args: []string{"--analytics-snapshot-interval-hours=169"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-non-int-yaml",
+			src:     config.Sources{File: []byte("analytics:\n  snapshot_interval_hours: daily\n")},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-non-int-env",
+			src:     config.Sources{Env: map[string]string{envInterval: "abc"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-non-int-flag",
+			src:     config.Sources{Args: []string{"--analytics-snapshot-interval-hours=abc"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-missing-flag-value",
+			src:     config.Sources{Args: []string{"--analytics-snapshot-interval-hours"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-unknown-analytics-subkey",
+			src:     config.Sources{File: []byte("analytics:\n  unknown_key: 1\n")},
+			wantKey: "analytics.unknown_key",
+		},
+		{
+			name:    "reject-non-mapping-analytics",
+			src:     config.Sources{File: []byte("analytics: 24\n")},
+			wantKey: "analytics",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := config.Load(tc.src)
+			if tc.wantKey == "" {
+				if err != nil {
+					t.Fatalf("Load() = %v, want nil", err)
+				}
+				if got.Analytics.SnapshotIntervalHours != tc.wantInterval {
+					t.Errorf("Analytics.SnapshotIntervalHours = %d, want %d", got.Analytics.SnapshotIntervalHours, tc.wantInterval)
+				}
+				return
+			}
+			var ke *config.KeyError
+			if !errors.As(err, &ke) {
+				t.Fatalf("Load() error = %v (%T), want *config.KeyError", err, err)
+			}
+			if ke.Key != tc.wantKey {
+				t.Errorf("KeyError.Key = %q, want %q", ke.Key, tc.wantKey)
+			}
+			if ke.Hint == "" {
+				t.Error("KeyError.Hint is empty")
+			}
+		})
+	}
+}

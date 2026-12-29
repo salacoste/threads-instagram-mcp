@@ -16,16 +16,19 @@ import (
 const EnvPrefix = "THREADS_INSTAGRAM_MCP_"
 
 const (
-	defaultMode               = "local"
-	defaultLogLevel           = "info"
-	defaultMissedGraceMinutes = 60
-	minMissedGraceMinutes     = 1
-	maxMissedGraceMinutes     = 1440
+	defaultMode                       = "local"
+	defaultLogLevel                   = "info"
+	defaultMissedGraceMinutes         = 60
+	minMissedGraceMinutes             = 1
+	maxMissedGraceMinutes             = 1440
+	minAnalyticsSnapshotIntervalHours = 0
+	maxAnalyticsSnapshotIntervalHours = 168
 
-	hintMode               = "use one of: local, daemon, remote"
-	hintLogLevel           = "use one of: debug, info, warn, error"
-	hintBool               = "use one of: true, false, 1, 0"
-	hintMissedGraceMinutes = "use an integer between 1 and 1440"
+	hintMode                           = "use one of: local, daemon, remote"
+	hintLogLevel                       = "use one of: debug, info, warn, error"
+	hintBool                           = "use one of: true, false, 1, 0"
+	hintMissedGraceMinutes             = "use an integer between 1 and 1440"
+	hintAnalyticsSnapshotIntervalHours = "use 0 (manual-only) or an integer between 1 and 168"
 )
 
 // IGDM configures Instagram Direct Messaging (STORY-20-02).
@@ -39,7 +42,12 @@ type Scheduler struct {
 	MissedGraceMinutes int `json:"missed_grace_minutes"`
 }
 
-// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler).
+// Analytics configures periodic longitudinal analytics snapshots (EPIC-28).
+type Analytics struct {
+	SnapshotIntervalHours int `json:"snapshot_interval_hours" yaml:"snapshot_interval_hours"`
+}
+
+// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler + Wave 8 Analytics).
 type Config struct {
 	Mode      string    `json:"mode"`       // local | daemon | remote
 	LogLevel  string    `json:"log_level"`  // debug | info | warn | error
@@ -50,6 +58,7 @@ type Config struct {
 	Config    string    `json:"config"` // path of the config file, if any
 	IGDM      IGDM      `json:"ig_dm,omitempty"`
 	Scheduler Scheduler `json:"scheduler,omitempty"`
+	Analytics Analytics `json:"analytics,omitempty" yaml:"analytics,omitempty"`
 }
 
 // Warnings returns non-fatal configuration warnings (for example requesting toolset ig.dm
@@ -205,11 +214,15 @@ func applyFile(cfg *Config, raw []byte) error {
 			if err := decodeYAMLScheduler(&cfg.Scheduler, valNode); err != nil {
 				return err
 			}
+		case "analytics":
+			if err := decodeYAMLAnalytics(&cfg.Analytics, valNode); err != nil {
+				return err
+			}
 		default:
 			return &KeyError{
 				Key:   key,
 				Value: valNode.Value,
-				Hint:  "unknown configuration key; allowed keys: mode, log_level, toolsets, readonly, public_url, db, db_path, config, ig_dm, scheduler",
+				Hint:  "unknown configuration key; allowed keys: mode, log_level, toolsets, readonly, public_url, db, db_path, config, ig_dm, scheduler, analytics",
 			}
 		}
 	}
@@ -284,6 +297,37 @@ func decodeYAMLScheduler(dst *Scheduler, n *yaml.Node) error {
 	return nil
 }
 
+func decodeYAMLAnalytics(dst *Analytics, n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return &KeyError{Key: "analytics", Hint: "analytics must be a YAML mapping with keys: snapshot_interval_hours"}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		subKey := n.Content[i].Value
+		subVal := n.Content[i+1]
+		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
+			if subKey != "snapshot_interval_hours" {
+				return &KeyError{Key: "analytics." + subKey, Hint: "unknown configuration key"}
+			}
+			continue
+		}
+		switch subKey {
+		case "snapshot_interval_hours":
+			v, err := decodeYAMLInt("analytics.snapshot_interval_hours", subVal, hintAnalyticsSnapshotIntervalHours)
+			if err != nil {
+				return err
+			}
+			dst.SnapshotIntervalHours = v
+		default:
+			return &KeyError{
+				Key:   "analytics." + subKey,
+				Value: subVal.Value,
+				Hint:  "unknown configuration key; allowed keys under analytics: snapshot_interval_hours",
+			}
+		}
+	}
+	return nil
+}
+
 func decodeYAMLInt(key string, n *yaml.Node, hint string) (int, error) {
 	if n.Kind != yaml.ScalarNode {
 		return 0, &KeyError{Key: key, Hint: hint}
@@ -297,7 +341,7 @@ func decodeYAMLInt(key string, n *yaml.Node, hint string) (int, error) {
 
 func isKnownKey(key string) bool {
 	switch key {
-	case "mode", "log_level", "toolsets", "readonly", "public_url", "db", "db_path", "config", "ig_dm", "scheduler":
+	case "mode", "log_level", "toolsets", "readonly", "public_url", "db", "db_path", "config", "ig_dm", "scheduler", "analytics":
 		return true
 	default:
 		return false
@@ -407,6 +451,13 @@ func applyEnv(cfg *Config, env map[string]string) error {
 		}
 		cfg.Scheduler.MissedGraceMinutes = n
 	}
+	if v := env[EnvPrefix+"ANALYTICS_SNAPSHOT_INTERVAL_HOURS"]; v != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return &KeyError{Key: "analytics.snapshot_interval_hours", Value: v, Hint: hintAnalyticsSnapshotIntervalHours}
+		}
+		cfg.Analytics.SnapshotIntervalHours = n
+	}
 	return nil
 }
 
@@ -479,6 +530,21 @@ func applyArgs(cfg *Config, args []string) error {
 			cfg.Scheduler.MissedGraceMinutes = n
 			continue
 		}
+		if key == "analytics_snapshot_interval_hours" {
+			if !hasEq {
+				if i+1 >= len(args) {
+					return &KeyError{Key: "analytics.snapshot_interval_hours", Hint: fmt.Sprintf("missing value for --%s", name)}
+				}
+				i++
+				val = args[i]
+			}
+			n, err := strconv.Atoi(strings.TrimSpace(val))
+			if err != nil {
+				return &KeyError{Key: "analytics.snapshot_interval_hours", Value: val, Hint: hintAnalyticsSnapshotIntervalHours}
+			}
+			cfg.Analytics.SnapshotIntervalHours = n
+			continue
+		}
 
 		if !isKnownKey(key) {
 			return &KeyError{Key: key, Value: val, Hint: "unknown configuration flag"}
@@ -541,6 +607,13 @@ func validate(cfg Config) error {
 			Key:   "scheduler.missed_grace_minutes",
 			Value: strconv.Itoa(cfg.Scheduler.MissedGraceMinutes),
 			Hint:  hintMissedGraceMinutes,
+		}
+	}
+	if cfg.Analytics.SnapshotIntervalHours < minAnalyticsSnapshotIntervalHours || cfg.Analytics.SnapshotIntervalHours > maxAnalyticsSnapshotIntervalHours {
+		return &KeyError{
+			Key:   "analytics.snapshot_interval_hours",
+			Value: strconv.Itoa(cfg.Analytics.SnapshotIntervalHours),
+			Hint:  hintAnalyticsSnapshotIntervalHours,
 		}
 	}
 	return nil

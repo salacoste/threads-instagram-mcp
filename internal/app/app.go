@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
+	"github.com/salacoste/threads-instagram-mcp/internal/analytics"
 	"github.com/salacoste/threads-instagram-mcp/internal/audit"
 	"github.com/salacoste/threads-instagram-mcp/internal/authserver"
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
@@ -163,6 +164,7 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --readonly                   Disable all write and destructive tools")
 	_, _ = fmt.Fprintln(w, "  --enable-ig-dm               Enable Instagram Direct Messaging tools (ig.dm)")
 	_, _ = fmt.Fprintln(w, "  --ig-dm-human-agent          Allow HUMAN_AGENT tag for 7-day Instagram DM window")
+	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
 	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
 	_, _ = fmt.Fprintln(w, "  --db-path=PATH               SQLite database path (alias for --db)")
@@ -172,7 +174,7 @@ func writeRootHelp(w io.Writer) {
 }
 
 func writeConfigHelp(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--toolsets=LIST] [--readonly] [--enable-ig-dm] [--ig-dm-human-agent] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--toolsets=LIST] [--readonly] [--enable-ig-dm] [--ig-dm-human-agent] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
 }
 
 func writeServeHelp(w io.Writer) {
@@ -185,6 +187,7 @@ func writeServeHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --readonly                   Disable all write and destructive tools")
 	_, _ = fmt.Fprintln(w, "  --enable-ig-dm               Enable Instagram Direct Messaging tools (ig.dm)")
 	_, _ = fmt.Fprintln(w, "  --ig-dm-human-agent          Allow HUMAN_AGENT tag for 7-day Instagram DM window")
+	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
 	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
 	_, _ = fmt.Fprintln(w, "  --db-path=PATH               SQLite database path (alias for --db)")
@@ -896,6 +899,19 @@ func serveHTTPMode(
 		IDs:         ids,
 		IGDMEnabled: cfg.IGDM.Enabled,
 	}))
+	analyticsStore := analytics.NewStore(db, clk, ids)
+	analyticsCollector := analytics.NewCollector(
+		analyticsStore,
+		appAnalyticsResolver{accounts: acctReg, threads: thClient},
+		clk,
+		ids,
+	)
+	analyticsLister := appAnalyticsLister{db: db}
+	sched.Register(analytics.JobKindAnalyticsSnapshot, analytics.NewSnapshotJobHandler(
+		analyticsCollector,
+		analyticsLister,
+		analytics.DefaultRecentMedia,
+	))
 
 	// Build the underlying MCP HTTP handler via an internal mux so we can wrap /mcp with
 	// DaemonGuard (daemon mode) or RSMiddleware (remote mode).
@@ -1016,6 +1032,32 @@ func serveHTTPMode(
 		_ = sched.Run(schedCtx)
 	}()
 
+	var snapshotDone chan struct{}
+	if cfg.Analytics.SnapshotIntervalHours > 0 {
+		interval := time.Duration(cfg.Analytics.SnapshotIntervalHours) * time.Hour
+		snapshotDone = make(chan struct{})
+		go func() {
+			defer close(snapshotDone)
+			ticker := time.NewTicker(interval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-schedCtx.Done():
+					return
+				case <-ticker.C:
+					now := clk.Now().UTC()
+					dedupeKey := fmt.Sprintf("analytics_snapshot:%d", now.Truncate(interval).Unix())
+					if _, enqErr := sched.Enqueue(schedCtx, jobs.Job{
+						Kind:      analytics.JobKindAnalyticsSnapshot,
+						DedupeKey: dedupeKey,
+					}, now); enqErr != nil && schedCtx.Err() == nil {
+						logger.Warn("enqueue periodic analytics snapshot failed", "err", enqErr)
+					}
+				}
+			}
+		}()
+	}
+
 	httpSrv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -1042,6 +1084,9 @@ func serveHTTPMode(
 	}
 
 	cancelSched()
+	if snapshotDone != nil {
+		<-snapshotDone
+	}
 	<-schedDone
 	return 0, serveErr
 }
@@ -1184,3 +1229,133 @@ type nopWriteCloser struct {
 }
 
 func (nopWriteCloser) Close() error { return nil }
+
+type appAnalyticsLister struct {
+	db *store.DB
+}
+
+func (l appAnalyticsLister) ListActiveAccounts(ctx context.Context) ([]analytics.AccountWithPrincipal, error) {
+	if l.db == nil {
+		return nil, nil
+	}
+	rows, err := l.db.SQL().QueryContext(ctx,
+		`SELECT id, principal_id, handle, platform, meta_user_id, auth_profile
+		 FROM accounts WHERE status = 'active' ORDER BY id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []analytics.AccountWithPrincipal
+	for rows.Next() {
+		var (
+			id, principal, handle, platform, metaUserID, authProfile string
+		)
+		if err := rows.Scan(&id, &principal, &handle, &platform, &metaUserID, &authProfile); err != nil {
+			return nil, err
+		}
+		out = append(out, analytics.AccountWithPrincipal{
+			PrincipalID: principal,
+			Account: analytics.AccountTarget{
+				AccountID:   id,
+				Handle:      handle,
+				Platform:    platform,
+				MetaUserID:  metaUserID,
+				AuthProfile: authProfile,
+			},
+		})
+	}
+	return out, rows.Err()
+}
+
+type appAnalyticsResolver struct {
+	accounts *accounts.Registry
+	threads  threads.ThreadsAPI
+}
+
+func (r appAnalyticsResolver) ThreadsReader(_ context.Context, principalID string, acct analytics.AccountTarget) (analytics.ThreadsReader, error) {
+	if r.accounts == nil || r.threads == nil {
+		return nil, errors.New("threads analytics reader is not configured")
+	}
+	return appThreadsAnalyticsReader{
+		accounts:    r.accounts,
+		api:         r.threads,
+		principalID: principalID,
+		ref: domain.AccountRef{
+			ID:         acct.AccountID,
+			Platform:   accounts.PlatformThreads,
+			MetaUserID: acct.MetaUserID,
+			Handle:     acct.Handle,
+		},
+	}, nil
+}
+
+func (r appAnalyticsResolver) InstagramReader(ctx context.Context, _ string, acct analytics.AccountTarget) (analytics.InstagramReader, error) {
+	if r.accounts == nil {
+		return nil, errors.New("instagram analytics reader is not configured")
+	}
+	client, _, err := r.accounts.IGClient(ctx, domain.AccountID(acct.AccountID))
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+type appThreadsAnalyticsReader struct {
+	accounts    *accounts.Registry
+	api         threads.ThreadsAPI
+	principalID string
+	ref         domain.AccountRef
+}
+
+func (b appThreadsAnalyticsReader) Me(ctx context.Context) (threads.Profile, error) {
+	var out threads.Profile
+	err := b.accounts.Use(ctx, b.principalID, b.ref, func(useCtx context.Context, tok accounts.Token) error {
+		p, err := b.api.Me(useCtx, tok.Value)
+		if err != nil {
+			return err
+		}
+		out = p
+		return nil
+	})
+	return out, err
+}
+
+func (b appThreadsAnalyticsReader) UserInsights(ctx context.Context, userID string, opts threads.UserInsightsOptions) ([]threads.InsightMetric, error) {
+	var out []threads.InsightMetric
+	err := b.accounts.Use(ctx, b.principalID, b.ref, func(useCtx context.Context, tok accounts.Token) error {
+		ms, err := b.api.UserInsights(useCtx, tok.Value, userID, opts)
+		if err != nil {
+			return err
+		}
+		out = ms
+		return nil
+	})
+	return out, err
+}
+
+func (b appThreadsAnalyticsReader) ListPosts(ctx context.Context, userID string, opts threads.ListPostsOptions) (threads.PostPage, error) {
+	var out threads.PostPage
+	err := b.accounts.Use(ctx, b.principalID, b.ref, func(useCtx context.Context, tok accounts.Token) error {
+		p, err := b.api.ListPosts(useCtx, tok.Value, userID, opts)
+		if err != nil {
+			return err
+		}
+		out = p
+		return nil
+	})
+	return out, err
+}
+
+func (b appThreadsAnalyticsReader) MediaInsights(ctx context.Context, postID string, metrics []string) ([]threads.InsightMetric, error) {
+	var out []threads.InsightMetric
+	err := b.accounts.Use(ctx, b.principalID, b.ref, func(useCtx context.Context, tok accounts.Token) error {
+		ms, err := b.api.MediaInsights(useCtx, tok.Value, postID, metrics)
+		if err != nil {
+			return err
+		}
+		out = ms
+		return nil
+	})
+	return out, err
+}

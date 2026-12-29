@@ -406,8 +406,17 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	if !wave2 {
 		return m
 	}
+	m["analytics_best_time"] = s.handleAnalyticsBestTime
+	m["analytics_growth_report"] = s.handleAnalyticsGrowthReport
+	m["analytics_media_kit"] = s.handleAnalyticsMediaKit
+	m["analytics_snapshot"] = s.handleAnalyticsSnapshot
 	m["audit_query"] = s.handleAuditQuery
+	m["draft_delete"] = s.handleDraftDelete
+	m["draft_list"] = s.handleDraftList
+	m["draft_promote"] = s.handleDraftPromote
+	m["draft_save"] = s.handleDraftSave
 	m["inbox_list"] = s.handleInboxList
+	m["inbox_mark_handled"] = s.handleInboxMarkHandled
 	m["media_list"] = s.handleMediaList
 	m["media_release"] = s.handleMediaRelease
 	m["media_stage"] = s.handleMediaStage

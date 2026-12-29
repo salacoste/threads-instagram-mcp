@@ -11,9 +11,10 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/testkit"
 )
 
-// Tables of architecture section 8.1 (phase 1), hand-copied from the table.
+// Tables of architecture section 8.1 (phase 1) plus Wave 8A tables (drafts, inbox_handled, analytics_snapshots).
 var section81Tables = []string{
-	"accounts", "approval_codes", "approval_links", "audit_log", "inbox_items", "jobs", "meta_apps",
+	"accounts", "analytics_snapshots", "approval_codes", "approval_links", "audit_log", "drafts",
+	"inbox_handled", "inbox_items", "jobs", "meta_apps",
 	"oauth_clients", "oauth_codes", "oauth_tokens", "operation_events", "operations", "principals",
 	"quota_ledger", "quota_snapshots", "staged_media", "tokens", "webhook_events",
 }
@@ -179,7 +180,7 @@ func TestMigrate_AllTablesAndIdempotent(t *testing.T) {
 		}
 	}
 
-	const expectedGooseVersion = 11
+	const expectedGooseVersion = 14
 	ver1 := gooseVersion(t, db)
 	if ver1 != expectedGooseVersion {
 		t.Fatalf("goose version (%s) = %d, want %d", db.Dialect(), ver1, expectedGooseVersion)

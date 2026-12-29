@@ -20,11 +20,14 @@ var (
 	setThreadsWrite = []string{"threads_post", "threads_post_chain", "threads_reply", "threads_repost"}
 	setMedia        = []string{"media_list", "media_release", "media_stage"}
 	setAccounts     = []string{"accounts_connect", "accounts_disconnect", "accounts_list", "accounts_set_default"}
-	setOps          = []string{
-		"operation_cancel", "operation_confirm", "operation_get", "operations_list", "server_diagnostics",
+	setOps = []string{
+		"inbox_mark_handled", "operation_cancel", "operation_confirm", "operation_get", "operations_list", "server_diagnostics",
 	}
-	setInsights = []string{"threads_get_insights"}
-	setAudit    = []string{"audit_query"}
+	setInsights = []string{
+		"analytics_best_time", "analytics_growth_report", "analytics_media_kit", "analytics_snapshot", "threads_get_insights",
+	}
+	setDrafts = []string{"draft_delete", "draft_list", "draft_promote", "draft_save"}
+	setAudit  = []string{"audit_query"}
 	setIGRead   = []string{
 		"ig_business_discovery", "ig_get_hashtag_media", "ig_get_media", "ig_get_quota",
 		"ig_list_collab_invites", "ig_list_comments", "ig_list_media", "ig_list_mentions",
@@ -99,6 +102,11 @@ func TestToolsets_DefaultsAndOverrides(t *testing.T) {
 			want: union(setThreadsRead, setIGRead, setIGWrite, setIGModeration, setIGDelete, setIGInsights),
 		},
 		{
+			name: "drafts-opt-in",
+			src:  config.Sources{Args: []string{"--toolsets=drafts"}},
+			want: union(setDrafts),
+		},
+		{
 			name:    "unknown",
 			src:     config.Sources{Args: []string{"--toolsets=nope"}},
 			wantKey: "toolsets",
@@ -155,8 +163,24 @@ func TestToolsets_ReadOnlyHidesWriteAndDestructive(t *testing.T) {
 				setThreadsRead,
 				setMedia,
 				[]string{"accounts_connect", "accounts_list", "accounts_set_default"},
-				[]string{"operation_cancel", "operation_get", "operations_list", "server_diagnostics"},
+				[]string{"inbox_mark_handled", "operation_cancel", "operation_get", "operations_list", "server_diagnostics"},
 			),
+		},
+		{
+			// drafts holds draft_promote (ClassWrite); readonly hides draft_promote and keeps save/list/delete.
+			name: "readonly-with-drafts-enabled",
+			src: config.Sources{
+				Args: []string{"--toolsets=drafts", "--readonly"},
+			},
+			want: []string{"draft_delete", "draft_list", "draft_save"},
+		},
+		{
+			// insights holds only ClassRead and ClassLocal tools; all remain enabled under --readonly.
+			name: "readonly-with-insights-enabled",
+			src: config.Sources{
+				Args: []string{"--toolsets=insights", "--readonly"},
+			},
+			want: union(setInsights),
 		},
 		{
 			// threads.delete holds one destructive tool; readonly removes it even though enabled.

@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
+### Added
+
+#### Media Preparation, Pure-Go Image Conversion & Branded PDF Media Kit (`EPIC-31`, +2 tools in `media.prep`)
+- **Optional `ffmpeg` / `ffprobe` Media Prep (`media.prep`)**: Added lazy binary discovery (`--ffmpeg-path`, `--ffprobe-path`, `--media-kit-dir`), `media_prepare_video` (`ClassLocal`, H.264/AAC MP4 normalization, `fast_remux`, 9:16 `crop`/`pad_blur`/`pad_black`/`preserve`, throttled `notifications/progress`, 30m / 16 MP bomb guards, confined `output_path`, `auto_stage`, `dry_run`), and `media_extract_cover` (`ClassLocal`, baseline JPEG cover extraction <= 8 MiB). Excluded from the 27-tool default startup profile and disabled in `--mode=remote`.
+- **Pure-Go `PNG/WebP -> JPEG` (`convert_to_jpeg` on `media_stage`)**: Added zero-CGO `PNG` and `WebP` to baseline RGB JPEG conversion with white (`#FFFFFF`) alpha compositing, `DecodeConfig` decompression-bomb checks (`<= 2048x2048`, `<= 16 MP`), and `converted_from` transparency.
+- **Branded PDF Media Kit (`analytics_media_kit` `format="pdf"|"both"`)**: Added pure-Go `github.com/go-pdf/fpdf` rendering with embedded gzipped `IstokWeb` Regular/Bold fonts (Latin + Cyrillic), customizable `brand` options (`accent_hex` with WCAG AA auto-contrast, `tagline`, `contact_email`, `website_url`, `logo_path`, `page_size`, up to 10 `rate_card` items), vector demographic bar charts, optional thumbnails, principal-scoped LRU resource `threads-instagram-mcp://media-kit/{id}.pdf` (`application/pdf`), `os.OpenRoot` confined `--media-kit-dir` export, and `--mode=remote` local-path rejection.
+- **Doctor Media Diagnostics**: Added `media_ffmpeg_ok` and `media_ffmpeg_missing` under `doctor --check=media` (expanding the frozen doctor code set from 43 to 45).
+
+#### Opt-In Embedded Web Studio (`EPIC-32`, `--enable-web-ui`)
+- **Zero-CDN Embedded Web Studio SPA**: Added opt-in `--enable-web-ui` (`daemon` and `remote` modes only; fail-closed in `--mode=local`) plus `threads-instagram-mcp studio open` (`60s` single-use 256-bit loopback bootstrap code exchange into `HttpOnly`, `SameSite=Strict` `tim_studio_sess` cookie + `X-CSRF-Token`).
+- **R5-Safe Visual Approval Inbox (`confirm.StudioDecider`)**: Executes `approve`, `reject`, `schedule`, and `reschedule` strictly inside `internal/confirm` (`ChannelWebStudio = "web_studio"`), requiring a human browser session + CSRF + `ExpectedDigest` (Bearer self-approval blocked; `ClassDestructive` requires typing `DELETE <ShortOpID>`).
+- **Drag-and-Drop Calendar, Drafts Studio, Analytics PDF & Live SSE**: Added `/api/v1/calendar`, `/api/v1/drafts`, `/api/v1/analytics/*` (with 1-click PDF download), and `/api/v1/events` SSE stream with strict zero-CDN CSP headers.
+
+#### Official-API Competitor Intelligence & Meta oEmbed Swipe-File (`EPIC-33`, +6 tools in `intel`)
+- **Opt-In `intel` Toolset (`6` `ClassRead`/`ClassLocal` tools)**: Added `intel_watchlist_manage` (up to 25 active watchlists), `intel_watchlist_sync` (official `ig_business_discovery` / `threads_lookup_profile` with non-starvation `QuotaGuard` deferring IG at `>= 60%` BUC/App-Usage or open breaker and Threads at `>= 70%` 24h `profile_lookup`), `intel_watchlist_benchmark` (`7`/`30`/`90` day velocity, cadence, format mix, `>= 2.0x` breakout outliers, own-account join), `intel_oembed_lookup` (official Meta oEmbed with `omitscript=true` and raw HTML discarded), `intel_inspiration_manage`, and `intel_inspiration_list`.
+- **Drafts Bridge, Resource & Retention**: Added `draft_save(source_inspiration_id=...)`, `threads-instagram-mcp://inspirations` MCP resource, and `PruneRetention` (30d untrusted text scrub preserving numeric metrics, 90d snapshot deletion, unpinned inspiration expiry) under the permanent `R7` zero-scraper guarantee.
+
+#### Storage Migrations
+- Added paired SQLite and PostgreSQL 17 migration `0017_competitor_intel.sql` (`competitor_watchlists`, `competitor_snapshots`, `inspiration_items`).
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

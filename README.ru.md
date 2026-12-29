@@ -8,11 +8,14 @@
 
 *Read in English: [README.md](README.md) · Сайт: [salacoste.github.io/threads-instagram-mcp](https://salacoste.github.io/threads-instagram-mcp/) ([EN](https://salacoste.github.io/threads-instagram-mcp/en/) · [RU](https://salacoste.github.io/threads-instagram-mcp/ru/) · [ES](https://salacoste.github.io/threads-instagram-mcp/es/) · [PT](https://salacoste.github.io/threads-instagram-mcp/pt/))*
 
-`threads-instagram-mcp` (`v1.3.0`) — локальный сервер **Model Context Protocol (MCP)** на Go для работы с **Threads** и **Instagram** через **Meta Graph API**. Созданный для **Claude**, **Cursor**, **VS Code**, **Codex** и **ChatGPT**, он включает **70 инструментов MCP** (63 в базовом каталоге + 7 опциональных `ig.dm`: 5 за `--enable-ig-dm` + 2 с двойным opt-in за `--enable-ig-dm --enable-ig-autodm`) в 16 наборах, **6 промптов MCP** и **7 ресурсов MCP** (+ 2 экспериментальных opt-in ресурса предпросмотра `ui://` через `--enable-mcp-ui`), обеспечивая безопасную публикацию с обязательным подтверждением человеком (Trial Reels, коллаборации, `audio_configuration` и атомарный `first_comment` для Reels, 3-фазную подготовку контейнеров по расписанию, прямую загрузку локальных видео через `rupload.facebook.com`, кросс-репост), локальные черновики и пре-публикационный линтер, единую кросс-платформенную папку входящих и пакетную модерацию, вычисляемую аналитику и медиа-киты, профили контекстного окна (`--tools`), компактный вывод `format: "compact"`, CLI-команды `install` / `call`, опциональные Instagram DM (`ig_dm_*`, `ig_dm_set_profile`, `ig_private_reply` и правила Comment-to-DM), stateless HMAC DCR (`--remote-stateless-dcr`) и отзыв семьи refresh-токенов при повторе, `doctor --check=app-review`, подпись `appsecret_proof` и проверяемый журнал аудита с шифрованием AES-256-GCM, поддержкой SQLite WAL / PostgreSQL 17 и строгими настройками безопасности по умолчанию.
+`threads-instagram-mcp` (`v1.4.0`) — локальный сервер **Model Context Protocol (MCP)** на Go для работы с **Threads** и **Instagram** через **Meta Graph API**. Созданный для **Claude**, **Cursor**, **VS Code**, **Codex** и **ChatGPT**, он включает **78 инструментов MCP** (71 в базовом каталоге + 7 опциональных `ig.dm`: 5 за `--enable-ig-dm` + 2 с двойным opt-in за `--enable-ig-dm --enable-ig-autodm`) в 18 наборах (`27` инструментов при запуске по умолчанию), **6 промптов MCP** и **9 ресурсов MCP** (+ 2 экспериментальных opt-in ресурса предпросмотра `ui://` через `--enable-mcp-ui`), обеспечивая безопасную публикацию с обязательным подтверждением человеком (Trial Reels, коллаборации, `audio_configuration` и атомарный `first_comment` для Reels, 3-фазную подготовку контейнеров по расписанию, прямую загрузку локальных видео через `rupload.facebook.com`, кросс-репост), опциональную подготовку медиа через `ffmpeg`/`ffprobe` (`media.prep`), конвертацию `PNG/WebP -> JPEG` и брендированные PDF медиа-киты с латиницей и кириллицей на чистом Go, встроенный Web Studio (`--enable-web-ui` / `studio open`), конкурентную аналитику и swipe-file на базе официальных API (`intel`), локальные черновики и пре-публикационный линтер, единую кросс-платформенную папку входящих и пакетную модерацию, вычисляемую аналитику, профили контекстного окна (`--tools`), компактный вывод `format: "compact"`, CLI-команды `install` / `call`, опциональные Instagram DM (`ig_dm_*`, `ig_dm_set_profile`, `ig_private_reply` и правила Comment-to-DM), stateless HMAC DCR (`--remote-stateless-dcr`) и отзыв семьи refresh-токенов при повторе, `doctor --check=app-review` (всего 45 кодов диагностики), подпись `appsecret_proof` и проверяемый журнал аудита с шифрованием AES-256-GCM, поддержкой SQLite WAL / PostgreSQL 17 и строгими настройками безопасности по умолчанию.
 
 ## Возможности
 
-- **70 инструментов (63 в каталоге + 7 опциональных `ig.dm`), 6 промптов и 7 ресурсов MCP (+ 2 opt-in `ui://`)** в 16 наборах ([Индекс для LLM](llms.txt) · [Руководство для агентов](AGENTS.md))
+- **78 инструментов (71 в каталоге + 7 опциональных `ig.dm`), 6 промптов и 9 ресурсов MCP (+ 2 opt-in `ui://`)** в 18 наборах ([Индекс для LLM](llms.txt) · [Руководство для агентов](AGENTS.md))
+- **Подготовка медиа, `PNG/WebP -> JPEG` и PDF медиа-кит (`EPIC-31`, `media.prep`)**: опциональное обнаружение `ffmpeg`/`ffprobe` (`--ffmpeg-path`, `--ffprobe-path`), `media_prepare_video` (быстрый ремукс, 9:16 `crop`/`pad_blur`, `notifications/progress`), `media_extract_cover`, `media_stage(convert_to_jpeg=true)` на чистом Go и брендированный PDF медиа-кит с поддержкой латиницы и кириллицы (`analytics_media_kit` `format="pdf"`, `--media-kit-dir`, `threads-instagram-mcp://media-kit/{id}.pdf`) ([Руководство по медиа и PDF](docs/media-prep-pdf.ru.md))
+- **Встроенный opt-in Web Studio (`EPIC-32`, `--enable-web-ui`)**: SPA без внешних CDN, запускается через `threads-instagram-mcp studio open` (только `daemon` или `remote`), drag-and-drop календарь, визуальная очередь одобрений с инвариантом R5 (`StudioDecider`, блокировка самоподтверждения по Bearer), студия черновиков, аналитика с выгрузкой PDF в 1 клик и живой SSE ([Руководство по Web Studio](docs/web-studio.ru.md))
+- **Конкурентная аналитика через официальные API и oEmbed Swipe-File (`EPIC-33`, `intel`)**: 6 инструментов `read`/`local` (`intel_watchlist_*`, `intel_oembed_lookup`, `intel_inspiration_*`), неблокирующий `QuotaGuard`, продольные бенчмарки, R3-чистый swipe-file через Meta oEmbed с переходом в `draft_save(source_inspiration_id=...)`, `threads-instagram-mcp://inspirations`, очистка 30д/90д и постоянная гарантия `R7` без скрапинга ([Руководство по intel](docs/competitor-intel.ru.md))
 - **Автоматизация IG Business DM и правила Comment-to-DM (`EPIC-30`)**: `ig_dm_set_profile` (Ice Breakers `<= 4`, Persistent Menu `<= 3`), расширенный `ig_dm_send` (`quick_replies`, `reply_to_mid`, `reaction`, SSRF-защищённый `media_attachment`) и движок правил Comment-to-DM с двойным opt-in (`--enable-ig-dm --enable-ig-autodm`, `ig_autodm_rule_set`, `ig_autodm_rule_list`, защита от повторов и дедупликация по пользователю, ротация шаблонов, пауза `>= 5s`)
 - **Поиск аудио для Reels и атомарный первый комментарий (`EPIC-30`)**: `ig_search_audio` (`music` / `original_sound`), микширование громкости `audio_configuration` и атомарное добавление `first_comment` в `ig_publish` с прозрачным частичным успехом (`first_comment_id` / `first_comment_error`)
 - **Усиление Remote OAuth 2.1, проверка App Review и MCP UI (`EPIC-30`)**: атомарный отзыв семьи refresh-токенов при replay-атаке, stateless HMAC Dynamic Client Registration (`--remote-stateless-dcr`), `doctor --check=app-review` (4 новых кода: `app_review_ok`, `app_review_scope_missing`, `app_review_dm_pending`, `app_review_discovery_pending`) и экспериментальные CSP-изолированные ресурсы предпросмотра `ui://` (`--enable-mcp-ui`)
@@ -24,7 +27,7 @@
 - **Обязательное подтверждение человеком** для каждой операции записи и удаления ([Каналы подтверждения](docs/confirm-channels.ru.md))
 - **Конвертное шифрование (AES-256-GCM)** токенов и секретов с 256-битным ключом KEK в системном хранилище ключей, переменной окружения или файле с правами `0600`
 - **Журнал аудита с цепочкой хэшей** (`audit verify`) и автоматические предохранители записи по аккаунтам (`breaker reset`)
-- **Встроенная диагностика** (`doctor`): конфигурация, KEK, SQLite WAL, аккаунты, 90-дневные гранты, правило `2027-03-22`, проверка медиа, квоты, безопасность remote-режима и `app-review` ([Справочник doctor](docs/doctor.ru.md))
+- **Встроенная диагностика** (`doctor`): конфигурация, KEK, SQLite WAL, аккаунты, 90-дневные гранты, правило `2027-03-22`, проверка медиа и `ffmpeg`, квоты, безопасность remote-режима и `app-review` (45 проверок, [Справочник doctor](docs/doctor.ru.md))
 
 ## Бенчмарк токенов контекстного окна
 
@@ -33,14 +36,14 @@
 | Режим / Профиль `--tools` | Инструментов | Байты схем | Оценка MCP-токенов | Примечание |
 |---|---:|---:|---:|---|
 | `threads-instagram-mcp call <tool>` | 0 (CLI) | 0 | **0** | Прямой запуск из CLI; интерактивный TTY-контроль для записи |
-| `default` (без `--tools` / `--toolsets`) | 27 | 47 353 | ~11 838 | `threads.read,threads.write,media,accounts,ops` |
-| `--tools=instagram` | 33 | 44 091 | ~11 022 | Instagram read (вкл. `ig_search_audio`), write, moderation, delete, insights, ops |
-| `--tools=threads` | 33 | 56 399 | ~14 099 | Threads read, write, moderation, delete, media, accounts, ops |
-| `--tools=instagram --enable-ig-dm` | 38 | 51 503 | ~12 875 | Instagram + 5 `ig.dm` (+2 `ig_autodm_*` с `--enable-ig-autodm`) |
-| `--tools=read` | 42 | 67 920 | ~16 980 | Только чтение по Threads, IG (вкл. `ig_search_audio`), insights, drafts, ops, audit |
-| `--tools=creator` | 51 | 87 052 | ~21 763 | Ежедневный профиль автора: Threads + IG + drafts + insights + ops |
-| `--tools=all` | 63 | 103 120 | ~25 780 | Весь каталог без опционального `ig.dm` |
-| `--tools=all --enable-ig-dm` | 68 | 110 532 | ~27 633 | Каталог + 5 `ig.dm` (добавьте `--enable-ig-autodm` для всех **70** инструментов) |
+| `default` (без `--tools` / `--toolsets`) | 27 | 47 844 | ~11 961 | `threads.read,threads.write,media,accounts,ops` (без изменений) |
+| `--tools=instagram` | 33 | 44 582 | ~11 145 | Instagram read (вкл. `ig_search_audio`), write, moderation, delete, insights, ops |
+| `--tools=threads` | 33 | 56 890 | ~14 222 | Threads read, write, moderation, delete, media, accounts, ops |
+| `--tools=instagram --enable-ig-dm` | 38 | 51 994 | ~12 998 | Instagram + 5 `ig.dm` (+2 `ig_autodm_*` с `--enable-ig-autodm`) |
+| `--tools=read` | 48 | 78 678 | ~19 669 | Только чтение по Threads, IG (вкл. `ig_search_audio`), insights, drafts, intel, ops, audit |
+| `--tools=creator` | 59 | 100 295 | ~25 073 | Ежедневный профиль автора: Threads + IG + drafts + insights + `media.prep` + `intel` + ops |
+| `--tools=all` | 71 | 116 363 | ~29 090 | Весь каталог без опционального `ig.dm` |
+| `--tools=all --enable-ig-dm` | 76 | 123 775 | ~30 943 | Каталог + 5 `ig.dm` (добавьте `--enable-ig-autodm` для всех **78** инструментов) |
 | `format: "compact"` (списки) | — | **-68.50%** | **на ~68.5% меньше** | Табличный TSV-вывод с экранированием `<untrusted-content>` |
 
 ## Установка
@@ -54,7 +57,7 @@ npx -y threads-instagram-mcp serve --mode=local
 ### Docker
 
 ```sh
-docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.3.0 serve --mode=local
+docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.4.0 serve --mode=local
 ```
 
 ### Homebrew (macOS / Linux)
@@ -108,7 +111,10 @@ threads-instagram-mcp serve --mode=local --tools=creator --dry-run
 - [Каналы подтверждения](docs/confirm-channels.ru.md) — `mrtr`, `elicitation`, `approval_link`, `tool_code`, `scheduled` и `deny`
 - [Справочник doctor](docs/doctor.ru.md) — все диагностические коды `doctor` и способы исправления
 - [Режимы работы](docs/modes.ru.md) — `local`, `local-daemon` и `remote`
-- [Руководство для агентов](AGENTS.md) и [llms.txt](llms.txt) — классы безопасности инструментов, `dry_run`, правила недоверенного контента и полный каталог из 70 инструментов, 6 промптов и 7 ресурсов (+ 2 `ui://`)
+- [Подготовка медиа и PDF медиа-кит](docs/media-prep-pdf.ru.md) — опциональный `ffmpeg`/`ffprobe` (`media.prep`), `media_prepare_video`, `media_extract_cover`, `PNG/WebP -> JPEG` (`convert_to_jpeg`) на чистом Go и брендированные PDF медиа-киты (`threads-instagram-mcp://media-kit/{id}.pdf`)
+- [Встроенный Web Studio (`--enable-web-ui`)](docs/web-studio.ru.md) — запуск через `studio open`, drag-and-drop календарь, визуальная очередь одобрений с инвариантом R5 (`StudioDecider`), студия черновиков, выгрузка PDF в 1 клик, живой SSE и строгая CSP
+- [Конкурентная аналитика и Swipe-File (`intel`)](docs/competitor-intel.ru.md) — 6 инструментов `read`/`local`, официальные вотчлисты, неблокирующий `QuotaGuard`, R3-чистый Meta oEmbed swipe-file -> `draft_save(source_inspiration_id=...)`, очистка 30д/90д и постоянная гарантия `R7` без скрапинга
+- [Руководство для агентов](AGENTS.md) и [llms.txt](llms.txt) — классы безопасности инструментов, `dry_run`, правила недоверенного контента и полный каталог из 78 инструментов, 6 промптов и 9 ресурсов (+ 2 `ui://`)
 
 ## Кратко о безопасности
 

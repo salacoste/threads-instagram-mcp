@@ -19,7 +19,7 @@
   <meta property="og:site_name" content="Threads &amp; Instagram MCP Server">
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="Threads &amp; Instagram MCP Server — Safe AI Publishing for Claude, Cursor, Codex &amp; ChatGPT">
-  <meta property="og:description" content="Single 22 MiB Go binary with human-confirmed Threads &amp; Instagram publishing, AES-256-GCM vault, durable FSM reconciler, and 43 built-in doctor diagnostics.">
+  <meta property="og:description" content="Single 22 MiB Go binary with human-confirmed Threads &amp; Instagram publishing, AES-256-GCM vault, durable FSM reconciler, and 45 built-in doctor diagnostics.">
   <meta property="og:url" content="https://salacoste.github.io/threads-instagram-mcp/en/">
   <meta property="og:image" content="https://salacoste.github.io/threads-instagram-mcp/assets/og-card.svg">
   <meta property="og:image:width" content="1200">
@@ -46,7 +46,7 @@
       "url": "https://salacoste.github.io/threads-instagram-mcp/en/",
       "codeRepository": "https://github.com/salacoste/threads-instagram-mcp",
       "downloadUrl": "https://github.com/salacoste/threads-instagram-mcp/releases",
-      "softwareVersion": "1.3.0",
+      "softwareVersion": "1.4.0",
       "operatingSystem": "macOS, Linux, Windows",
       "applicationCategory": "DeveloperApplication",
       "programmingLanguage": "Go",
@@ -99,17 +99,18 @@
     <section class="hero">
       <div class="site-container hero__grid">
         <div>
-          <p class="hero__eyebrow">v1.3.0 · MIT · Go 1.27 · MCP 2026-07-28 &amp; 2025-11-25</p>
+          <p class="hero__eyebrow">v1.4.0 · MIT · Go 1.27 · MCP 2026-07-28 &amp; 2025-11-25</p>
           <h1 class="hero__title">Safe AI publishing for Threads &amp; Instagram.</h1>
           <p class="hero__sub">
             A local-first Model Context Protocol server for Meta Threads and Instagram APIs—shipping
-            70 MCP tools across 16 toolsets, 6 MCP prompts, and 7 resources (+ 2 opt-in <code>ui://</code> previews).
-            Includes IG DM automation &amp; Comment-to-DM rules, Reels audio &amp; atomic <code>first_comment</code>, Drafts OS + linter,
-            unified inbox &amp; batch ops, computed Analytics &amp; Media Kit, <code>--tools</code> profiles, <code>format: "compact"</code>, and CLI <code>install</code> / <code>call</code>.
+            78 MCP tools across 18 toolsets, 6 MCP prompts, and 9 resources (+ 2 opt-in <code>ui://</code> previews).
+            Includes optional <code>ffmpeg</code> media prep &amp; pure-Go PDF Media Kits, opt-in Embedded Web Studio (<code>--enable-web-ui</code>),
+            official-API Competitor Intel &amp; oEmbed swipe-file, IG DM automation, Reels audio &amp; atomic <code>first_comment</code>,
+            Drafts OS + linter, unified inbox, analytics, <code>--tools</code> profiles, <code>format: "compact"</code>, and CLI <code>install</code> / <code>call</code>.
           </p>
           <div class="hero__ctas">
             <a class="tk-btn tk-btn--inverse" href="#install">Quick Start</a>
-            <a class="tk-btn tk-btn--light" href="#tools">Explore 70 Tools</a>
+            <a class="tk-btn tk-btn--light" href="#tools">Explore 78 Tools</a>
             <a class="hero__link" href="https://github.com/salacoste/threads-instagram-mcp" target="_blank" rel="noopener noreferrer">GitHub &rarr;</a>
           </div>
         </div>
@@ -148,7 +149,7 @@
             <pre class="hero-sim__pre"><code>{
   "op_id": "op_01J9X7M4K2P8Q",
   "account": "@acme_dev",
-  "text": "Shipping v1.3.0 with zero-dup FSM.",
+  "text": "Shipping v1.4.0 with zero-dup FSM.",
   "payload_digest": "sha256:9f4b...c81e",
   "meta_api_touched": false
 }</code></pre>
@@ -214,16 +215,16 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
     <div class="site-container">
       <dl class="stats">
         <div class="stat">
-          <dt class="stat__label">MCP tools across 16 toolsets</dt>
-          <dd class="stat__value">70</dd>
+          <dt class="stat__label">MCP tools across 18 toolsets</dt>
+          <dd class="stat__value">78</dd>
         </div>
         <div class="stat">
-          <dt class="stat__label">MCP prompts &amp; 7 MCP resources</dt>
+          <dt class="stat__label">MCP prompts &amp; 9 MCP resources</dt>
           <dd class="stat__value">6</dd>
         </div>
         <div class="stat">
           <dt class="stat__label">built-in doctor diagnostic checks</dt>
-          <dd class="stat__value">43</dd>
+          <dd class="stat__value">45</dd>
         </div>
         <div class="stat">
           <dt class="stat__label">static Go 1.27 binary</dt>
@@ -282,22 +283,22 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
           </a>
 
           <a class="family-card family-card--ops" href="#tools" data-jump-surface="ops">
-            <p class="family-card__tag">Drafts, Analytics &amp; Ops · 22 tools</p>
-            <h3 class="family-card__name">Drafts OS, Analytics, Vault &amp; Ops</h3>
+            <p class="family-card__tag">Drafts, Media, Intel &amp; Ops · 30 tools</p>
+            <h3 class="family-card__name">Drafts, Media Prep, Studio, Intel &amp; Ops</h3>
             <p class="family-card__desc">
-              Local-first Drafts OS + bigram Jaccard linter, computed Growth/Best-Time/Media-Kit analytics,
-              <code>--tools</code> context profiles, CLI <code>install</code>/<code>call</code>, AES-256-GCM vault, and audit chain.
+              Drafts OS + Jaccard linter, optional <code>ffmpeg</code> prep &amp; pure-Go PDF Media Kits, opt-in Web Studio (<code>--enable-web-ui</code>),
+              official-API Competitor Intel &amp; oEmbed swipe-file, <code>--tools</code> profiles, vault, and audit chain.
             </p>
-            <span class="family-card__go">Filter 22 tools &rarr;</span>
+            <span class="family-card__go">Filter 30 tools &rarr;</span>
           </a>
         </div>
       </div>
     </section>
 
-    <!-- 4 · Interactive 70-Tool Catalog Explorer -->
+    <!-- 4 · Interactive 78-Tool Catalog Explorer -->
     <section class="section section--muted" id="tools">
       <div class="site-container" data-tool-catalog>
-        <h2 class="section__title">Interactive 70-tool catalog</h2>
+        <h2 class="section__title">Interactive 78-tool catalog</h2>
         <p class="section__lead">
           Every MCP tool carries an explicit safety class (<code>read</code>, <code>local</code>,
           <code>write</code>, or <code>destructive</code>) and belongs to a toggleable toolset (or <code>--tools</code> profile).
@@ -307,15 +308,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         <div class="catalog-controls">
           <div class="catalog-row">
             <div class="pill-group" role="group" aria-label="Filter by product surface">
-              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">All (70)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">All (78)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="threads" aria-pressed="false">Threads (21)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (20)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="ig-dm" aria-pressed="false">IG DMs (7)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="ops" aria-pressed="false">Drafts, Analytics &amp; Ops (22)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="ops" aria-pressed="false">Drafts, Media, Intel &amp; Ops (30)</button>
             </div>
 
             <div class="catalog-search-wrap">
-              <input type="search" class="tk-input" data-tool-search placeholder="Search tools, toolsets, or actions..." aria-label="Search 70 MCP tools">
+              <input type="search" class="tk-input" data-tool-search placeholder="Search tools, toolsets, or actions..." aria-label="Search 78 MCP tools">
             </div>
           </div>
 
@@ -328,7 +329,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <button type="button" class="tk-pill-btn tk-pill-btn--subtle" data-filter-class="destructive" aria-pressed="false">destructive</button>
             </div>
 
-            <span class="catalog-count" data-tool-count data-count-template="Showing {shown} of {total} tools" aria-live="polite">Showing 70 of 70 tools</span>
+            <span class="catalog-count" data-tool-count data-count-template="Showing {shown} of {total} tools" aria-live="polite">Showing 78 of 78 tools</span>
           </div>
         </div>
 
@@ -805,12 +806,12 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">accounts</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="media_stage media local upload ssrf validate codec">
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="media_stage media local upload ssrf validate codec png webp jpeg convert_to_jpeg">
             <div class="tool-card__top">
               <span class="tool-card__name">media_stage</span>
               <span class="tk-badge tk-badge--local">local</span>
             </div>
-            <p class="tool-card__desc">Stage local or remote media with SSRF guards, MIME/codec inspection, and aspect-ratio checks.</p>
+            <p class="tool-card__desc">Stage local or remote media with SSRF guards, MIME/codec inspection, and pure-Go <code>PNG/WebP -&gt; JPEG</code> conversion.</p>
             <span class="tool-card__set">media</span>
           </article>
 
@@ -949,12 +950,12 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">insights</span>
           </article>
 
-          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="analytics_media_kit insights read sponsorship demographics markdown">
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="analytics_media_kit insights read sponsorship demographics markdown pdf">
             <div class="tool-card__top">
               <span class="tool-card__name">analytics_media_kit</span>
               <span class="tk-badge tk-badge--read">read</span>
             </div>
-            <p class="tool-card__desc">Build a multi-account sponsorship Media Kit with top-3 demographics, 30d/90d format stats, and Markdown.</p>
+            <p class="tool-card__desc">Build a multi-account sponsorship Media Kit with top-3 demographics, 30d/90d format stats, Markdown, and branded Latin+Cyrillic PDF.</p>
             <span class="tool-card__set">insights</span>
           </article>
 
@@ -966,10 +967,82 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <p class="tool-card__desc">Query the append-only SHA-256 hash-chained audit ledger by account, tool, or time range.</p>
             <span class="tool-card__set">audit</span>
           </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="media_prepare_video media.prep local ffmpeg ffprobe reels remux transcode 9:16">
+            <div class="tool-card__top">
+              <span class="tool-card__name">media_prepare_video</span>
+              <span class="tk-badge tk-badge--local">local</span>
+            </div>
+            <p class="tool-card__desc">Probe and normalize local video via optional <code>ffmpeg</code> into Meta-compliant MP4 (fast remux, 9:16 crop/pad_blur, progress).</p>
+            <span class="tool-card__set">media.prep</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="media_extract_cover media.prep local ffmpeg thumbnail jpeg cover frame">
+            <div class="tool-card__top">
+              <span class="tool-card__name">media_extract_cover</span>
+              <span class="tk-badge tk-badge--local">local</span>
+            </div>
+            <p class="tool-card__desc">Extract a Meta-compliant baseline RGB JPEG cover frame (&lt;= 8 MiB) from a local video via optional <code>ffmpeg</code>.</p>
+            <span class="tool-card__set">media.prep</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="intel_watchlist_manage intel local competitor watchlist add pause resume remove list">
+            <div class="tool-card__top">
+              <span class="tool-card__name">intel_watchlist_manage</span>
+              <span class="tk-badge tk-badge--local">local</span>
+            </div>
+            <p class="tool-card__desc">Add, pause, resume, remove (cascade erasure), or list up to 25 active Instagram/Threads competitor watchlists.</p>
+            <span class="tool-card__set">intel</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="intel_watchlist_sync intel local official api discovery quota guard sync">
+            <div class="tool-card__top">
+              <span class="tool-card__name">intel_watchlist_sync</span>
+              <span class="tk-badge tk-badge--local">local</span>
+            </div>
+            <p class="tool-card__desc">Run non-starvation <code>QuotaGuard</code> official-API longitudinal sync across active competitor watchlists.</p>
+            <span class="tool-card__set">intel</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="intel_watchlist_benchmark intel read velocity cadence format outliers benchmark">
+            <div class="tool-card__top">
+              <span class="tool-card__name">intel_watchlist_benchmark</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Compute 0-Meta-call competitor velocity, cadence, format mix, &gt;= 2.0x breakout outliers, and own-account join.</p>
+            <span class="tool-card__set">intel</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="intel_oembed_lookup intel read oembed official meta url metadata">
+            <div class="tool-card__top">
+              <span class="tool-card__name">intel_oembed_lookup</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Resolve official Meta oEmbed metadata for allowlisted Instagram or Threads URLs (<code>omitscript=true</code>, HTML discarded).</p>
+            <span class="tool-card__set">intel</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="intel_inspiration_manage intel local swipe file save tag pin delete oembed">
+            <div class="tool-card__top">
+              <span class="tool-card__name">intel_inspiration_manage</span>
+              <span class="tk-badge tk-badge--local">local</span>
+            </div>
+            <p class="tool-card__desc">Save, tag, pin, or delete principal-scoped swipe-file items with optional Meta oEmbed enrichment and graceful fallback.</p>
+            <span class="tool-card__set">intel</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="intel_inspiration_list intel read swipe file list filter compact">
+            <div class="tool-card__top">
+              <span class="tool-card__name">intel_inspiration_list</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">List principal-scoped swipe-file items with platform, tag, pinned, cursor, and <code>format: "compact"</code> filters.</p>
+            <span class="tool-card__set">intel</span>
+          </article>
         </div>
 
         <p class="catalog-empty" data-tool-empty hidden>
-          No tools match your current filters. Clear the search query or switch back to All (70).
+          No tools match your current filters. Clear the search query or switch back to All (78).
         </p>
       </div>
     </section>
@@ -1050,10 +1123,10 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <span class="arch__pkg">internal/doctor</span>
             </div>
             <div>
-              <h3 class="arch__title">43 Pre-Flight Checks &amp; Audit Chain</h3>
+              <h3 class="arch__title">45 Pre-Flight Checks &amp; Audit Chain</h3>
               <p class="arch__text">
-                <code>doctor --check=all</code> and <code>--check=app-review</code> verify KEK permissions, SQLite WAL, 90-day Meta
-                grants, 2027-03-22 eligibility, App Review readiness, media probes, and remote TLS.
+                <code>doctor --check=all</code>, <code>--check=media</code>, and <code>--check=app-review</code> verify KEK permissions, SQLite WAL, 90-day Meta
+                grants, 2027-03-22 eligibility, App Review readiness, <code>ffmpeg</code>/media probes, and remote TLS.
                 <code>audit verify</code> validates the entire SHA-256 hash chain offline.
               </p>
             </div>
@@ -1207,7 +1280,7 @@ threads-instagram-mcp --version</code></pre>
                   <span>sh · Docker</span>
                   <button type="button" class="copy-btn" data-copy-label="Copy" data-copied-label="Copied!">Copy</button>
                 </div>
-                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.3.0 serve --mode=local</code></pre>
+                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.4.0 serve --mode=local</code></pre>
               </div>
             </div>
 
@@ -1471,7 +1544,7 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
 
           <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/doctor.md" target="_blank" rel="noopener noreferrer">
             <h3>Doctor Reference</h3>
-            <p>All 43 diagnostic codes covering KEK, SQLite WAL, 90-day grants, 2027-03-22 eligibility, App Review readiness, media staging, and remote TLS.</p>
+            <p>All 45 diagnostic codes covering KEK, SQLite WAL, 90-day grants, 2027-03-22 eligibility, App Review readiness, media/<code>ffmpeg</code> staging, and remote TLS.</p>
             <span class="doc-card__meta">docs/doctor.md &rarr;</span>
           </a>
 
@@ -1492,6 +1565,24 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
             <p>Standard vs Advanced Access matrix across all 3 IG profiles, Business Verification, 7-step screencast shot list, and reviewer template.</p>
             <span class="doc-card__meta">docs/meta-app-review.md &rarr;</span>
           </a>
+
+          <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/media-prep-pdf.md" target="_blank" rel="noopener noreferrer">
+            <h3>Media Prep &amp; PDF Media Kit</h3>
+            <p>Optional <code>ffmpeg</code>/<code>ffprobe</code> normalization, pure-Go <code>PNG/WebP -&gt; JPEG</code>, and branded Latin+Cyrillic PDF Media Kits.</p>
+            <span class="doc-card__meta">docs/media-prep-pdf.md &rarr;</span>
+          </a>
+
+          <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/web-studio.md" target="_blank" rel="noopener noreferrer">
+            <h3>Embedded Web Studio</h3>
+            <p>Opt-in <code>--enable-web-ui</code> SPA, <code>studio open</code> loopback bootstrap, R5-safe Visual Approval Inbox, calendar, and strict CSP.</p>
+            <span class="doc-card__meta">docs/web-studio.md &rarr;</span>
+          </a>
+
+          <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/competitor-intel.md" target="_blank" rel="noopener noreferrer">
+            <h3>Competitor Intel &amp; Swipe-File</h3>
+            <p>Opt-in <code>intel</code> toolset, non-starvation <code>QuotaGuard</code>, R3-clean Meta oEmbed swipe-file bridged to drafts, and 30d/90d retention.</p>
+            <span class="doc-card__meta">docs/competitor-intel.md &rarr;</span>
+          </a>
         </div>
       </div>
     </section>
@@ -1501,12 +1592,12 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
       <div class="site-container">
         <h2 class="cta-band__title">Publish with AI, approve as a human.</h2>
         <p class="cta-band__text">
-          Run the 22 MiB binary locally in seconds, verify your setup with 43 built-in doctor checks,
+          Run the 22 MiB binary locally in seconds, verify your setup with 45 built-in doctor checks,
           and keep every Threads and Instagram action cryptographically auditable.
         </p>
         <div class="cta-band__actions">
           <a class="tk-btn tk-btn--inverse" href="#install">Start with npx or Homebrew</a>
-          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Download v1.3.0 Releases &rarr;</a>
+          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Download v1.4.0 Releases &rarr;</a>
         </div>
       </div>
     </section>

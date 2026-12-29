@@ -29,6 +29,10 @@ const (
 	// scheduled publish job transitions to MISSED without calling Meta (STORY-21-02 / FR-203).
 	DefaultMissedGrace = 60 * time.Minute
 
+	// DefaultPrecreateLead is the default lead time before schedule_at when Phase 1
+	// container pre-creation begins for scheduled IG video/Reel/carousel posts (STORY-29-04).
+	DefaultPrecreateLead = 10 * time.Minute
+
 	// NotificationKindOperationFailed is emitted when an unattended scheduled operation fails.
 	NotificationKindOperationFailed = "operation_failed"
 
@@ -45,11 +49,54 @@ type ScheduledDeps struct {
 	Codec       *confirm.StateCodec
 	CodecFn     func(ctx context.Context) (*confirm.StateCodec, error)
 	Enqueuer    jobs.Enqueuer
-	Notifier    domain.Notifier
-	AuditHook   ops.AuditHook
-	AuditLog    *audit.Log
-	MissedGrace time.Duration
-	Clock       clock.Clock
+	Notifier      domain.Notifier
+	AuditHook     ops.AuditHook
+	AuditLog      *audit.Log
+	MissedGrace   time.Duration
+	PrecreateLead time.Duration
+	Clock         clock.Clock
+}
+
+// NeedsPrecreate reports whether op should use 3-phase scheduled container
+// pre-creation (Instagram video, Reel, carousel, or video story; STORY-29-04).
+func NeedsPrecreate(op domain.Operation) bool {
+	if domain.Kind(op.Kind) != domain.KindIGPublish {
+		return false
+	}
+	var intent domain.IGPostIntent
+	if err := json.Unmarshal([]byte(op.IntentJSON), &intent); err != nil {
+		return false
+	}
+	switch intent.IGKind {
+	case domain.IGKindVideo, domain.IGKindReel, domain.IGKindCarousel:
+		return true
+	case domain.IGKindStory:
+		for _, item := range intent.Items {
+			if item.Kind == domain.MediaKindVideo {
+				return true
+			}
+		}
+		return false
+	case domain.IGKindImage:
+		return false
+	default:
+		return false
+	}
+}
+
+// PrecreateRunAt returns the job run_at timestamp for scheduling op:
+// scheduleAt - precreateLead for container pre-creation eligible operations,
+// or scheduleAt for text-only / single-image operations.
+func PrecreateRunAt(op domain.Operation, scheduleAt time.Time, precreateLead time.Duration) time.Time {
+	s := scheduleAt.UTC()
+	if s.IsZero() || !NeedsPrecreate(op) {
+		return s
+	}
+	lead := precreateLead
+	if lead <= 0 {
+		lead = DefaultPrecreateLead
+	}
+	return s.Add(-lead)
 }
 
 // Resume executes or resumes a human-approved operation without ever creating a duplicate
@@ -264,6 +311,10 @@ func NewScheduledHandler(deps ScheduledDeps) jobs.Handler {
 	if missedGrace <= 0 {
 		missedGrace = DefaultMissedGrace
 	}
+	precreateLead := deps.PrecreateLead
+	if precreateLead <= 0 {
+		precreateLead = DefaultPrecreateLead
+	}
 
 	return func(ctx context.Context, rec jobs.Record) jobs.Result {
 		if deps.DB == nil || deps.Exec == nil {
@@ -283,7 +334,7 @@ func NewScheduledHandler(deps ScheduledDeps) jobs.Handler {
 			return jobs.Retry(err)
 		}
 
-		// Step 1: terminal operations (including CANCELLED) are no-ops with zero Meta calls.
+		// Step 1: terminal operations (including CANCELLED and MISSED) are no-ops with zero Meta calls.
 		if op.Phase.IsTerminal() {
 			return jobs.Done()
 		}
@@ -294,13 +345,70 @@ func NewScheduledHandler(deps ScheduledDeps) jobs.Handler {
 			return jobs.Retry(codecErr)
 		}
 
-		// Step 2: if already past SCHEDULED (worker crashed / lease expired mid-publish),
-		// re-open the grant and resume without creating a second container.
+		scheduleAt := op.ScheduledAt.UTC()
+		dueAt := rec.RunAt.UTC()
+		if !scheduleAt.IsZero() && (dueAt.IsZero() || scheduleAt.After(dueAt)) {
+			dueAt = scheduleAt
+		}
+
+		// Step 2: if already past SCHEDULED (pre-created CONTAINER_READY, or worker crashed /
+		// lease expired mid-publish), handle phase-2 publish or crash recovery without creating
+		// a second container.
 		switch op.Phase {
-		case domain.APPROVED, domain.CONTAINER_CREATED, domain.CONTAINER_READY, domain.PUBLISHING:
+		case domain.CONTAINER_READY:
+			// Phase 2 publish (STORY-29-04): wait until schedule_at if claimed early.
+			if !scheduleAt.IsZero() && now.Before(scheduleAt) {
+				return jobs.RescheduleAt(scheduleAt, nil)
+			}
+			// Honor missed-grace window for pre-created operations (CONTAINER_READY -> MISSED).
+			if !dueAt.IsZero() && now.After(dueAt.Add(missedGrace)) {
+				missScheduledOp(ctx, deps, clk, op, domain.CONTAINER_READY, dueAt, now, missedGrace)
+				return jobs.Done()
+			}
 			approval, openErr := confirm.OpenScheduled(codec, payload.Grant, op, now)
 			if openErr != nil {
-				if op.Phase == domain.APPROVED || op.Phase == domain.CONTAINER_CREATED {
+				notifyOpFailed(ctx, deps.Notifier, op.ID, opErrorFromErr(openErr))
+				return jobs.Done()
+			}
+			if res, stop := checkScheduledAccountHealth(ctx, deps, clk, op, false); stop {
+				return res
+			}
+			if res, stop := reserveScheduledQuota(ctx, deps, clk, op, now, false); stop {
+				return res
+			}
+			return runResumeAndFinalize(ctx, deps, clk, op, approval)
+
+		case domain.CONTAINER_CREATED:
+			approval, openErr := confirm.OpenScheduled(codec, payload.Grant, op, now)
+			if openErr != nil {
+				oe := opErrorFromErr(openErr)
+				_, _ = deps.Exec.failOp(ctx, op, op.Phase, oe, openErr, op.ContainerIDsJSON)
+				notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
+				return jobs.Done()
+			}
+			// If a pre-creation worker crashed before schedule_at, finish polling to CONTAINER_READY
+			// and reschedule publish for schedule_at without publishing early.
+			if !scheduleAt.IsZero() && now.Before(scheduleAt) && NeedsPrecreate(op) {
+				resOp, finishErr := deps.Exec.FinishPrecreateIGContainer(ctx, approval)
+				if finishErr != nil {
+					if resOp.Phase == domain.FAILED {
+						oe, ok := ParseOpError(resOp)
+						if !ok {
+							oe = opErrorFromErr(finishErr)
+						}
+						notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
+						return jobs.Done()
+					}
+					return jobs.Retry(finishErr)
+				}
+				return jobs.RescheduleAt(scheduleAt, nil)
+			}
+			return runResumeAndFinalize(ctx, deps, clk, op, approval)
+
+		case domain.APPROVED, domain.PUBLISHING:
+			approval, openErr := confirm.OpenScheduled(codec, payload.Grant, op, now)
+			if openErr != nil {
+				if op.Phase == domain.APPROVED {
 					oe := opErrorFromErr(openErr)
 					_, _ = deps.Exec.failOp(ctx, op, op.Phase, oe, openErr, op.ContainerIDsJSON)
 					notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
@@ -324,15 +432,49 @@ func NewScheduledHandler(deps ScheduledDeps) jobs.Handler {
 		}
 
 		// Step 2b: late-job MISSED guard (STORY-21-02 / FR-203).
-		// Use the later of rec.RunAt and op.ScheduledAt so quota-rescheduled jobs are judged
-		// against their rescheduled slot while overdue jobs past dueAt + missedGrace transition
-		// to terminal MISSED with zero Meta HTTP calls.
-		dueAt := rec.RunAt.UTC()
-		if schedAt := op.ScheduledAt.UTC(); !schedAt.IsZero() && (dueAt.IsZero() || schedAt.After(dueAt)) {
-			dueAt = schedAt
-		}
 		if !dueAt.IsZero() && now.After(dueAt.Add(missedGrace)) {
-			missScheduledOp(ctx, deps, clk, op, dueAt, now, missedGrace)
+			missScheduledOp(ctx, deps, clk, op, domain.SCHEDULED, dueAt, now, missedGrace)
+			return jobs.Done()
+		}
+
+		// Step 2c: Phase 1 container pre-creation window (STORY-29-04).
+		// When claimed before schedule_at:
+		//   - For IG video / Reel / carousel posts within [schedule_at - precreateLead, schedule_at):
+		//     pre-create & poll container(s) -> CONTAINER_READY, then reschedule Phase 2 at schedule_at.
+		//   - Before the pre-create window (or for non-precreate posts), reschedule to the next boundary.
+		if !scheduleAt.IsZero() && now.Before(scheduleAt) {
+			if !NeedsPrecreate(op) {
+				return jobs.RescheduleAt(scheduleAt, nil)
+			}
+			precreateAt := scheduleAt.Add(-precreateLead)
+			if now.Before(precreateAt) {
+				return jobs.RescheduleAt(precreateAt, nil)
+			}
+
+			approval, openErr := confirm.OpenScheduled(codec, payload.Grant, op, now)
+			if openErr != nil {
+				failScheduledOp(ctx, deps, clk, op, opErrorFromErr(openErr))
+				return jobs.Done()
+			}
+			if res, stop := checkScheduledAccountHealth(ctx, deps, clk, op, true); stop {
+				return res
+			}
+
+			resOp, preErr := deps.Exec.PrecreateIGContainer(ctx, approval)
+			if preErr != nil {
+				if resOp.Phase == domain.FAILED {
+					oe, ok := ParseOpError(resOp)
+					if !ok {
+						oe = opErrorFromErr(preErr)
+					}
+					notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
+					return jobs.Done()
+				}
+				return jobs.Retry(preErr)
+			}
+			if resOp.Phase == domain.CONTAINER_READY {
+				return jobs.RescheduleAt(scheduleAt, nil)
+			}
 			return jobs.Done()
 		}
 
@@ -345,74 +487,13 @@ func NewScheduledHandler(deps ScheduledDeps) jobs.Handler {
 		}
 
 		// Step 4: check account status & token health (triggers refresh if due).
-		if deps.Accounts != nil {
-			acct, acctErr := deps.Accounts.Get(ctx, op.PrincipalID, op.AccountID)
-			if acctErr != nil {
-				oe := opErrorFromErr(acctErr)
-				failScheduledOp(ctx, deps, clk, op, oe)
-				return jobs.Done()
-			}
-			switch acct.Status {
-			case accounts.StatusReauthRequired:
-				err := errs.New(errs.CodeReauthRequired, "account requires re-authentication before scheduled publish")
-				failScheduledOp(ctx, deps, clk, op, opErrorFromErr(err))
-				return jobs.Done()
-			case accounts.StatusIneligible, accounts.StatusDisconnected:
-				err := errs.New(errs.CodeAccountIneligible, "account is ineligible for scheduled publish")
-				failScheduledOp(ctx, deps, clk, op, opErrorFromErr(err))
-				return jobs.Done()
-			}
-
-			useErr := deps.Accounts.Use(ctx, op.PrincipalID, acct.Ref(), func(context.Context, accounts.Token) error {
-				return nil
-			})
-			if useErr != nil {
-				if e, ok := errs.As(useErr); ok && e.Retryable {
-					return jobs.Retry(useErr)
-				}
-				failScheduledOp(ctx, deps, clk, op, opErrorFromErr(useErr))
-				return jobs.Done()
-			}
+		if res, stop := checkScheduledAccountHealth(ctx, deps, clk, op, true); stop {
+			return res
 		}
 
 		// Step 5: re-reserve quota through Guard; reschedule up to schedule_at + 24h on quota/circuit block.
-		if deps.Guard != nil {
-			if bucket, hasBucket := BucketForKind(domain.Kind(op.Kind)); hasBucket {
-				// Clear any prior prepare-time released row for this op so Ledger.Reserve
-				// creates a fresh active reservation at execution time (FR-094 AC1).
-				_, _ = deps.DB.SQL().ExecContext(ctx,
-					`DELETE FROM quota_ledger WHERE op_id = ? AND bucket = ? AND state = 'released'`,
-					op.ID, string(bucket),
-				)
-				if _, qErr := deps.Guard.Reserve(ctx, op.AccountID, bucket, op.ID); qErr != nil {
-					if e, ok := errs.As(qErr); ok && (e.Code == errs.CodeQuotaExceeded || e.Code == errs.CodeCircuitOpen) {
-						resetsAt := parseResetsAt(e.Details)
-						baseAt := op.ScheduledAt.UTC()
-						if baseAt.IsZero() {
-							baseAt = now
-						}
-						windowEnd := baseAt.Add(MaxRescheduleWindow)
-						if !resetsAt.IsZero() && !resetsAt.After(windowEnd) {
-							recordRescheduledEvent(ctx, deps.DB, now, op.ID, resetsAt)
-							return jobs.RescheduleAt(resetsAt, qErr)
-						}
-						oe := OpError{
-							Code:      string(errs.CodeQuotaExceeded),
-							Kind:      string(errs.CodeQuotaExceeded),
-							Message:   "scheduled publish exceeded 24h quota reschedule window",
-							Hint:      e.Hint,
-							Retryable: false,
-							Details: map[string]any{
-								"reason": "reschedule_window_exceeded",
-								"bucket": string(bucket),
-							},
-						}
-						failScheduledOp(ctx, deps, clk, op, oe)
-						return jobs.Done()
-					}
-					return jobs.Retry(qErr)
-				}
-			}
+		if res, stop := reserveScheduledQuota(ctx, deps, clk, op, now, true); stop {
+			return res
 		}
 
 		// Step 6: transition SCHEDULED -> APPROVED and run Executor.Resume.
@@ -432,6 +513,121 @@ func NewScheduledHandler(deps ScheduledDeps) jobs.Handler {
 
 		return runResumeAndFinalize(ctx, deps, clk, op, approval)
 	}
+}
+
+func checkScheduledAccountHealth(
+	ctx context.Context,
+	deps ScheduledDeps,
+	clk clock.Clock,
+	op domain.Operation,
+	canFailScheduled bool,
+) (jobs.Result, bool) {
+	if deps.Accounts == nil {
+		return jobs.Result{}, false
+	}
+	acct, acctErr := deps.Accounts.Get(ctx, op.PrincipalID, op.AccountID)
+	if acctErr != nil {
+		oe := opErrorFromErr(acctErr)
+		if canFailScheduled {
+			failScheduledOp(ctx, deps, clk, op, oe)
+		} else {
+			notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
+		}
+		return jobs.Done(), true
+	}
+	switch acct.Status {
+	case accounts.StatusReauthRequired:
+		err := errs.New(errs.CodeReauthRequired, "account requires re-authentication before scheduled publish")
+		oe := opErrorFromErr(err)
+		if canFailScheduled {
+			failScheduledOp(ctx, deps, clk, op, oe)
+		} else {
+			notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
+		}
+		return jobs.Done(), true
+	case accounts.StatusIneligible, accounts.StatusDisconnected:
+		err := errs.New(errs.CodeAccountIneligible, "account is ineligible for scheduled publish")
+		oe := opErrorFromErr(err)
+		if canFailScheduled {
+			failScheduledOp(ctx, deps, clk, op, oe)
+		} else {
+			notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
+		}
+		return jobs.Done(), true
+	}
+
+	useErr := deps.Accounts.Use(ctx, op.PrincipalID, acct.Ref(), func(context.Context, accounts.Token) error {
+		return nil
+	})
+	if useErr != nil {
+		if e, ok := errs.As(useErr); ok && e.Retryable {
+			return jobs.Retry(useErr), true
+		}
+		oe := opErrorFromErr(useErr)
+		if canFailScheduled {
+			failScheduledOp(ctx, deps, clk, op, oe)
+		} else {
+			notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
+		}
+		return jobs.Done(), true
+	}
+	return jobs.Result{}, false
+}
+
+func reserveScheduledQuota(
+	ctx context.Context,
+	deps ScheduledDeps,
+	clk clock.Clock,
+	op domain.Operation,
+	now time.Time,
+	canFailScheduled bool,
+) (jobs.Result, bool) {
+	if deps.Guard == nil {
+		return jobs.Result{}, false
+	}
+	bucket, hasBucket := BucketForKind(domain.Kind(op.Kind))
+	if !hasBucket {
+		return jobs.Result{}, false
+	}
+	// Clear any prior prepare-time released row for this op so Ledger.Reserve
+	// creates a fresh active reservation at execution time (FR-094 AC1).
+	_, _ = deps.DB.SQL().ExecContext(ctx,
+		`DELETE FROM quota_ledger WHERE op_id = ? AND bucket = ? AND state = 'released'`,
+		op.ID, string(bucket),
+	)
+	if _, qErr := deps.Guard.Reserve(ctx, op.AccountID, bucket, op.ID); qErr != nil {
+		if e, ok := errs.As(qErr); ok && (e.Code == errs.CodeQuotaExceeded || e.Code == errs.CodeCircuitOpen) {
+			resetsAt := parseResetsAt(e.Details)
+			baseAt := op.ScheduledAt.UTC()
+			if baseAt.IsZero() {
+				baseAt = now
+			}
+			windowEnd := baseAt.Add(MaxRescheduleWindow)
+			if !resetsAt.IsZero() && !resetsAt.After(windowEnd) {
+				recordRescheduledEvent(ctx, deps.DB, now, op.ID, resetsAt)
+				return jobs.RescheduleAt(resetsAt, qErr), true
+			}
+			oe := OpError{
+				Code:      string(errs.CodeQuotaExceeded),
+				Kind:      string(errs.CodeQuotaExceeded),
+				Message:   "scheduled publish exceeded 24h quota reschedule window",
+				Hint:      e.Hint,
+				Retryable: false,
+				Details: map[string]any{
+					"reason": "reschedule_window_exceeded",
+					"bucket": string(bucket),
+				},
+			}
+			if canFailScheduled {
+				failScheduledOp(ctx, deps, clk, op, oe)
+			} else {
+				notifyOpFailed(ctx, deps.Notifier, op.ID, oe)
+			}
+			return jobs.Done(), true
+		}
+		return jobs.Retry(qErr), true
+	}
+	return jobs.Result{}, false
 }
 
 func runResumeAndFinalize(
@@ -483,6 +679,7 @@ func missScheduledOp(
 	deps ScheduledDeps,
 	clk clock.Clock,
 	op domain.Operation,
+	fromPhase domain.Phase,
 	dueAt, now time.Time,
 	missedGrace time.Duration,
 ) {
@@ -502,7 +699,7 @@ func missScheduledOp(
 		},
 	}
 	if err := transitionAndRecord(ctx, deps.DB, clk, deps.Notifier, deps.AuditHook, op,
-		domain.SCHEDULED, domain.MISSED,
+		fromPhase, domain.MISSED,
 		store.OpPatch{ErrorJSON: encodeOpError(oe)},
 		ops.EventDetail{Reason: "missed_grace_exceeded", ErrorCode: oe.Code},
 	); err != nil {

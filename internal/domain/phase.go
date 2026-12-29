@@ -82,8 +82,9 @@ type Transition struct {
 	To   Phase
 }
 
-// Transitions is the literal 20-edge operation FSM transition table
-// (19 from STORY-05-01 AC1 + SCHEDULED->MISSED from STORY-21-02).
+// Transitions is the literal 23-edge operation FSM transition table
+// (19 from STORY-05-01 AC1 + SCHEDULED->MISSED from STORY-21-02 +
+// SCHEDULED->CONTAINER_CREATED, CONTAINER_READY->MISSED, CONTAINER_READY->CANCELLED from STORY-29-04).
 var Transitions = map[Transition]bool{
 	{From: PREPARED, To: APPROVED}:  true,
 	{From: PREPARED, To: CANCELLED}: true,
@@ -95,14 +96,17 @@ var Transitions = map[Transition]bool{
 	{From: APPROVED, To: FAILED}:            true,
 	{From: APPROVED, To: CANCELLED}:         true,
 
-	{From: SCHEDULED, To: APPROVED}:  true,
-	{From: SCHEDULED, To: CANCELLED}: true,
-	{From: SCHEDULED, To: MISSED}:    true,
+	{From: SCHEDULED, To: APPROVED}:          true,
+	{From: SCHEDULED, To: CONTAINER_CREATED}: true,
+	{From: SCHEDULED, To: CANCELLED}:         true,
+	{From: SCHEDULED, To: MISSED}:            true,
 
 	{From: CONTAINER_CREATED, To: CONTAINER_READY}: true,
 	{From: CONTAINER_CREATED, To: FAILED}:          true,
 
 	{From: CONTAINER_READY, To: PUBLISHING}: true,
+	{From: CONTAINER_READY, To: CANCELLED}:  true,
+	{From: CONTAINER_READY, To: MISSED}:     true,
 
 	{From: PUBLISHING, To: PUBLISHED}:       true,
 	{From: PUBLISHING, To: FAILED}:          true,
@@ -216,6 +220,9 @@ func CanTransitionFor(kind Kind, from, to Phase) bool {
 		if to == CONTAINER_CREATED {
 			return kind.NeedsContainer()
 		}
+	}
+	if from == SCHEDULED && to == CONTAINER_CREATED {
+		return kind.NeedsContainer()
 	}
 	return true
 }

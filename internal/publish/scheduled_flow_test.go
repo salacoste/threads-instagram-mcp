@@ -18,9 +18,11 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/threads"
 	"github.com/salacoste/threads-instagram-mcp/internal/publish"
 	"github.com/salacoste/threads-instagram-mcp/internal/store"
+	"github.com/salacoste/threads-instagram-mcp/internal/testkit"
 	"github.com/salacoste/threads-instagram-mcp/metafake"
 )
 
@@ -1046,5 +1048,214 @@ func TestFlow_ScheduledPublish_Instagram_ExecutesAndMissedGuard(t *testing.T) {
 				t.Errorf("audit_log publish.missed count = %d, want 1", missedCount)
 			}
 		})
+	})
+}
+
+type fakePrecreateIGClient struct {
+	instagram.Client
+	createCalls  atomic.Int32
+	statusCalls  atomic.Int32
+	publishCalls atomic.Int32
+}
+
+func (f *fakePrecreateIGClient) CreateContainer(_ context.Context, _ instagram.ContainerSpec) (string, error) {
+	n := f.createCalls.Add(1)
+	return fmt.Sprintf("ig_precreate_c_%d", n), nil
+}
+
+func (f *fakePrecreateIGClient) ContainerStatus(_ context.Context, _ string) (instagram.ContainerStatus, string, error) {
+	f.statusCalls.Add(1)
+	return instagram.ContainerStatusFinished, "", nil
+}
+
+func (f *fakePrecreateIGClient) Publish(_ context.Context, _ string) (string, error) {
+	n := f.publishCalls.Add(1)
+	return fmt.Sprintf("ig_precreate_m_%d", n), nil
+}
+
+func (f *fakePrecreateIGClient) Permalink(_ context.Context, mediaID string) (string, error) {
+	return "https://www.instagram.com/reel/" + mediaID + "/", nil
+}
+
+// TestFlow_ScheduledPublish_ThreePhasePrecreate_FixedClock verifies STORY-29-04 with a
+// deterministic testkit.Clock:
+//   - At T - 10m (PrecreateLead), an IG Reel transitions SCHEDULED -> CONTAINER_CREATED -> CONTAINER_READY
+//     and reschedules Phase 2 publish for T without calling media_publish.
+//   - At T, Phase 2 publishes promptly using the persisted container ID (1 CreateContainer, 1 Publish).
+//   - At T + MissedGrace + 1m, a pre-created CONTAINER_READY op transitions cleanly to MISSED
+//     without calling media_publish.
+func TestFlow_ScheduledPublish_ThreePhasePrecreate_FixedClock(t *testing.T) {
+	newPrecreateEnv := func(t *testing.T, grace, precreateLead time.Duration) (*igTestEnv, *testkit.Clock, *jobs.Scheduler, *confirm.StateCodec, *fakePrecreateIGClient) {
+		t.Helper()
+		clk := testkit.FixedClock(testkit.T0)
+		igEnv := newIGTestEnv(t, igEnvOpts{clk: clk})
+		fakeClient := &fakePrecreateIGClient{}
+		igEnv.exec.WithInstagramClientFactory(func(context.Context, string) (instagram.Client, error) {
+			return fakeClient, nil
+		})
+		codec := newScheduledTestCodec()
+		auditLog := audit.NewLog(igEnv.db, audit.WithClock(clk))
+		cfg := jobs.DefaultConfig()
+		cfg.OwnerID = "ig_precreate_worker"
+		cfg.PollInterval = 30 * time.Second
+		sched := jobs.New(igEnv.db, clk, igEnv.idg, cfg)
+		sched.Register(jobs.KindPublishScheduled, publish.NewScheduledHandler(publish.ScheduledDeps{
+			DB:            igEnv.db,
+			Exec:          igEnv.exec,
+			Guard:         igEnv.guard,
+			Accounts:      igEnv.accounts,
+			Codec:         &codec,
+			Enqueuer:      sched,
+			Notifier:      igEnv.notifier,
+			AuditLog:      auditLog,
+			MissedGrace:   grace,
+			PrecreateLead: precreateLead,
+			Clock:         clk,
+		}))
+		sched.Register(jobs.KindReconcile, publish.NewReconcileHandler(igEnv.rec))
+		return igEnv, clk, sched, &codec, fakeClient
+	}
+
+	schedulePrecreateReel := func(t *testing.T, igEnv *igTestEnv, sched *jobs.Scheduler, codec *confirm.StateCodec, runAt time.Time, lead time.Duration) domain.Operation {
+		t.Helper()
+		ctx := context.Background()
+		intent := domain.IGPostIntent{
+			IGKind:  domain.IGKindReel,
+			Caption: "scheduled 3-phase reel",
+			Items:   []domain.MediaRef{{Kind: domain.MediaKindVideo, URL: "https://cdn.example.com/reel.mp4"}},
+		}
+		_, approval := prepareAndApproveIG(t, igEnv, intent)
+		op, jobID, err := igEnv.opsSvc.Schedule(ctx, approval, runAt, codec, sched)
+		if err != nil {
+			t.Fatalf("opsSvc.Schedule(ig reel): %v", err)
+		}
+		if !publish.NeedsPrecreate(op) {
+			t.Fatalf("NeedsPrecreate(IGKindReel) = false, want true")
+		}
+		// Set job run_at to T - PrecreateLead (as Gate 8B scheduler wiring will enqueue).
+		precreateAt := publish.PrecreateRunAt(op, runAt, lead)
+		if _, err := igEnv.db.SQL().ExecContext(ctx,
+			`UPDATE jobs SET run_at = ? WHERE id = ?`,
+			precreateAt.UTC().Format("2006-01-02T15:04:05.000000000Z"), string(jobID),
+		); err != nil {
+			t.Fatalf("update job run_at for precreate: %v", err)
+		}
+		return op
+	}
+
+	t.Run("precreate_at_T_minus_10m_then_publish_at_T", func(t *testing.T) {
+		ctx := context.Background()
+		igEnv, clk, sched, codec, fakeClient := newPrecreateEnv(t, 30*time.Minute, 10*time.Minute)
+
+		scheduleAt := clk.Now().UTC().Add(2 * time.Hour)
+		op := schedulePrecreateReel(t, igEnv, sched, codec, scheduleAt, 10*time.Minute)
+
+		// Advance to T - 10m: Phase 1 pre-creation must create & poll container -> CONTAINER_READY.
+		clk.Advance(1*time.Hour + 50*time.Minute)
+		if _, err := sched.RunOnce(ctx); err != nil {
+			t.Fatalf("RunOnce at T-10m: %v", err)
+		}
+
+		mid, err := igEnv.db.Operations().Get(ctx, op.ID)
+		if err != nil {
+			t.Fatalf("Get op at T-10m: %v", err)
+		}
+		if mid.Phase != domain.CONTAINER_READY {
+			t.Fatalf("phase at T-10m = %s, want CONTAINER_READY (error=%s)", mid.Phase, mid.ErrorJSON)
+		}
+		rec, err := publish.ParseContainerRecord(mid)
+		if err != nil || rec.ContainerID == "" {
+			t.Fatalf("expected persisted container_id at T-10m, got %+v (err=%v)", rec, err)
+		}
+		if got := fakeClient.createCalls.Load(); got != 1 {
+			t.Errorf("CreateContainer calls at T-10m = %d, want 1", got)
+		}
+		if got := fakeClient.statusCalls.Load(); got != 1 {
+			t.Errorf("ContainerStatus calls at T-10m = %d, want 1", got)
+		}
+		if got := fakeClient.publishCalls.Load(); got != 0 {
+			t.Errorf("Publish calls at T-10m = %d, want 0 (must not publish early)", got)
+		}
+
+		// Advance to T - 1m: must still NOT publish.
+		clk.Advance(9 * time.Minute)
+		if _, err := sched.RunOnce(ctx); err != nil {
+			t.Fatalf("RunOnce at T-1m: %v", err)
+		}
+		if got := fakeClient.publishCalls.Load(); got != 0 {
+			t.Errorf("Publish calls at T-1m = %d, want 0", got)
+		}
+
+		// Advance to T: Phase 2 publishes promptly using the already-ready container ID.
+		clk.Advance(1 * time.Minute)
+		if _, err := sched.RunOnce(ctx); err != nil {
+			t.Fatalf("RunOnce at T: %v", err)
+		}
+
+		finalOp, err := igEnv.db.Operations().Get(ctx, op.ID)
+		if err != nil {
+			t.Fatalf("Get op at T: %v", err)
+		}
+		if finalOp.Phase != domain.PUBLISHED {
+			t.Fatalf("phase at T = %s, want PUBLISHED (error=%s)", finalOp.Phase, finalOp.ErrorJSON)
+		}
+		if finalOp.MediaID == "" {
+			t.Errorf("expected non-empty MediaID at T")
+		}
+		if got := fakeClient.createCalls.Load(); got != 1 {
+			t.Errorf("CreateContainer calls at T = %d, want 1 (must reuse pre-created container)", got)
+		}
+		if got := fakeClient.publishCalls.Load(); got != 1 {
+			t.Errorf("Publish calls at T = %d, want 1", got)
+		}
+	})
+
+	t.Run("precreated_missed_grace_at_T_plus_MissedGrace_plus_1m", func(t *testing.T) {
+		ctx := context.Background()
+		const grace = 30 * time.Minute
+		igEnv, clk, sched, codec, fakeClient := newPrecreateEnv(t, grace, 10*time.Minute)
+
+		scheduleAt := clk.Now().UTC().Add(2 * time.Hour)
+		op := schedulePrecreateReel(t, igEnv, sched, codec, scheduleAt, 10*time.Minute)
+
+		// Phase 1 at T - 10m -> CONTAINER_READY.
+		clk.Advance(1*time.Hour + 50*time.Minute)
+		if _, err := sched.RunOnce(ctx); err != nil {
+			t.Fatalf("RunOnce at T-10m: %v", err)
+		}
+		mid, err := igEnv.db.Operations().Get(ctx, op.ID)
+		if err != nil || mid.Phase != domain.CONTAINER_READY {
+			t.Fatalf("phase at T-10m = %s (err=%v), want CONTAINER_READY", mid.Phase, err)
+		}
+
+		// Simulate daemon offline until T + MissedGrace + 1m (41m after T - 10m).
+		clk.Advance(10*time.Minute + grace + time.Minute)
+		if _, err := sched.RunOnce(ctx); err != nil {
+			t.Fatalf("RunOnce at T+grace+1m: %v", err)
+		}
+
+		finalOp, err := igEnv.db.Operations().Get(ctx, op.ID)
+		if err != nil {
+			t.Fatalf("Get op at T+grace+1m: %v", err)
+		}
+		if finalOp.Phase != domain.MISSED {
+			t.Fatalf("phase at T+grace+1m = %s, want MISSED (error=%s)", finalOp.Phase, finalOp.ErrorJSON)
+		}
+		if got := fakeClient.publishCalls.Load(); got != 0 {
+			t.Errorf("Publish calls after missed grace = %d, want 0", got)
+		}
+		if _, _, err := audit.Verify(ctx, igEnv.db); err != nil {
+			t.Fatalf("audit.Verify: %v", err)
+		}
+		var missedCount int
+		if err := igEnv.db.SQL().QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM audit_log WHERE action = ? AND target = ?`,
+			audit.ActionPublishMissed, op.ID,
+		).Scan(&missedCount); err != nil {
+			t.Fatalf("query audit_log: %v", err)
+		}
+		if missedCount != 1 {
+			t.Errorf("audit_log publish.missed count = %d, want 1", missedCount)
+		}
 	})
 }

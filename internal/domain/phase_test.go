@@ -45,8 +45,9 @@ func TestPhase_AllPhasesOrderAndNames(t *testing.T) {
 	}
 }
 
-// fsmAllowedPairs is the literal 20-edge transition expectation table
-// (19 from STORY-05-01 AC1 + SCHEDULED->MISSED from STORY-21-02).
+// fsmAllowedPairs is the literal 23-edge transition expectation table
+// (19 from STORY-05-01 AC1 + SCHEDULED->MISSED from STORY-21-02 +
+// SCHEDULED->CONTAINER_CREATED, CONTAINER_READY->CANCELLED, CONTAINER_READY->MISSED from STORY-29-04).
 func fsmAllowedPairs() map[domain.Transition]bool {
 	return map[domain.Transition]bool{
 		{From: domain.PREPARED, To: domain.APPROVED}:  true,
@@ -59,14 +60,17 @@ func fsmAllowedPairs() map[domain.Transition]bool {
 		{From: domain.APPROVED, To: domain.FAILED}:            true,
 		{From: domain.APPROVED, To: domain.CANCELLED}:         true,
 
-		{From: domain.SCHEDULED, To: domain.APPROVED}:  true,
-		{From: domain.SCHEDULED, To: domain.CANCELLED}: true,
-		{From: domain.SCHEDULED, To: domain.MISSED}:    true,
+		{From: domain.SCHEDULED, To: domain.APPROVED}:          true,
+		{From: domain.SCHEDULED, To: domain.CONTAINER_CREATED}: true,
+		{From: domain.SCHEDULED, To: domain.CANCELLED}:         true,
+		{From: domain.SCHEDULED, To: domain.MISSED}:            true,
 
 		{From: domain.CONTAINER_CREATED, To: domain.CONTAINER_READY}: true,
 		{From: domain.CONTAINER_CREATED, To: domain.FAILED}:          true,
 
 		{From: domain.CONTAINER_READY, To: domain.PUBLISHING}: true,
+		{From: domain.CONTAINER_READY, To: domain.CANCELLED}:  true,
+		{From: domain.CONTAINER_READY, To: domain.MISSED}:     true,
 
 		{From: domain.PUBLISHING, To: domain.PUBLISHED}:       true,
 		{From: domain.PUBLISHING, To: domain.FAILED}:          true,
@@ -82,11 +86,11 @@ func fsmAllowedPairs() map[domain.Transition]bool {
 // FR-031 AC1
 func TestFSM_AllPhasePairs(t *testing.T) {
 	wantAllowed := fsmAllowedPairs()
-	if len(wantAllowed) != 20 {
-		t.Fatalf("expected 20 allowed pairs in test table, got %d", len(wantAllowed))
+	if len(wantAllowed) != 23 {
+		t.Fatalf("expected 23 allowed pairs in test table, got %d", len(wantAllowed))
 	}
-	if len(domain.Transitions) != 20 {
-		t.Fatalf("domain.Transitions has %d entries, want 20", len(domain.Transitions))
+	if len(domain.Transitions) != 23 {
+		t.Fatalf("domain.Transitions has %d entries, want 23", len(domain.Transitions))
 	}
 
 	phases := domain.AllPhases()
@@ -109,8 +113,8 @@ func TestFSM_AllPhasePairs(t *testing.T) {
 			})
 		}
 	}
-	if allowedCount != 20 {
-		t.Fatalf("total allowed transitions across 12x12 = %d, want 20", allowedCount)
+	if allowedCount != 23 {
+		t.Fatalf("total allowed transitions across 12x12 = %d, want 23", allowedCount)
 	}
 }
 
@@ -209,6 +213,9 @@ func TestFSM_KindRuleForDirectActions(t *testing.T) {
 					want = !wantContainer
 				}
 				if from == domain.APPROVED && to == domain.CONTAINER_CREATED {
+					want = wantContainer
+				}
+				if from == domain.SCHEDULED && to == domain.CONTAINER_CREATED {
 					want = wantContainer
 				}
 				t.Run(string(kind)+"/"+string(from)+"->"+string(to), func(t *testing.T) {

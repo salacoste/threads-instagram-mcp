@@ -426,6 +426,9 @@ func (s *Server) finishDisconnect(ctx context.Context, principal string, ref dom
 	if err != nil {
 		return nil, err
 	}
+	if st, stErr := s.intelStore(); stErr == nil {
+		_, _ = st.PauseByAccount(ctx, discAcct.ID)
+	}
 	s.notifyResourceUpdated(ctx, accounts.AccountsResourceURI)
 
 	s.recordAudit(ctx, audit.Entry{

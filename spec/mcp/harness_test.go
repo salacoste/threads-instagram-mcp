@@ -34,8 +34,10 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
 	"github.com/salacoste/threads-instagram-mcp/internal/mcpserver"
 	"github.com/salacoste/threads-instagram-mcp/internal/media"
+	"github.com/salacoste/threads-instagram-mcp/internal/media/transcode"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/graph"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/oembed"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/threads"
 	"github.com/salacoste/threads-instagram-mcp/internal/netguard"
 	"github.com/salacoste/threads-instagram-mcp/internal/obs"
@@ -115,6 +117,11 @@ type serverSpec struct {
 	// Wave 9 fields.
 	enableIGAutoDM bool
 	enableMCPUI    bool
+
+	// Wave 10 fields.
+	transcoder  transcode.Transcoder
+	mediaKitDir string
+	oembedCli   oembed.Client
 }
 
 type extraTool struct {
@@ -144,6 +151,14 @@ func withEnableIGAutoDM() serverOpt {
 
 func withEnableMCPUI() serverOpt {
 	return func(s *serverSpec) { s.enableMCPUI = true }
+}
+
+func withTranscoder(tc transcode.Transcoder) serverOpt {
+	return func(s *serverSpec) { s.transcoder = tc }
+}
+
+func withMediaKitDir(dir string) serverOpt {
+	return func(s *serverSpec) { s.mediaKitDir = dir }
 }
 
 func withToolsProfile(profile string) serverOpt {
@@ -535,6 +550,15 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		if !hasToolset("drafts") {
 			spec.toolsets = append(spec.toolsets, "drafts")
 		}
+		if !hasToolset(tools.ToolsetMediaPrep) {
+			spec.toolsets = append(spec.toolsets, tools.ToolsetMediaPrep)
+		}
+		if !hasToolset(tools.ToolsetIntel) {
+			spec.toolsets = append(spec.toolsets, tools.ToolsetIntel)
+		}
+		if spec.transcoder == nil {
+			spec.transcoder = transcode.NewNoopTranscoder("redaction_sweep")
+		}
 	}
 
 	clk := testkit.FixedClock(spec.now)
@@ -764,6 +788,11 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		}
 	}
 
+	oembedClient := spec.oembedCli
+	if oembedClient == nil {
+		oembedClient = oembed.NewFromDoer(&http.Client{Transport: mf.RoundTripper()})
+	}
+
 	srv, err := mcpserver.New(mcpserver.Options{
 		Version: spec.version,
 		Commit:  spec.commit,
@@ -775,6 +804,7 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 			DryRun:      spec.dryRun,
 			EnableMCPUI: spec.enableMCPUI,
 			IGDM:        config.IGDM{Enabled: spec.enableIGDM, HumanAgentEnabled: spec.igDMHumanAgent, AutoDMEnabled: spec.enableIGAutoDM},
+			Analytics:   config.Analytics{MediaKitDir: spec.mediaKitDir},
 			Policy:      config.PolicyConfig{DisabledActions: spec.disabledActions},
 		},
 		Clock:            clk,
@@ -806,6 +836,8 @@ func newServer(t *testing.T, opts ...serverOpt) *testServer {
 		DisabledActions:  spec.disabledActions,
 		EnableMCPUI:      spec.enableMCPUI,
 		IGAutoDMEnabled:  spec.enableIGAutoDM,
+		Transcoder:       spec.transcoder,
+		OEmbed:           oembedClient,
 	})
 	if err != nil {
 		t.Fatalf("mcpserver.New: %v", err)

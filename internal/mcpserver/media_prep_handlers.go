@@ -33,13 +33,29 @@ func (s *Server) SetTranscoder(tc transcode.Transcoder) {
 	serverTranscoders[s] = tc
 }
 
+func (s *Server) hasExplicitTranscoder() bool {
+	if s.opts.Transcoder != nil {
+		return true
+	}
+	serverTranscoderMu.Lock()
+	defer serverTranscoderMu.Unlock()
+	return serverTranscoders[s] != nil
+}
+
 func (s *Server) transcoder() transcode.Transcoder {
+	if s.opts.Transcoder != nil {
+		return s.opts.Transcoder
+	}
 	serverTranscoderMu.Lock()
 	defer serverTranscoderMu.Unlock()
 	if tc, ok := serverTranscoders[s]; ok && tc != nil {
 		return tc
 	}
-	tc := transcode.NewTranscoder(transcode.Config{Mode: s.opts.Config.Mode})
+	tc := transcode.NewTranscoder(transcode.Config{
+		Mode:        s.opts.Config.Mode,
+		FFmpegPath:  s.opts.Config.Media.FFmpegPath,
+		FFprobePath: s.opts.Config.Media.FFprobePath,
+	})
 	serverTranscoders[s] = tc
 	return tc
 }

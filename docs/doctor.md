@@ -136,6 +136,18 @@ Exit codes: `0` when all checks pass (warnings allowed), `1` when one or more ch
 - **Meaning:** No valid 256-bit KEK was found in the OS keyring, `THREADS_INSTAGRAM_MCP_KEK`, or `--kek-file`.
 - **Fix:** Configure a KEK via OS keyring (`threads-instagram-mcp/kek`), `THREADS_INSTAGRAM_MCP_KEK`, or a `chmod 600` file passed with `--kek-file`.
 
+## media_ffmpeg_missing
+
+- **Check:** `media` | **Status:** `warn`
+- **Meaning:** Optional external `ffmpeg`/`ffprobe` binaries (or required H.264/AAC encoders) were not found or are disabled; pure-Go validation and built-in PDF Media Kit export remain fully active.
+- **Fix:** Install `ffmpeg` and `ffprobe` (or set `--ffmpeg-path` / `media.ffmpeg_path`) to enable optional `media_prepare_video` and `media_extract_cover`.
+
+## media_ffmpeg_ok
+
+- **Check:** `media` | **Status:** `ok`
+- **Meaning:** Optional external `ffmpeg` and `ffprobe` binaries with required H.264 and AAC encoders are available for local media preparation.
+- **Fix:** No action required.
+
 ## media_ok
 
 - **Check:** `media` | **Status:** `ok`

@@ -1,0 +1,15 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/docs/instagram-platform/oembed",
+  "_redacted": true,
+  "_endpoint": "ig_oembed",
+  "_status": 403,
+  "body": {
+    "error": {
+      "message": "(#10) Application does not have permission for this action",
+      "type": "OAuthException",
+      "code": 10,
+      "fbtrace_id": "METAFAKEOEMBEDERR10"
+    }
+  }
+}

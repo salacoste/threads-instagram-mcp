@@ -20,6 +20,8 @@
   "kek_ok",
   "kek_permissions",
   "kek_unavailable",
+  "media_ffmpeg_missing",
+  "media_ffmpeg_ok",
   "media_ok",
   "media_probe_failed",
   "media_stage_failed",

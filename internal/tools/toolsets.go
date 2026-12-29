@@ -31,10 +31,12 @@ var knownToolsets = map[string]bool{
 	"insights":           true,
 	"audit":              true,
 	ToolsetDrafts:        true,
+	ToolsetMediaPrep:     true,
+	ToolsetIntel:         true,
 }
 
 const (
-	toolsetsHint     = "use one or more of: accounts, audit, drafts, ig.*, insights, media, ops, threads.delete, threads.moderation, threads.read, threads.write"
+	toolsetsHint     = "use one or more of: accounts, audit, drafts, ig.*, insights, intel, media, media.prep, ops, threads.delete, threads.moderation, threads.read, threads.write"
 	toolsProfileHint = "use one of: threads, instagram, read, creator, all"
 )
 
@@ -60,19 +62,19 @@ func ResolveToolsProfile(profile string, igDMEnabled bool) ([]string, error) {
 	case "read":
 		return []string{
 			"threads.read", "ig.read", "insights", "ig.insights", "drafts",
-			"media", "accounts", "ops", "audit",
+			ToolsetIntel, "media", "accounts", "ops", "audit",
 		}, nil
 	case "creator":
 		return []string{
 			"threads.read", "threads.write", "ig.read", "ig.write",
-			"drafts", "insights", "ig.insights", "media", "accounts", "ops",
+			"drafts", "insights", "ig.insights", "media", ToolsetMediaPrep, ToolsetIntel, "accounts", "ops",
 		}, nil
 	case "all":
 		out := []string{
 			"threads.read", "threads.write", "threads.moderation", "threads.delete",
 			"insights",
 			"ig.read", "ig.write", "ig.moderation", "ig.delete", "ig.insights",
-			"drafts", "media", "accounts", "ops", "audit",
+			"drafts", "media", ToolsetMediaPrep, ToolsetIntel, "accounts", "ops", "audit",
 		}
 		if igDMEnabled {
 			out = append(out, "ig.dm")

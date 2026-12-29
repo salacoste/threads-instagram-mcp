@@ -24,6 +24,7 @@ func TestDefaultLimits_Table(t *testing.T) {
 		{domain.BucketDeletes, 100},
 		{domain.BucketLocationSearch, 500},
 		{domain.BucketKeywordSearch, 2200},
+		{domain.BucketProfileLookup, 1000},
 	}
 
 	if len(quota.DefaultLimits) != len(want) {

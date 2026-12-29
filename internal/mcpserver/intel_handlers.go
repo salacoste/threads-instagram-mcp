@@ -50,6 +50,9 @@ func (s *Server) intelStore() (*intel.Store, error) {
 }
 
 func (s *Server) intelOEmbedClient() oembed.Client {
+	if s.opts.OEmbed != nil {
+		return s.opts.OEmbed
+	}
 	return oembed.NewFromDoer(&http.Client{Timeout: 15 * time.Second})
 }
 

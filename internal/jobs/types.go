@@ -25,8 +25,9 @@ const (
 	KindExecuteApproved  Kind = "execute_approved"
 	KindReconcile        Kind = "reconcile"
 	KindMediaRelease     Kind = "media_release"
-	KindWebhookProcess   Kind = "webhook_process"
-	KindRetentionPrune   Kind = "retention_prune"
+	KindWebhookProcess     Kind = "webhook_process"
+	KindRetentionPrune     Kind = "retention_prune"
+	KindIntelWatchlistPoll Kind = "intel_watchlist_poll"
 )
 
 // State identifies the persistence state of a job row in the jobs table.

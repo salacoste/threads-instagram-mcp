@@ -1,0 +1,18 @@
+{
+  "_origin": "docs",
+  "_source": "https://developers.facebook.com/docs/threads/oembed",
+  "_redacted": true,
+  "_endpoint": "threads_oembed",
+  "_status": 200,
+  "body": {
+    "version": "1.0",
+    "author_name": "threads_creator",
+    "provider_name": "Threads",
+    "provider_url": "https://www.threads.net/",
+    "title": "5 hooks that doubled our 7-day Threads replies",
+    "thumbnail_url": "https://scontent.cdninstagram.com/v/threads_oembed_thumb.jpg",
+    "thumbnail_width": 600,
+    "thumbnail_height": 600,
+    "html": "<blockquote class=\"text-post-media\">Threads hook</blockquote><script>alert('threads_xss_must_be_discarded')</script>"
+  }
+}

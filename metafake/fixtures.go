@@ -98,6 +98,14 @@ var requiredIGFixtures = []string{
 	"ig/media_delete_ok",
 }
 
+// requiredOEmbedFixtures are the official Meta oEmbed fixtures under testdata/fixtures/oembed/ (keyed with "oembed/").
+var requiredOEmbedFixtures = []string{
+	"oembed/instagram_ok",
+	"oembed/instagram_injection",
+	"oembed/threads_ok",
+	"oembed/error_oembed_read_required",
+}
+
 var (
 	fixturesOnce sync.Once
 	fixturesSet  map[string]*fixture
@@ -146,6 +154,27 @@ func fixtures() (map[string]*fixture, error) {
 		}
 		if len(missingIG) > 0 {
 			fixturesErr = fmt.Errorf("metafake: IG fixtures missing in %s: %s", igDir, strings.Join(missingIG, ", "))
+			return
+		}
+		oembedDir := filepath.Join(filepath.Dir(dir), "oembed")
+		if isDir(oembedDir) {
+			oembedSet, err := loadFixtureTree(oembedDir, "oembed/")
+			if err != nil {
+				fixturesErr = err
+				return
+			}
+			for k, v := range oembedSet {
+				fixturesSet[k] = v
+			}
+		}
+		var missingOEmbed []string
+		for _, n := range requiredOEmbedFixtures {
+			if fixturesSet[n] == nil {
+				missingOEmbed = append(missingOEmbed, n)
+			}
+		}
+		if len(missingOEmbed) > 0 {
+			fixturesErr = fmt.Errorf("metafake: oEmbed fixtures missing in %s: %s", oembedDir, strings.Join(missingOEmbed, ", "))
 		}
 	})
 	return fixturesSet, fixturesErr

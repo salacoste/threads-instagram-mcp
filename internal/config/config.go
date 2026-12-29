@@ -67,12 +67,24 @@ type PolicyConfig struct {
 	DisabledActions []string `json:"disabled_actions,omitempty" yaml:"disabled_actions,omitempty"`
 }
 
-// Analytics configures periodic longitudinal analytics snapshots (EPIC-28).
+// Analytics configures periodic longitudinal analytics snapshots and PDF Media Kit export (EPIC-28, Wave 10).
 type Analytics struct {
-	SnapshotIntervalHours int `json:"snapshot_interval_hours" yaml:"snapshot_interval_hours"`
+	SnapshotIntervalHours int    `json:"snapshot_interval_hours" yaml:"snapshot_interval_hours"`
+	MediaKitDir           string `json:"media_kit_dir,omitempty" yaml:"media_kit_dir,omitempty"`
 }
 
-// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler + Wave 8 Analytics/Context/Policy + Wave 9 Opt-In Flags).
+// MediaConfig configures optional external ffmpeg/ffprobe discovery (Wave 10).
+type MediaConfig struct {
+	FFmpegPath  string `json:"ffmpeg_path,omitempty" yaml:"ffmpeg_path,omitempty"`
+	FFprobePath string `json:"ffprobe_path,omitempty" yaml:"ffprobe_path,omitempty"`
+}
+
+// WebUIConfig configures the opt-in embedded Web Studio (Wave 10).
+type WebUIConfig struct {
+	Enabled bool `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+}
+
+// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler + Wave 8 Analytics/Context/Policy + Wave 9 Opt-In Flags + Wave 10 Media/WebUI).
 type Config struct {
 	Mode        string       `json:"mode"`                         // local | daemon | remote
 	LogLevel    string       `json:"log_level"`                    // debug | info | warn | error
@@ -88,6 +100,8 @@ type Config struct {
 	Remote      RemoteConfig `json:"remote,omitempty" yaml:"remote,omitempty"`
 	Scheduler   Scheduler    `json:"scheduler,omitempty"`
 	Analytics   Analytics    `json:"analytics,omitempty" yaml:"analytics,omitempty"`
+	Media       MediaConfig  `json:"media,omitempty" yaml:"media,omitempty"`
+	WebUI       WebUIConfig  `json:"web_ui,omitempty" yaml:"web_ui,omitempty"`
 	Policy      PolicyConfig `json:"policy,omitempty" yaml:"policy,omitempty"`
 }
 
@@ -296,6 +310,14 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 			if err := decodeYAMLAnalytics(&cfg.Analytics, valNode); err != nil {
 				return err
 			}
+		case "media":
+			if err := decodeYAMLMedia(&cfg.Media, valNode); err != nil {
+				return err
+			}
+		case "web_ui":
+			if err := decodeYAMLWebUI(&cfg.WebUI, valNode); err != nil {
+				return err
+			}
 		case "policy":
 			if err := decodeYAMLPolicy(&cfg.Policy, valNode); err != nil {
 				return err
@@ -304,7 +326,7 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 			return &KeyError{
 				Key:   key,
 				Value: valNode.Value,
-				Hint:  "unknown configuration key; allowed keys: mode, log_level, tools, toolsets, readonly, dry_run, enable_mcp_ui, public_url, db, db_path, config, ig_dm, remote, scheduler, analytics, policy",
+				Hint:  "unknown configuration key; allowed keys: mode, log_level, tools, toolsets, readonly, dry_run, enable_mcp_ui, public_url, db, db_path, config, ig_dm, remote, scheduler, analytics, media, web_ui, policy",
 			}
 		}
 	}
@@ -476,13 +498,13 @@ func decodeYAMLDisabledActions(n *yaml.Node) ([]string, error) {
 
 func decodeYAMLAnalytics(dst *Analytics, n *yaml.Node) error {
 	if n.Kind != yaml.MappingNode {
-		return &KeyError{Key: "analytics", Hint: "analytics must be a YAML mapping with keys: snapshot_interval_hours"}
+		return &KeyError{Key: "analytics", Hint: "analytics must be a YAML mapping with keys: snapshot_interval_hours, media_kit_dir"}
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		subKey := n.Content[i].Value
 		subVal := n.Content[i+1]
 		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
-			if subKey != "snapshot_interval_hours" {
+			if subKey != "snapshot_interval_hours" && subKey != "media_kit_dir" {
 				return &KeyError{Key: "analytics." + subKey, Hint: "unknown configuration key"}
 			}
 			continue
@@ -494,11 +516,85 @@ func decodeYAMLAnalytics(dst *Analytics, n *yaml.Node) error {
 				return err
 			}
 			dst.SnapshotIntervalHours = v
+		case "media_kit_dir":
+			s, err := decodeYAMLString("analytics.media_kit_dir", subVal)
+			if err != nil {
+				return err
+			}
+			dst.MediaKitDir = strings.TrimSpace(s)
 		default:
 			return &KeyError{
 				Key:   "analytics." + subKey,
 				Value: subVal.Value,
-				Hint:  "unknown configuration key; allowed keys under analytics: snapshot_interval_hours",
+				Hint:  "unknown configuration key; allowed keys under analytics: snapshot_interval_hours, media_kit_dir",
+			}
+		}
+	}
+	return nil
+}
+
+func decodeYAMLMedia(dst *MediaConfig, n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return &KeyError{Key: "media", Hint: "media must be a YAML mapping with keys: ffmpeg_path, ffprobe_path"}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		subKey := n.Content[i].Value
+		subVal := n.Content[i+1]
+		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
+			if subKey != "ffmpeg_path" && subKey != "ffprobe_path" {
+				return &KeyError{Key: "media." + subKey, Hint: "unknown configuration key"}
+			}
+			continue
+		}
+		switch subKey {
+		case "ffmpeg_path":
+			s, err := decodeYAMLString("media.ffmpeg_path", subVal)
+			if err != nil {
+				return err
+			}
+			dst.FFmpegPath = strings.TrimSpace(s)
+		case "ffprobe_path":
+			s, err := decodeYAMLString("media.ffprobe_path", subVal)
+			if err != nil {
+				return err
+			}
+			dst.FFprobePath = strings.TrimSpace(s)
+		default:
+			return &KeyError{
+				Key:   "media." + subKey,
+				Value: subVal.Value,
+				Hint:  "unknown configuration key; allowed keys under media: ffmpeg_path, ffprobe_path",
+			}
+		}
+	}
+	return nil
+}
+
+func decodeYAMLWebUI(dst *WebUIConfig, n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return &KeyError{Key: "web_ui", Hint: "web_ui must be a YAML mapping with keys: enabled"}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		subKey := n.Content[i].Value
+		subVal := n.Content[i+1]
+		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
+			if subKey != "enabled" {
+				return &KeyError{Key: "web_ui." + subKey, Hint: "unknown configuration key"}
+			}
+			continue
+		}
+		switch subKey {
+		case "enabled":
+			b, err := decodeYAMLBool("web_ui.enabled", subVal)
+			if err != nil {
+				return err
+			}
+			dst.Enabled = b
+		default:
+			return &KeyError{
+				Key:   "web_ui." + subKey,
+				Value: subVal.Value,
+				Hint:  "unknown configuration key; allowed keys under web_ui: enabled",
 			}
 		}
 	}
@@ -518,7 +614,7 @@ func decodeYAMLInt(key string, n *yaml.Node, hint string) (int, error) {
 
 func isKnownKey(key string) bool {
 	switch key {
-	case "mode", "log_level", "tools", "toolsets", "readonly", "dry_run", "enable_mcp_ui", "public_url", "db", "db_path", "config", "ig_dm", "remote", "scheduler", "analytics", "policy":
+	case "mode", "log_level", "tools", "toolsets", "readonly", "dry_run", "enable_mcp_ui", "public_url", "db", "db_path", "config", "ig_dm", "remote", "scheduler", "analytics", "media", "web_ui", "policy":
 		return true
 	default:
 		return false
@@ -643,6 +739,18 @@ func applyEnv(cfg *Config, st *loadState, env map[string]string) error {
 	if err := applyBoolEnv(&cfg.EnableMCPUI, env, "ENABLE_MCP_UI", "enable_mcp_ui"); err != nil {
 		return err
 	}
+	if err := applyBoolEnv(&cfg.WebUI.Enabled, env, "ENABLE_WEB_UI", "web_ui.enabled"); err != nil {
+		return err
+	}
+	if v := strings.TrimSpace(env[EnvPrefix+"FFMPEG_PATH"]); v != "" {
+		cfg.Media.FFmpegPath = v
+	}
+	if v := strings.TrimSpace(env[EnvPrefix+"FFPROBE_PATH"]); v != "" {
+		cfg.Media.FFprobePath = v
+	}
+	if v := strings.TrimSpace(env[EnvPrefix+"MEDIA_KIT_DIR"]); v != "" {
+		cfg.Analytics.MediaKitDir = v
+	}
 	if v := env[EnvPrefix+"MISSED_GRACE_MINUTES"]; v != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(v))
 		if err != nil {
@@ -754,6 +862,12 @@ func applyArgs(cfg *Config, st *loadState, args []string) error {
 			}
 			continue
 		}
+		if key == "enable_web_ui" {
+			if err := applyBoolFlag(&cfg.WebUI.Enabled, "web_ui.enabled", val, hasEq); err != nil {
+				return err
+			}
+			continue
+		}
 		if key == "missed_grace_minutes" {
 			if !hasEq {
 				if i+1 >= len(args) {
@@ -831,6 +945,12 @@ func applyArgs(cfg *Config, st *loadState, args []string) error {
 		case "toolsets":
 			cfg.Toolsets = parseCommaList(val)
 			st.toolsetsSet = true
+		case "ffmpeg_path":
+			cfg.Media.FFmpegPath = strings.TrimSpace(val)
+		case "ffprobe_path":
+			cfg.Media.FFprobePath = strings.TrimSpace(val)
+		case "media_kit_dir":
+			cfg.Analytics.MediaKitDir = strings.TrimSpace(val)
 		}
 	}
 	return nil
@@ -838,7 +958,7 @@ func applyArgs(cfg *Config, st *loadState, args []string) error {
 
 func isKnownFlagKey(key string) bool {
 	switch key {
-	case "mode", "log_level", "tools", "toolsets", "public_url", "db", "db_path", "config":
+	case "mode", "log_level", "tools", "toolsets", "public_url", "db", "db_path", "config", "ffmpeg_path", "ffprobe_path", "media_kit_dir":
 		return true
 	default:
 		return false
@@ -868,6 +988,13 @@ func validate(cfg Config) error {
 		return &KeyError{
 			Key:  "public_url",
 			Hint: "set --public-url or public_url when mode is remote",
+		}
+	}
+	if cfg.WebUI.Enabled && cfg.Mode == "local" {
+		return &KeyError{
+			Key:   "web_ui.enabled",
+			Value: "true",
+			Hint:  "Web Studio (--enable-web-ui) cannot run in --mode=local (stdio); use --mode=daemon or --mode=remote",
 		}
 	}
 

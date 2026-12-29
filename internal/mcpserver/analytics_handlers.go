@@ -565,6 +565,9 @@ func (s *Server) MediaKitPDFCache() *pdf.PDFCache {
 }
 
 func (s *Server) mediaKitExportDir() string {
+	if dir := strings.TrimSpace(s.opts.Config.Analytics.MediaKitDir); dir != "" {
+		return dir
+	}
 	if s.opts.VoicesDir != "" {
 		return filepath.Join(filepath.Dir(s.opts.VoicesDir), "exports")
 	}

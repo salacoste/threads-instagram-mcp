@@ -62,6 +62,11 @@ func WithAuditLog(a *audit.Log) RegistryOption {
 	return func(r *Registry) { r.auditLog = a }
 }
 
+// WithOnDisconnect registers an optional callback invoked after Disconnect commits.
+func WithOnDisconnect(fn func(ctx context.Context, accountID string)) RegistryOption {
+	return func(r *Registry) { r.onDisconnect = fn }
+}
+
 // UpsertAccountParams supplies fields to create or update an account row.
 type UpsertAccountParams struct {
 	PrincipalID    string
@@ -88,6 +93,7 @@ type Registry struct {
 	igAPIVersion     string
 	igDMLimiter      *instagram.DMRateLimiter
 	auditLog         *audit.Log
+	onDisconnect     func(ctx context.Context, accountID string)
 }
 
 // NewRegistry returns a Registry backed by db and tokens.
@@ -436,6 +442,10 @@ func (r *Registry) Disconnect(ctx context.Context, principalID, accountArg strin
 		return Account{}, fmt.Errorf("accounts: disconnect commit: %w", err)
 	}
 	committed = true
+
+	if r.onDisconnect != nil {
+		r.onDisconnect(ctx, ref.ID)
+	}
 
 	if r.notifier != nil {
 		if err := r.notifier.Notify(ctx, domain.Notification{

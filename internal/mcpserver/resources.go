@@ -11,6 +11,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/drafts"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/inbox"
+	"github.com/salacoste/threads-instagram-mcp/internal/intel"
 )
 
 const (
@@ -30,6 +31,11 @@ const (
 	DraftsResourceURI = drafts.ResourceURI
 	// PlatformLimitsResourceURI is the static MCP resource URI for Threads and Instagram platform limits.
 	PlatformLimitsResourceURI = "threads-instagram-mcp://platform-limits"
+	// MediaKitPDFResourceURITemplate is the MCP resource template URI for cached principal-scoped Media Kit PDFs.
+	MediaKitPDFResourceURITemplate = "threads-instagram-mcp://media-kit/{id}.pdf"
+	mediaKitPDFResourceURIPrefix   = "threads-instagram-mcp://media-kit/"
+	// InspirationsResourceURI is the static MCP resource URI for principal-owned inspiration swipe-file items.
+	InspirationsResourceURI = "threads-instagram-mcp://inspirations"
 )
 
 func (s *Server) registerResources() {
@@ -95,6 +101,24 @@ func (s *Server) registerResources() {
 			Description: "Local-first Threads and Instagram drafts and ideas owned by the current principal.",
 			MIMEType:    "application/json",
 		}, s.handleDraftsResource)
+
+		s.sdk.AddResource(&mcp.Resource{
+			URI:         InspirationsResourceURI,
+			Name:        "inspirations",
+			Title:       "Inspiration Swipe-File",
+			Description: "Principal-scoped inspiration swipe-file items (with untrusted metadata markers).",
+			MIMEType:    "application/json",
+		}, s.handleInspirationsResource)
+	}
+
+	if s.opts.DB != nil || s.opts.Accounts != nil {
+		s.sdk.AddResourceTemplate(&mcp.ResourceTemplate{
+			URITemplate: MediaKitPDFResourceURITemplate,
+			Name:        "media_kit_pdf",
+			Title:       "Media Kit PDF",
+			Description: "Principal-scoped rendered Media Kit PDF document (binary application/pdf).",
+			MIMEType:    "application/pdf",
+		}, s.handleMediaKitPDFResource)
 	}
 }
 
@@ -263,6 +287,73 @@ func (s *Server) handleDraftsResource(ctx context.Context, req *mcp.ReadResource
 		return nil, err
 	}
 	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.ReadResourceResult{
+		Contents: []*mcp.ResourceContents{
+			{
+				URI:      uri,
+				MIMEType: "application/json",
+				Text:     string(b),
+			},
+		},
+	}, nil
+}
+
+func (s *Server) handleMediaKitPDFResource(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+	if req == nil || req.Params == nil {
+		return nil, mcp.ResourceNotFoundError("")
+	}
+	uri := req.Params.URI
+	if !strings.HasPrefix(uri, mediaKitPDFResourceURIPrefix) || !strings.HasSuffix(uri, ".pdf") {
+		return nil, mcp.ResourceNotFoundError(uri)
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(uri, mediaKitPDFResourceURIPrefix), ".pdf")
+	if id == "" || strings.Contains(id, "/") {
+		return nil, mcp.ResourceNotFoundError(uri)
+	}
+	principal := s.resolvePrincipal(ctx)
+	cached, ok := s.MediaKitPDFCache().Get(principal, id)
+	if !ok {
+		return nil, mcp.ResourceNotFoundError(uri)
+	}
+	return &mcp.ReadResourceResult{
+		Contents: []*mcp.ResourceContents{
+			{
+				URI:      uri,
+				MIMEType: "application/pdf",
+				Blob:     cached.Bytes,
+			},
+		},
+	}, nil
+}
+
+func (s *Server) handleInspirationsResource(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+	uri := InspirationsResourceURI
+	if req != nil && req.Params != nil && req.Params.URI != "" {
+		uri = req.Params.URI
+	}
+	st, err := s.intelStore()
+	if err != nil {
+		return nil, err
+	}
+	principal := s.resolvePrincipal(ctx)
+	page, err := st.ListInspirations(ctx, intel.ListInspirationsQuery{
+		PrincipalID: principal,
+		Limit:       100,
+	})
+	if err != nil {
+		return nil, err
+	}
+	views := make([]inspirationView, 0, len(page.Items))
+	for _, it := range page.Items {
+		views = append(views, toInspirationView(it))
+	}
+	b, err := json.Marshal(intelInspirationListOutput{
+		Items:      views,
+		NextCursor: page.NextCursor,
+	})
 	if err != nil {
 		return nil, err
 	}

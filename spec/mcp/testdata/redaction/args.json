@@ -61,7 +61,36 @@
       "inb_0001"
     ]
   },
+  "intel_inspiration_list": {},
+  "intel_inspiration_manage": {
+    "action": "save",
+    "platform": "instagram",
+    "url": "https://www.instagram.com/p/REDACT01/",
+    "title": "redaction sweep inspo",
+    "enrich_oembed": true
+  },
+  "intel_oembed_lookup": {
+    "url": "https://www.instagram.com/p/REDACT01/"
+  },
+  "intel_watchlist_benchmark": {
+    "platform": "instagram",
+    "window_days": 30
+  },
+  "intel_watchlist_manage": {
+    "action": "list"
+  },
+  "intel_watchlist_sync": {
+    "dry_run": true
+  },
+  "media_extract_cover": {
+    "path": "../../testdata/fixtures/media/ok_h264_5s.mp4",
+    "dry_run": true
+  },
   "media_list": {},
+  "media_prepare_video": {
+    "path": "../../testdata/fixtures/media/ok_h264_5s.mp4",
+    "dry_run": true
+  },
   "media_release": {
     "staged_media_id": "sm_0001"
   },

@@ -11,11 +11,13 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/testkit"
 )
 
-// Tables of architecture section 8.1 (phase 1) plus Wave 8A tables (drafts, inbox_handled, analytics_snapshots)
-// and Wave 9 tables (ig_autodm_rules, ig_autodm_deliveries).
+// Tables of architecture section 8.1 (phase 1) plus Wave 8A tables (drafts, inbox_handled, analytics_snapshots),
+// Wave 9 tables (ig_autodm_rules, ig_autodm_deliveries), and Wave 10 tables (competitor_watchlists, competitor_snapshots, inspiration_items).
 var section81Tables = []string{
-	"accounts", "analytics_snapshots", "approval_codes", "approval_links", "audit_log", "drafts",
-	"ig_autodm_deliveries", "ig_autodm_rules", "inbox_handled", "inbox_items", "jobs", "meta_apps",
+	"accounts", "analytics_snapshots", "approval_codes", "approval_links", "audit_log",
+	"competitor_snapshots", "competitor_watchlists", "drafts",
+	"ig_autodm_deliveries", "ig_autodm_rules", "inbox_handled", "inbox_items", "inspiration_items",
+	"jobs", "meta_apps",
 	"oauth_clients", "oauth_codes", "oauth_tokens", "operation_events", "operations", "principals",
 	"quota_ledger", "quota_snapshots", "staged_media", "tokens", "webhook_events",
 }
@@ -124,6 +126,18 @@ func TestMigrate_EmptyDBAndIdempotent(t *testing.T) {
 			t.Errorf("ig_autodm_deliveries missing expected columns; columns: %v", got)
 		}
 	})
+
+	t.Run("wave10-competitor-intel-tables", func(t *testing.T) {
+		if got := columns(t, db.SQL(), "competitor_watchlists"); !slices.Contains(got, "principal_id") || !slices.Contains(got, "target_username") || !slices.Contains(got, "cadence_hours") {
+			t.Errorf("competitor_watchlists missing expected columns; columns: %v", got)
+		}
+		if got := columns(t, db.SQL(), "competitor_snapshots"); !slices.Contains(got, "metrics_json") || !slices.Contains(got, "profile_text_json") || !slices.Contains(got, "text_scrubbed_at") {
+			t.Errorf("competitor_snapshots missing expected columns; columns: %v", got)
+		}
+		if got := columns(t, db.SQL(), "inspiration_items"); !slices.Contains(got, "principal_id") || !slices.Contains(got, "oembed_enriched") || !slices.Contains(got, "pinned") {
+			t.Errorf("inspiration_items missing expected columns; columns: %v", got)
+		}
+	})
 }
 
 func userTablesForDialect(t *testing.T, db *store.DB) []string {
@@ -193,7 +207,7 @@ func TestMigrate_AllTablesAndIdempotent(t *testing.T) {
 		}
 	}
 
-	const expectedGooseVersion = 16
+	const expectedGooseVersion = 17
 	ver1 := gooseVersion(t, db)
 	if ver1 != expectedGooseVersion {
 		t.Fatalf("goose version (%s) = %d, want %d", db.Dialect(), ver1, expectedGooseVersion)

@@ -37,6 +37,11 @@ var (
 	setIGModeration = []string{"ig_batch_comment_actions", "ig_hide_comment", "ig_toggle_comments"}
 	setIGDelete     = []string{"ig_delete_comment", "ig_delete_media"}
 	setIGInsights   = []string{"ig_get_insights"}
+	setMediaPrep    = []string{"media_extract_cover", "media_prepare_video"}
+	setIntel        = []string{
+		"intel_inspiration_list", "intel_inspiration_manage", "intel_oembed_lookup",
+		"intel_watchlist_benchmark", "intel_watchlist_manage", "intel_watchlist_sync",
+	}
 )
 
 func union(sets ...[]string) []string {
@@ -105,6 +110,16 @@ func TestToolsets_DefaultsAndOverrides(t *testing.T) {
 			name: "drafts-opt-in",
 			src:  config.Sources{Args: []string{"--toolsets=drafts"}},
 			want: union(setDrafts),
+		},
+		{
+			name: "media-prep-opt-in",
+			src:  config.Sources{Args: []string{"--toolsets=media.prep"}},
+			want: union(setMediaPrep),
+		},
+		{
+			name: "intel-opt-in",
+			src:  config.Sources{Args: []string{"--toolsets=intel"}},
+			want: union(setIntel),
 		},
 		{
 			name:    "unknown",
@@ -183,6 +198,22 @@ func TestToolsets_ReadOnlyHidesWriteAndDestructive(t *testing.T) {
 			want: union(setInsights),
 		},
 		{
+			// intel holds only ClassRead and ClassLocal tools; all 6 remain enabled under --readonly.
+			name: "readonly-with-intel-enabled",
+			src: config.Sources{
+				Args: []string{"--toolsets=intel", "--readonly"},
+			},
+			want: union(setIntel),
+		},
+		{
+			// media.prep holds only ClassLocal tools; both remain enabled under --readonly.
+			name: "readonly-with-media-prep-enabled",
+			src: config.Sources{
+				Args: []string{"--toolsets=media.prep", "--readonly"},
+			},
+			want: union(setMediaPrep),
+		},
+		{
 			// threads.delete holds one destructive tool; readonly removes it even though enabled.
 			name: "readonly-with-delete-enabled",
 			src: config.Sources{
@@ -254,13 +285,13 @@ func TestResolveToolsProfile(t *testing.T) {
 			name:        "read-dm-on-still-no-ig-dm",
 			profile:     "read",
 			igDMEnabled: true,
-			want:        []string{"threads.read", "ig.read", "insights", "ig.insights", "drafts", "media", "accounts", "ops", "audit"},
+			want:        []string{"threads.read", "ig.read", "insights", "ig.insights", "drafts", "intel", "media", "accounts", "ops", "audit"},
 		},
 		{
 			name:        "creator-dm-on-still-no-ig-dm",
 			profile:     "creator",
 			igDMEnabled: true,
-			want:        []string{"threads.read", "threads.write", "ig.read", "ig.write", "drafts", "insights", "ig.insights", "media", "accounts", "ops"},
+			want:        []string{"threads.read", "threads.write", "ig.read", "ig.write", "drafts", "insights", "ig.insights", "media", "media.prep", "intel", "accounts", "ops"},
 		},
 		{
 			name:        "all-dm-off",
@@ -270,7 +301,7 @@ func TestResolveToolsProfile(t *testing.T) {
 				"threads.read", "threads.write", "threads.moderation", "threads.delete",
 				"insights",
 				"ig.read", "ig.write", "ig.moderation", "ig.delete", "ig.insights",
-				"drafts", "media", "accounts", "ops", "audit",
+				"drafts", "media", "media.prep", "intel", "accounts", "ops", "audit",
 			},
 		},
 		{
@@ -281,7 +312,7 @@ func TestResolveToolsProfile(t *testing.T) {
 				"threads.read", "threads.write", "threads.moderation", "threads.delete",
 				"insights",
 				"ig.read", "ig.write", "ig.moderation", "ig.delete", "ig.insights",
-				"drafts", "media", "accounts", "ops", "audit", "ig.dm",
+				"drafts", "media", "media.prep", "intel", "accounts", "ops", "audit", "ig.dm",
 			},
 		},
 		{
@@ -432,5 +463,29 @@ func TestFilterDisabled(t *testing.T) {
 		if e.Name == "threads_post" || e.Name == "accounts_disconnect" {
 			t.Errorf("tools.Enabled leaked disabled action %s", e.Name)
 		}
+	}
+}
+
+func TestToolsets_DefaultCountAndTotals(t *testing.T) {
+	cfg, err := config.Load(config.Sources{})
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	def, err := tools.Enabled(tools.Registry(), cfg)
+	if err != nil {
+		t.Fatalf("tools.Enabled(default): %v", err)
+	}
+	if len(def) != 27 {
+		t.Fatalf("default startup tool count = %d, want 27 (%v)", len(def), names(def))
+	}
+	if got := len(tools.Catalog()); got != 71 {
+		t.Fatalf("Catalog() len = %d, want 71", got)
+	}
+	if got := len(tools.Registry()); got != 71 {
+		t.Fatalf("Registry() len = %d, want 71", got)
+	}
+	total := len(tools.Catalog()) + len(tools.IGDMCatalog()) + len(tools.IGAutoDMCatalog())
+	if total != 78 {
+		t.Fatalf("total tool surface = %d, want 78", total)
 	}
 }

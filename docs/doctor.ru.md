@@ -136,6 +136,18 @@ threads-instagram-mcp doctor --check=all --json
 - **Значение:** валидный 256-битный KEK не найден ни в системном keyring, ни в `THREADS_INSTAGRAM_MCP_KEK`, ни в `--kek-file`.
 - **Fix:** Настройте KEK в системном keyring (`threads-instagram-mcp/kek`), в `THREADS_INSTAGRAM_MCP_KEK` или в файле с правами `0600` через `--kek-file`.
 
+## media_ffmpeg_missing
+
+- **Check:** `media` | **Status:** `warn`
+- **Значение:** опциональные внешние утилиты `ffmpeg`/`ffprobe` (или требуемые кодеки H.264/AAC) не найдены либо отключены; встроенная pure-Go валидация и экспорт PDF Media Kit продолжают работать в полном объёме.
+- **Fix:** Установите `ffmpeg` и `ffprobe` (либо укажите `--ffmpeg-path` / `media.ffmpeg_path`), чтобы включить опциональные инструменты `media_prepare_video` и `media_extract_cover`.
+
+## media_ffmpeg_ok
+
+- **Check:** `media` | **Status:** `ok`
+- **Значение:** опциональные внешние утилиты `ffmpeg` и `ffprobe` с требуемыми кодеками H.264 и AAC доступны для локальной подготовки медиа.
+- **Fix:** Действий не требуется.
+
 ## media_ok
 
 - **Check:** `media` | **Status:** `ok`

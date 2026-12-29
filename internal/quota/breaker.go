@@ -94,7 +94,7 @@ func isWriteBucket(bucket domain.Bucket) bool {
 	switch bucket {
 	case domain.BucketPosts, domain.BucketReplies, domain.BucketDeletes:
 		return true
-	case domain.BucketLocationSearch, domain.BucketKeywordSearch, domain.BucketIGPosts:
+	case domain.BucketLocationSearch, domain.BucketKeywordSearch, domain.BucketIGPosts, domain.BucketProfileLookup:
 		return false
 	default:
 		return false

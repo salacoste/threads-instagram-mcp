@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
@@ -24,34 +26,71 @@ const (
 	MinIGCarouselItems = 2
 	// MaxIGCarouselItems is the maximum number of items in an Instagram carousel.
 	MaxIGCarouselItems = 20
+	// MaxIGAltTextLen is the maximum Instagram alt text length (STORY-21-01 / FR-201).
+	MaxIGAltTextLen = 1000
+	// MaxIGCollaborators is the maximum number of collaborator handles on ig_publish (STORY-21-01 / FR-201).
+	MaxIGCollaborators = 3
+	// MaxIGUserTags is the maximum number of user tags per Instagram image item (STORY-21-01 / FR-201).
+	MaxIGUserTags = 20
+	// MaxIGBrandedSponsors is the maximum number of branded content sponsor IDs (STORY-21-01 / FR-202).
+	MaxIGBrandedSponsors = 2
+	// MinIGScheduleLead is the minimum lead time for scheduled Instagram publishes (STORY-21-02 / FR-203).
+	MinIGScheduleLead = 2 * time.Minute
+	// MaxIGScheduleHorizon is the maximum future horizon for scheduled Instagram publishes (STORY-21-02 / FR-203).
+	MaxIGScheduleHorizon = 90 * 24 * time.Hour
 )
 
 var (
 	igHashtagPattern = regexp.MustCompile(`#[\p{L}\p{N}_]+`)
 	igMentionPattern = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_.])@[\p{L}\p{N}_](?:[\p{L}\p{N}_.]*[\p{L}\p{N}_])?`)
+	igHandlePattern  = regexp.MustCompile(`^[A-Za-z0-9._]+$`)
+	igIDPattern      = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 )
 
+type igTrialParamsWire struct {
+	GraduationStrategy string `json:"graduation_strategy"`
+}
+
+type igUserTagWire struct {
+	Username string   `json:"username"`
+	X        *float64 `json:"x"`
+	Y        *float64 `json:"y"`
+}
+
 type igPublishWireMedia struct {
-	MediaID       string `json:"media_id,omitempty"`
-	StagedMediaID string `json:"staged_media_id,omitempty"`
-	StagedID      string `json:"staged_id,omitempty"`
-	URL           string `json:"url,omitempty"`
-	Kind          string `json:"kind,omitempty"`
-	AltText       string `json:"alt_text,omitempty"`
+	MediaID       string          `json:"media_id,omitempty"`
+	StagedMediaID string          `json:"staged_media_id,omitempty"`
+	StagedID      string          `json:"staged_id,omitempty"`
+	URL           string          `json:"url,omitempty"`
+	Kind          string          `json:"kind,omitempty"`
+	AltText       string          `json:"alt_text,omitempty"`
+	UserTags      []igUserTagWire `json:"user_tags,omitempty"`
 }
 
 type igPublishWireArgs struct {
-	Account      string               `json:"account,omitempty"`
-	Kind         string               `json:"kind"`
-	Caption      string               `json:"caption,omitempty"`
-	AltText      string               `json:"alt_text,omitempty"`
-	Media        []igPublishWireMedia `json:"media"`
-	ShareToFeed  *bool                `json:"share_to_feed,omitempty"`
-	CoverMediaID string               `json:"cover_media_id,omitempty"`
+	Account                  string               `json:"account,omitempty"`
+	Kind                     string               `json:"kind"`
+	Caption                  string               `json:"caption,omitempty"`
+	AltText                  string               `json:"alt_text,omitempty"`
+	Media                    []igPublishWireMedia `json:"media"`
+	ShareToFeed              *bool                `json:"share_to_feed,omitempty"`
+	CoverMediaID             string               `json:"cover_media_id,omitempty"`
+	TrialParams              *igTrialParamsWire   `json:"trial_params,omitempty"`
+	Collaborators            []string             `json:"collaborators,omitempty"`
+	UserTags                 []igUserTagWire      `json:"user_tags,omitempty"`
+	LocationID               string               `json:"location_id,omitempty"`
+	ThumbOffset              *int                 `json:"thumb_offset,omitempty"`
+	IsAIGenerated            bool                 `json:"is_ai_generated,omitempty"`
+	IsPaidPartnership        bool                 `json:"is_paid_partnership,omitempty"`
+	BrandedContentSponsorIDs []string             `json:"branded_content_sponsor_ids,omitempty"`
+	ScheduleAt               string               `json:"schedule_at,omitempty"`
+	DryRun                   bool                 `json:"dry_run,omitempty"`
 }
 
 // ParseIGPublish parses and validates ig_publish arguments into a domain.IGPostIntent
-// (STORY-16-06). Validation runs strictly before staging uploads or Meta calls.
+// (STORY-16-06, STORY-21-01, STORY-21-02, STORY-21-04). Validation runs strictly before
+// staging uploads or Meta calls. For schedule_at time-window enforcement against a
+// deterministic clock, call ParseIGPublishAt or ValidateIGScheduleAt.
 func ParseIGPublish(raw json.RawMessage, staged media.Lookup) (domain.IGPostIntent, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
@@ -81,6 +120,10 @@ func ParseIGPublish(raw json.RawMessage, staged media.Lookup) (domain.IGPostInte
 		}
 	}
 
+	if err := validateIGTopAltText(igKind, args.AltText); err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
 	if err := validateIGMediaCount(igKind, len(args.Media)); err != nil {
 		return domain.IGPostIntent{}, err
 	}
@@ -90,24 +133,348 @@ func ParseIGPublish(raw json.RawMessage, staged media.Lookup) (domain.IGPostInte
 		return domain.IGPostIntent{}, err
 	}
 
+	thumbOffset, err := parseIGThumbOffset(igKind, args.ThumbOffset, coverRef != nil)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
+	trialParams, err := parseIGTrialParams(igKind, args.TrialParams)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
+	collaborators, err := parseIGCollaborators(igKind, args.Collaborators)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
+	topUserTags, err := parseIGTopUserTags(igKind, args.UserTags)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
+	locationID, err := parseIGLocationID(args.LocationID)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
+	sponsorIDs, err := parseIGBrandedSponsors(args.IsPaidPartnership, args.BrandedContentSponsorIDs)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
+	scheduleAt, err := parseIGScheduleAtFormat(args.ScheduleAt)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+
 	items := make([]domain.MediaRef, 0, len(args.Media))
+	var itemAltTexts map[int]string
+	var itemUserTags map[int][]domain.IGUserTag
+
 	for i, item := range args.Media {
 		ref, err := parseIGMediaItem(i, igKind, item, staged)
 		if err != nil {
 			return domain.IGPostIntent{}, err
 		}
+		if item.AltText != "" {
+			if err := validateIGItemAltText(i, igKind, ref.Kind, item.AltText); err != nil {
+				return domain.IGPostIntent{}, err
+			}
+			if igKind == domain.IGKindCarousel {
+				if itemAltTexts == nil {
+					itemAltTexts = make(map[int]string)
+				}
+				itemAltTexts[i] = item.AltText
+			}
+		}
+		if len(item.UserTags) > 0 {
+			tags, err := parseIGItemUserTags(i, igKind, ref.Kind, item.UserTags, len(topUserTags) > 0)
+			if err != nil {
+				return domain.IGPostIntent{}, err
+			}
+			if igKind == domain.IGKindCarousel {
+				if itemUserTags == nil {
+					itemUserTags = make(map[int][]domain.IGUserTag)
+				}
+				itemUserTags[i] = tags
+			} else {
+				topUserTags = tags
+			}
+		}
 		items = append(items, ref)
 	}
 
 	return domain.IGPostIntent{
-		IGKind:      igKind,
-		Caption:     args.Caption,
-		AltText:     args.AltText,
-		Items:       items,
-		ShareToFeed: resolveIGShareToFeed(igKind, args.ShareToFeed),
-		Cover:       coverRef,
-		Account:     strings.TrimSpace(args.Account),
+		IGKind:                   igKind,
+		Caption:                  args.Caption,
+		AltText:                  args.AltText,
+		Items:                    items,
+		ShareToFeed:              resolveIGShareToFeed(igKind, args.ShareToFeed),
+		Cover:                    coverRef,
+		Account:                  strings.TrimSpace(args.Account),
+		TrialParams:              trialParams,
+		Collaborators:            collaborators,
+		UserTags:                 topUserTags,
+		ItemAltTexts:             itemAltTexts,
+		ItemUserTags:             itemUserTags,
+		LocationID:               locationID,
+		ThumbOffset:              thumbOffset,
+		IsAIGenerated:            args.IsAIGenerated,
+		IsPaidPartnership:        args.IsPaidPartnership,
+		BrandedContentSponsorIDs: sponsorIDs,
+		ScheduleAt:               scheduleAt,
+		DryRun:                   args.DryRun,
 	}, nil
+}
+
+// ParseIGPublishAt parses ig_publish arguments and validates schedule_at against now
+// within [now+2m, now+90d] when provided (STORY-21-02 / FR-203).
+func ParseIGPublishAt(raw json.RawMessage, staged media.Lookup, now time.Time) (domain.IGPostIntent, error) {
+	intent, err := ParseIGPublish(raw, staged)
+	if err != nil {
+		return domain.IGPostIntent{}, err
+	}
+	if intent.ScheduleAt != nil {
+		if err := ValidateIGScheduleAt(now, *intent.ScheduleAt); err != nil {
+			return domain.IGPostIntent{}, err
+		}
+	}
+	return intent, nil
+}
+
+// ValidateIGScheduleAt verifies runAt is within [now+2m, now+90d] (STORY-21-02 / FR-203).
+func ValidateIGScheduleAt(now, runAt time.Time) error {
+	if runAt.IsZero() {
+		return errs.New(
+			errs.CodeInvalidArgument,
+			"schedule_at must be a valid RFC 3339 timestamp",
+			errs.WithDetails{"field": "schedule_at", "reason": "format"},
+		)
+	}
+	nowUTC := now.UTC()
+	runUTC := runAt.UTC()
+	minAt := nowUTC.Add(MinIGScheduleLead)
+	if runUTC.Before(minAt) {
+		return errs.New(
+			errs.CodeInvalidArgument,
+			"schedule_at must be at least 2 minutes in the future",
+			errs.WithDetails{
+				"field":  "schedule_at",
+				"reason": "too_soon",
+				"min":    minAt.Format(time.RFC3339),
+			},
+		)
+	}
+	maxAt := nowUTC.Add(MaxIGScheduleHorizon)
+	if runUTC.After(maxAt) {
+		return errs.New(
+			errs.CodeInvalidArgument,
+			"schedule_at exceeds 90-day scheduling horizon",
+			errs.WithDetails{
+				"field":  "schedule_at",
+				"reason": "beyond_horizon",
+				"max":    maxAt.Format(time.RFC3339),
+			},
+		)
+	}
+	return nil
+}
+
+func parseIGScheduleAtFormat(raw string) (*time.Time, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, nil
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if t, err := time.Parse(layout, s); err == nil {
+			u := t.UTC()
+			return &u, nil
+		}
+	}
+	return nil, errs.New(
+		errs.CodeInvalidArgument,
+		"schedule_at must be a valid RFC 3339 timestamp with timezone offset",
+		errs.WithDetails{"field": "schedule_at", "reason": "format"},
+	)
+}
+
+func validateIGTopAltText(igKind domain.IGKind, altText string) error {
+	if altText == "" {
+		return nil
+	}
+	if igKind != domain.IGKindImage {
+		return errs.InvalidArgument("alt_text", fmt.Sprintf("top-level alt_text is only supported for image publishing (use media[].alt_text for carousel images); not valid for %s", igKind))
+	}
+	if n := TextLen(altText); n > MaxIGAltTextLen {
+		return errs.New(
+			errs.CodeInvalidArgument,
+			fmt.Sprintf("alt_text exceeds %d characters", MaxIGAltTextLen),
+			errs.WithDetails{"field": "alt_text", "limit": MaxIGAltTextLen, "actual": n},
+		)
+	}
+	return nil
+}
+
+func validateIGItemAltText(idx int, igKind domain.IGKind, mediaKind domain.MediaKind, altText string) error {
+	if igKind == domain.IGKindStory || mediaKind != domain.MediaKindImage {
+		return errs.InvalidArgument("media", fmt.Sprintf("media[%d].alt_text is only supported on image items (not stories or videos)", idx))
+	}
+	if n := TextLen(altText); n > MaxIGAltTextLen {
+		return errs.New(
+			errs.CodeInvalidArgument,
+			fmt.Sprintf("media[%d].alt_text exceeds %d characters", idx, MaxIGAltTextLen),
+			errs.WithDetails{"field": "media.alt_text", "item_index": idx, "limit": MaxIGAltTextLen, "actual": n},
+		)
+	}
+	return nil
+}
+
+func parseIGTrialParams(igKind domain.IGKind, raw *igTrialParamsWire) (*domain.IGTrialParams, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	if igKind != domain.IGKindReel {
+		return nil, errs.InvalidArgument("trial_params", fmt.Sprintf("trial_params is only supported for reel publishing, not %s", igKind))
+	}
+	strat := strings.TrimSpace(raw.GraduationStrategy)
+	switch strat {
+	case "MANUAL", "SS_PERFORMANCE":
+		return &domain.IGTrialParams{GraduationStrategy: strat}, nil
+	default:
+		return nil, errs.InvalidArgument("trial_params.graduation_strategy", fmt.Sprintf("invalid graduation_strategy %q (expected MANUAL or SS_PERFORMANCE)", raw.GraduationStrategy))
+	}
+}
+
+func parseIGCollaborators(igKind domain.IGKind, raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if igKind == domain.IGKindStory {
+		return nil, errs.InvalidArgument("collaborators", "collaborators are not supported for story publishing")
+	}
+	if len(raw) > MaxIGCollaborators {
+		return nil, errs.New(
+			errs.CodeInvalidArgument,
+			fmt.Sprintf("collaborators allows at most %d handles, got %d", MaxIGCollaborators, len(raw)),
+			errs.WithDetails{"field": "collaborators", "max": MaxIGCollaborators, "actual": len(raw)},
+		)
+	}
+	out := make([]string, 0, len(raw))
+	for i, h := range raw {
+		cleaned := strings.TrimLeft(strings.TrimSpace(h), "@")
+		if cleaned == "" || !igHandlePattern.MatchString(cleaned) {
+			return nil, errs.InvalidArgument("collaborators", fmt.Sprintf("collaborators[%d] %q is not a valid Instagram handle", i, h))
+		}
+		out = append(out, cleaned)
+	}
+	return out, nil
+}
+
+func parseIGUserTagList(field string, raw []igUserTagWire) ([]domain.IGUserTag, error) {
+	if len(raw) > MaxIGUserTags {
+		return nil, errs.New(
+			errs.CodeInvalidArgument,
+			fmt.Sprintf("%s allows at most %d user tags, got %d", field, MaxIGUserTags, len(raw)),
+			errs.WithDetails{"field": field, "max": MaxIGUserTags, "actual": len(raw)},
+		)
+	}
+	out := make([]domain.IGUserTag, 0, len(raw))
+	for i, tag := range raw {
+		username := strings.TrimLeft(strings.TrimSpace(tag.Username), "@")
+		if username == "" || !igHandlePattern.MatchString(username) {
+			return nil, errs.InvalidArgument(field, fmt.Sprintf("%s[%d].username %q is not a valid Instagram handle", field, i, tag.Username))
+		}
+		if tag.X == nil || tag.Y == nil {
+			return nil, errs.InvalidArgument(field, fmt.Sprintf("%s[%d] requires both x and y coordinates in [0.0, 1.0]", field, i))
+		}
+		x, y := *tag.X, *tag.Y
+		if math.IsNaN(x) || math.IsInf(x, 0) || x < 0.0 || x > 1.0 {
+			return nil, errs.InvalidArgument(field, fmt.Sprintf("%s[%d].x must be in [0.0, 1.0]", field, i))
+		}
+		if math.IsNaN(y) || math.IsInf(y, 0) || y < 0.0 || y > 1.0 {
+			return nil, errs.InvalidArgument(field, fmt.Sprintf("%s[%d].y must be in [0.0, 1.0]", field, i))
+		}
+		out = append(out, domain.IGUserTag{
+			Username: username,
+			X:        x,
+			Y:        y,
+		})
+	}
+	return out, nil
+}
+
+func parseIGTopUserTags(igKind domain.IGKind, raw []igUserTagWire) ([]domain.IGUserTag, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if igKind != domain.IGKindImage {
+		return nil, errs.InvalidArgument("user_tags", fmt.Sprintf("top-level user_tags is only supported for image publishing (use media[].user_tags for carousel images); not valid for %s", igKind))
+	}
+	return parseIGUserTagList("user_tags", raw)
+}
+
+func parseIGItemUserTags(idx int, igKind domain.IGKind, mediaKind domain.MediaKind, raw []igUserTagWire, hasTopTags bool) ([]domain.IGUserTag, error) {
+	if igKind == domain.IGKindStory || mediaKind != domain.MediaKindImage {
+		return nil, errs.InvalidArgument("media", fmt.Sprintf("media[%d].user_tags is only supported on image items (not stories or videos)", idx))
+	}
+	if igKind == domain.IGKindImage && hasTopTags {
+		return nil, errs.InvalidArgument("user_tags", "specify user_tags either at top level or on media[0], not both")
+	}
+	return parseIGUserTagList(fmt.Sprintf("media[%d].user_tags", idx), raw)
+}
+
+func parseIGLocationID(raw string) (string, error) {
+	loc := strings.TrimSpace(raw)
+	if loc == "" {
+		return "", nil
+	}
+	if !igIDPattern.MatchString(loc) {
+		return "", errs.InvalidArgument("location_id", fmt.Sprintf("invalid location_id %q", raw))
+	}
+	return loc, nil
+}
+
+func parseIGThumbOffset(igKind domain.IGKind, raw *int, hasCover bool) (*int, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	if igKind != domain.IGKindReel && igKind != domain.IGKindVideo {
+		return nil, errs.InvalidArgument("thumb_offset", fmt.Sprintf("thumb_offset is only supported for reel/video publishing, not %s", igKind))
+	}
+	if *raw < 0 {
+		return nil, errs.InvalidArgument("thumb_offset", fmt.Sprintf("thumb_offset must be >= 0, got %d", *raw))
+	}
+	if hasCover {
+		return nil, errs.InvalidArgument("thumb_offset", "thumb_offset and cover_media_id are mutually exclusive")
+	}
+	v := *raw
+	return &v, nil
+}
+
+func parseIGBrandedSponsors(isPaidPartnership bool, raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if !isPaidPartnership {
+		return nil, errs.InvalidArgument("branded_content_sponsor_ids", "branded_content_sponsor_ids requires is_paid_partnership=true")
+	}
+	if len(raw) > MaxIGBrandedSponsors {
+		return nil, errs.New(
+			errs.CodeInvalidArgument,
+			fmt.Sprintf("branded_content_sponsor_ids allows 1 to %d sponsor IDs, got %d", MaxIGBrandedSponsors, len(raw)),
+			errs.WithDetails{"field": "branded_content_sponsor_ids", "min": 1, "max": MaxIGBrandedSponsors, "actual": len(raw)},
+		)
+	}
+	out := make([]string, 0, len(raw))
+	for i, s := range raw {
+		id := strings.TrimSpace(s)
+		if id == "" || !igIDPattern.MatchString(id) {
+			return nil, errs.InvalidArgument("branded_content_sponsor_ids", fmt.Sprintf("branded_content_sponsor_ids[%d] %q is not a valid sponsor ID", i, s))
+		}
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 func validateIGMediaCount(igKind domain.IGKind, n int) error {

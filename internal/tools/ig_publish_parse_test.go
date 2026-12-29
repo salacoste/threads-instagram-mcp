@@ -555,3 +555,190 @@ func TestParseIGPublish_VideoReelStory(t *testing.T) {
 		})
 	}
 }
+
+func TestParseIGPublish_CreatorParityAndScheduling(t *testing.T) {
+	lookup := makeStubIGLookup()
+	baseNow := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+
+	t.Run("reel_trial_params_and_thumb_offset_ok", func(t *testing.T) {
+		raw := json.RawMessage(`{
+			"kind":"reel",
+			"caption":"trial reel",
+			"media":[{"staged_media_id":"sm_vid_30s"}],
+			"trial_params":{"graduation_strategy":"SS_PERFORMANCE"},
+			"collaborators":["@alice","@@bob","charlie_1.x"],
+			"location_id":"123456789",
+			"thumb_offset":2500,
+			"is_ai_generated":true,
+			"is_paid_partnership":true,
+			"branded_content_sponsor_ids":["111","222"],
+			"dry_run":true
+		}`)
+		in, err := tools.ParseIGPublishAt(raw, lookup, baseNow)
+		if err != nil {
+			t.Fatalf("ParseIGPublishAt(trial reel): %v", err)
+		}
+		if in.TrialParams == nil || in.TrialParams.GraduationStrategy != "SS_PERFORMANCE" {
+			t.Errorf("TrialParams = %+v, want SS_PERFORMANCE", in.TrialParams)
+		}
+		wantCollabs := []string{"alice", "bob", "charlie_1.x"}
+		if len(in.Collaborators) != 3 || in.Collaborators[0] != wantCollabs[0] || in.Collaborators[1] != wantCollabs[1] || in.Collaborators[2] != wantCollabs[2] {
+			t.Errorf("Collaborators = %v, want %v", in.Collaborators, wantCollabs)
+		}
+		if in.LocationID != "123456789" {
+			t.Errorf("LocationID = %q, want 123456789", in.LocationID)
+		}
+		if in.ThumbOffset == nil || *in.ThumbOffset != 2500 {
+			t.Errorf("ThumbOffset = %v, want 2500", in.ThumbOffset)
+		}
+		if !in.IsAIGenerated || !in.IsPaidPartnership {
+			t.Errorf("compliance flags = (%v, %v), want (true, true)", in.IsAIGenerated, in.IsPaidPartnership)
+		}
+		if len(in.BrandedContentSponsorIDs) != 2 || in.BrandedContentSponsorIDs[0] != "111" || in.BrandedContentSponsorIDs[1] != "222" {
+			t.Errorf("BrandedContentSponsorIDs = %v, want [111 222]", in.BrandedContentSponsorIDs)
+		}
+		if !in.DryRun {
+			t.Errorf("DryRun = false, want true")
+		}
+	})
+
+	t.Run("image_user_tags_ok", func(t *testing.T) {
+		raw := json.RawMessage(`{
+			"kind":"image",
+			"media":[{"staged_media_id":"sm_jpg"}],
+			"user_tags":[{"username":"@alice","x":0.0,"y":1.0},{"username":"bob.dev","x":0.5,"y":0.25}]
+		}`)
+		in, err := tools.ParseIGPublish(raw, lookup)
+		if err != nil {
+			t.Fatalf("ParseIGPublish(user_tags): %v", err)
+		}
+		if len(in.UserTags) != 2 || in.UserTags[0].Username != "alice" || in.UserTags[0].X != 0.0 || in.UserTags[0].Y != 1.0 {
+			t.Errorf("UserTags = %+v", in.UserTags)
+		}
+	})
+
+	t.Run("carousel_per_slide_alt_text_and_user_tags_ok", func(t *testing.T) {
+		raw := json.RawMessage(`{
+			"kind":"carousel",
+			"caption":"mixed carousel",
+			"collaborators":["@partner"],
+			"is_ai_generated":true,
+			"media":[
+				{"staged_media_id":"sm_jpg_00","alt_text":"first slide","user_tags":[{"username":"@tag1","x":0.2,"y":0.8}]},
+				{"staged_media_id":"sm_vid_15s"}
+			]
+		}`)
+		in, err := tools.ParseIGPublish(raw, lookup)
+		if err != nil {
+			t.Fatalf("ParseIGPublish(carousel per-slide): %v", err)
+		}
+		if in.ItemAltTexts[0] != "first slide" || in.Items[0].AltText != "first slide" {
+			t.Errorf("ItemAltTexts[0] = %q / Items[0].AltText = %q", in.ItemAltTexts[0], in.Items[0].AltText)
+		}
+		if len(in.ItemUserTags[0]) != 1 || in.ItemUserTags[0][0].Username != "tag1" {
+			t.Errorf("ItemUserTags = %+v", in.ItemUserTags)
+		}
+	})
+
+	t.Run("schedule_at_bounds", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			at      string
+			wantErr bool
+		}{
+			{"exactly_2m_ok", baseNow.Add(2 * time.Minute).Format(time.RFC3339), false},
+			{"1m59s_too_soon", baseNow.Add(1*time.Minute + 59*time.Second).Format(time.RFC3339), true},
+			{"90d_ok", baseNow.Add(90 * 24 * time.Hour).Format(time.RFC3339), false},
+			{"90d_plus_1s_too_far", baseNow.Add(90*24*time.Hour + time.Second).Format(time.RFC3339), true},
+			{"bad_format", "not-a-timestamp", true},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				raw, _ := json.Marshal(map[string]any{
+					"kind":        "image",
+					"media":       []map[string]any{{"staged_media_id": "sm_jpg"}},
+					"schedule_at": tc.at,
+				})
+				in, err := tools.ParseIGPublishAt(raw, lookup, baseNow)
+				if tc.wantErr {
+					de, ok := errs.As(err)
+					if !ok || de.Code != errs.CodeInvalidArgument {
+						t.Fatalf("err = %v, want invalid_argument", err)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("unexpected err: %v", err)
+				}
+				if in.ScheduleAt == nil {
+					t.Fatalf("ScheduleAt = nil, want parsed timestamp")
+				}
+			})
+		}
+	})
+
+	invalidCases := []struct {
+		name string
+		raw  string
+	}{
+		{"trial_params_on_image", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"trial_params":{"graduation_strategy":"MANUAL"}}`},
+		{"trial_params_on_video", `{"kind":"video","media":[{"staged_media_id":"sm_vid_30s"}],"trial_params":{"graduation_strategy":"MANUAL"}}`},
+		{"trial_params_bad_strategy", `{"kind":"reel","media":[{"staged_media_id":"sm_vid_30s"}],"trial_params":{"graduation_strategy":"AUTO"}}`},
+		{"collaborators_on_story", `{"kind":"story","media":[{"staged_media_id":"sm_jpg"}],"collaborators":["alice"]}`},
+		{"collaborators_max_4", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"collaborators":["a","b","c","d"]}`},
+		{"collaborators_invalid_chars", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"collaborators":["bad handle!"]}`},
+		{"user_tags_on_reel", `{"kind":"reel","media":[{"staged_media_id":"sm_vid_30s"}],"user_tags":[{"username":"alice","x":0.5,"y":0.5}]}`},
+		{"user_tags_on_story", `{"kind":"story","media":[{"staged_media_id":"sm_jpg"}],"user_tags":[{"username":"alice","x":0.5,"y":0.5}]}`},
+		{"user_tags_top_level_on_carousel", `{"kind":"carousel","media":[{"staged_media_id":"sm_jpg_00"},{"staged_media_id":"sm_jpg_01"}],"user_tags":[{"username":"alice","x":0.5,"y":0.5}]}`},
+		{"user_tags_on_carousel_video_item", `{"kind":"carousel","media":[{"staged_media_id":"sm_jpg_00"},{"staged_media_id":"sm_vid_15s","user_tags":[{"username":"alice","x":0.5,"y":0.5}]}]}`},
+		{"user_tags_x_out_of_range", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"user_tags":[{"username":"alice","x":1.1,"y":0.5}]}`},
+		{"user_tags_y_negative", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"user_tags":[{"username":"alice","x":0.5,"y":-0.1}]}`},
+		{"user_tags_missing_y", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"user_tags":[{"username":"alice","x":0.5}]}`},
+		{"alt_text_on_carousel_video_item", `{"kind":"carousel","media":[{"staged_media_id":"sm_jpg_00"},{"staged_media_id":"sm_vid_15s","alt_text":"nope"}]}`},
+		{"alt_text_on_story_item", `{"kind":"story","media":[{"staged_media_id":"sm_jpg","alt_text":"nope"}]}`},
+		{"alt_text_exceeds_1000", fmt.Sprintf(`{"kind":"image","alt_text":%q,"media":[{"staged_media_id":"sm_jpg"}]}`, strings.Repeat("a", 1001))},
+		{"carousel_alt_text_exceeds_1000", fmt.Sprintf(`{"kind":"carousel","media":[{"staged_media_id":"sm_jpg_00","alt_text":%q},{"staged_media_id":"sm_jpg_01"}]}`, strings.Repeat("a", 1001))},
+		{"thumb_offset_negative", `{"kind":"reel","media":[{"staged_media_id":"sm_vid_30s"}],"thumb_offset":-1}`},
+		{"thumb_offset_on_image", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"thumb_offset":0}`},
+		{"thumb_offset_with_cover_media_id", `{"kind":"reel","media":[{"staged_media_id":"sm_vid_30s"}],"cover_media_id":"sm_jpg","thumb_offset":500}`},
+		{"sponsors_without_paid_partnership", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"branded_content_sponsor_ids":["111"]}`},
+		{"sponsors_max_3", `{"kind":"image","media":[{"staged_media_id":"sm_jpg"}],"is_paid_partnership":true,"branded_content_sponsor_ids":["1","2","3"]}`},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := tools.ParseIGPublish(json.RawMessage(tc.raw), lookup)
+			de, ok := errs.As(err)
+			if !ok || de.Code != errs.CodeInvalidArgument {
+				t.Fatalf("case %s: err = %v, want *errs.Error(invalid_argument)", tc.name, err)
+			}
+		})
+	}
+
+	t.Run("user_tags_max_20_ok_21_fail", func(t *testing.T) {
+		makeTags := func(n int) []map[string]any {
+			out := make([]map[string]any, n)
+			for i := 0; i < n; i++ {
+				out[i] = map[string]any{"username": fmt.Sprintf("user_%d", i), "x": 0.5, "y": 0.5}
+			}
+			return out
+		}
+		okRaw, _ := json.Marshal(map[string]any{
+			"kind":      "image",
+			"media":     []map[string]any{{"staged_media_id": "sm_jpg"}},
+			"user_tags": makeTags(20),
+		})
+		if _, err := tools.ParseIGPublish(okRaw, lookup); err != nil {
+			t.Fatalf("20 user_tags failed: %v", err)
+		}
+		badRaw, _ := json.Marshal(map[string]any{
+			"kind":      "image",
+			"media":     []map[string]any{{"staged_media_id": "sm_jpg"}},
+			"user_tags": makeTags(21),
+		})
+		_, err := tools.ParseIGPublish(badRaw, lookup)
+		de, ok := errs.As(err)
+		if !ok || de.Code != errs.CodeInvalidArgument {
+			t.Fatalf("21 user_tags err = %v, want invalid_argument", err)
+		}
+	})
+}

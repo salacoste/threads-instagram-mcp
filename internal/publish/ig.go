@@ -288,6 +288,21 @@ func (e *Executor) publishIGContainer(
 	return e.db.Operations().Get(ctx, op.ID)
 }
 
+func toIGUserTags(tags []domain.IGUserTag) []instagram.UserTag {
+	if len(tags) == 0 {
+		return nil
+	}
+	out := make([]instagram.UserTag, len(tags))
+	for i, t := range tags {
+		out[i] = instagram.UserTag{
+			Username: t.Username,
+			X:        t.X,
+			Y:        t.Y,
+		}
+	}
+	return out
+}
+
 func (e *Executor) createIGParentContainer(
 	ctx context.Context,
 	pub instagram.Publisher,
@@ -303,11 +318,21 @@ func (e *Executor) createIGParentContainer(
 			bad := errs.InvalidArgument("media", "image publish requires exactly 1 media item")
 			return "", nil, opErrorFromErr(bad), bad
 		}
+		altText := intent.AltText
+		if altText == "" {
+			altText = resolvedMedia[0].AltText
+		}
 		spec := instagram.ContainerSpec{
-			MediaType: "IMAGE",
-			ImageURL:  resolvedMedia[0].URL,
-			Caption:   intent.Caption,
-			AltText:   intent.AltText,
+			MediaType:                "IMAGE",
+			ImageURL:                 resolvedMedia[0].URL,
+			Caption:                  intent.Caption,
+			AltText:                  altText,
+			Collaborators:            intent.Collaborators,
+			UserTags:                 toIGUserTags(intent.UserTags),
+			LocationID:               intent.LocationID,
+			IsAIGenerated:            intent.IsAIGenerated,
+			IsPaidPartnership:        intent.IsPaidPartnership,
+			BrandedContentSponsorIDs: intent.BrandedContentSponsorIDs,
 		}
 		parentID, err = pub.CreateContainer(ctx, spec)
 		if err != nil {
@@ -326,13 +351,25 @@ func (e *Executor) createIGParentContainer(
 			shareToFeed = *intent.ShareToFeed
 		}
 		spec := instagram.ContainerSpec{
-			MediaType:   "REELS",
-			VideoURL:    resolvedMedia[0].URL,
-			Caption:     intent.Caption,
-			ShareToFeed: &shareToFeed,
+			MediaType:                "REELS",
+			VideoURL:                 resolvedMedia[0].URL,
+			Caption:                  intent.Caption,
+			ShareToFeed:              &shareToFeed,
+			Collaborators:            intent.Collaborators,
+			LocationID:               intent.LocationID,
+			IsAIGenerated:            intent.IsAIGenerated,
+			IsPaidPartnership:        intent.IsPaidPartnership,
+			BrandedContentSponsorIDs: intent.BrandedContentSponsorIDs,
+		}
+		if intent.IGKind == domain.IGKindReel && intent.TrialParams != nil {
+			spec.TrialParams = &instagram.TrialParams{
+				GraduationStrategy: intent.TrialParams.GraduationStrategy,
+			}
 		}
 		if resolvedCover != nil {
 			spec.CoverURL = resolvedCover.URL
+		} else if intent.ThumbOffset != nil {
+			spec.ThumbOffset = intent.ThumbOffset
 		}
 		parentID, err = pub.CreateContainer(ctx, spec)
 		if err != nil {
@@ -351,7 +388,11 @@ func (e *Executor) createIGParentContainer(
 			return "", nil, opErrorFromErr(bad), bad
 		}
 		spec := instagram.ContainerSpec{
-			MediaType: "STORIES",
+			MediaType:                "STORIES",
+			LocationID:               intent.LocationID,
+			IsAIGenerated:            intent.IsAIGenerated,
+			IsPaidPartnership:        intent.IsPaidPartnership,
+			BrandedContentSponsorIDs: intent.BrandedContentSponsorIDs,
 		}
 		if resolvedMedia[0].Kind == domain.MediaKindVideo {
 			spec.VideoURL = resolvedMedia[0].URL
@@ -372,16 +413,26 @@ func (e *Executor) createIGParentContainer(
 		}
 		childIDs = make([]string, 0, len(resolvedMedia))
 		for idx, item := range resolvedMedia {
+			// Carousel child containers carry ONLY per-slide image metadata (alt_text, user_tags),
+			// never parent-level flags (collaborators, location_id, is_ai_generated, is_paid_partnership, branded_content_sponsor_ids).
 			childSpec := instagram.ContainerSpec{
 				MediaType:      "IMAGE",
 				ImageURL:       item.URL,
-				AltText:        item.AltText,
 				IsCarouselItem: true,
 			}
 			if item.Kind == domain.MediaKindVideo {
 				childSpec.MediaType = "VIDEO"
 				childSpec.ImageURL = ""
 				childSpec.VideoURL = item.URL
+			} else {
+				alt := item.AltText
+				if alt == "" && intent.ItemAltTexts != nil {
+					alt = intent.ItemAltTexts[idx]
+				}
+				childSpec.AltText = alt
+				if intent.ItemUserTags != nil {
+					childSpec.UserTags = toIGUserTags(intent.ItemUserTags[idx])
+				}
 			}
 			cid, cErr := pub.CreateContainer(ctx, childSpec)
 			if cErr != nil {
@@ -405,10 +456,17 @@ func (e *Executor) createIGParentContainer(
 			}
 		}
 
+		// Parent carousel container carries parent-only fields (collaborators, location_id,
+		// is_ai_generated, is_paid_partnership, branded_content_sponsor_ids).
 		parentSpec := instagram.ContainerSpec{
-			MediaType: "CAROUSEL",
-			Children:  childIDs,
-			Caption:   intent.Caption,
+			MediaType:                "CAROUSEL",
+			Children:                 childIDs,
+			Caption:                  intent.Caption,
+			Collaborators:            intent.Collaborators,
+			LocationID:               intent.LocationID,
+			IsAIGenerated:            intent.IsAIGenerated,
+			IsPaidPartnership:        intent.IsPaidPartnership,
+			BrandedContentSponsorIDs: intent.BrandedContentSponsorIDs,
 		}
 		parentID, err = pub.CreateContainer(ctx, parentSpec)
 		if err != nil {

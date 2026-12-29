@@ -335,6 +335,46 @@ func (c *HTTPClient) CreateContainer(ctx context.Context, s ContainerSpec) (stri
 	if s.ShareToFeed != nil {
 		form.Set("share_to_feed", strconv.FormatBool(*s.ShareToFeed))
 	}
+	if s.TrialParams != nil {
+		b, err := json.Marshal(s.TrialParams)
+		if err != nil {
+			return "", fmt.Errorf("instagram: marshal trial_params: %w", err)
+		}
+		form.Set("trial_params", string(b))
+	}
+	if len(s.Collaborators) > 0 {
+		b, err := json.Marshal(s.Collaborators)
+		if err != nil {
+			return "", fmt.Errorf("instagram: marshal collaborators: %w", err)
+		}
+		form.Set("collaborators", string(b))
+	}
+	if len(s.UserTags) > 0 {
+		b, err := json.Marshal(s.UserTags)
+		if err != nil {
+			return "", fmt.Errorf("instagram: marshal user_tags: %w", err)
+		}
+		form.Set("user_tags", string(b))
+	}
+	if loc := strings.TrimSpace(s.LocationID); loc != "" {
+		form.Set("location_id", loc)
+	}
+	if s.ThumbOffset != nil {
+		form.Set("thumb_offset", strconv.Itoa(*s.ThumbOffset))
+	}
+	if s.IsAIGenerated {
+		form.Set("is_ai_generated", "true")
+	}
+	if s.IsPaidPartnership {
+		form.Set("is_paid_partnership", "true")
+	}
+	if len(s.BrandedContentSponsorIDs) > 0 {
+		b, err := json.Marshal(s.BrandedContentSponsorIDs)
+		if err != nil {
+			return "", fmt.Errorf("instagram: marshal branded_content_sponsor_ids: %w", err)
+		}
+		form.Set("branded_content_sponsor_ids", string(b))
+	}
 
 	var resp struct {
 		ID string `json:"id"`

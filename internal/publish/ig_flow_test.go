@@ -897,3 +897,157 @@ func TestFlow_IGPublishImage_CrashAfterPublishing(t *testing.T) {
 		}
 	})
 }
+
+func TestFlow_IGPublishImage_CreatorParityFields(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newIGTestEnv(t, igEnvOpts{})
+		var createForm map[string]string
+		e.mf.Faults().Add(metafake.Fault{
+			Endpoint: "ig_media_create",
+			OnRequest: func(req metafake.Request) {
+				createForm = map[string]string{
+					"collaborators":               req.Form.Get("collaborators"),
+					"user_tags":                   req.Form.Get("user_tags"),
+					"location_id":                 req.Form.Get("location_id"),
+					"is_ai_generated":             req.Form.Get("is_ai_generated"),
+					"is_paid_partnership":         req.Form.Get("is_paid_partnership"),
+					"branded_content_sponsor_ids": req.Form.Get("branded_content_sponsor_ids"),
+				}
+			},
+		})
+
+		_, approval := prepareAndApproveIG(t, e, domain.IGPostIntent{
+			IGKind:                   domain.IGKindImage,
+			Caption:                  "sponsored photo",
+			Items:                    []domain.MediaRef{{URL: "https://media.example.invalid/pic.jpg", Kind: domain.MediaKindImage}},
+			Collaborators:            []string{"alice", "bob"},
+			UserTags:                 []domain.IGUserTag{{Username: "alice", X: 0.25, Y: 0.75}},
+			LocationID:               "987654",
+			IsAIGenerated:            true,
+			IsPaidPartnership:        true,
+			BrandedContentSponsorIDs: []string{"555"},
+		})
+
+		op, err := e.exec.Execute(context.Background(), approval)
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if op.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED", op.Phase)
+		}
+		if createForm["collaborators"] != `["alice","bob"]` {
+			t.Errorf("collaborators = %q, want [\"alice\",\"bob\"]", createForm["collaborators"])
+		}
+		if createForm["user_tags"] != `[{"username":"alice","x":0.25,"y":0.75}]` {
+			t.Errorf("user_tags = %q", createForm["user_tags"])
+		}
+		if createForm["location_id"] != "987654" {
+			t.Errorf("location_id = %q, want 987654", createForm["location_id"])
+		}
+		if createForm["is_ai_generated"] != "true" {
+			t.Errorf("is_ai_generated = %q, want true", createForm["is_ai_generated"])
+		}
+		if createForm["is_paid_partnership"] != "true" {
+			t.Errorf("is_paid_partnership = %q, want true", createForm["is_paid_partnership"])
+		}
+		if createForm["branded_content_sponsor_ids"] != `["555"]` {
+			t.Errorf("branded_content_sponsor_ids = %q, want [\"555\"]", createForm["branded_content_sponsor_ids"])
+		}
+	})
+}
+
+func TestFlow_IGPublishCarousel_ParentVsChildPlacement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newIGTestEnv(t, igEnvOpts{})
+
+		type formSnap struct {
+			isChild                  bool
+			mediaType                string
+			altText                  string
+			userTags                 string
+			collaborators            string
+			locationID               string
+			isAIGenerated            string
+			isPaidPartnership        string
+			brandedContentSponsorIDs string
+		}
+		var snaps []formSnap
+		e.mf.Faults().Add(metafake.Fault{
+			Endpoint: "ig_media_create",
+			OnRequest: func(req metafake.Request) {
+				snaps = append(snaps, formSnap{
+					isChild:                  req.Form.Get("is_carousel_item") == "true",
+					mediaType:                req.Form.Get("media_type"),
+					altText:                  req.Form.Get("alt_text"),
+					userTags:                 req.Form.Get("user_tags"),
+					collaborators:            req.Form.Get("collaborators"),
+					locationID:               req.Form.Get("location_id"),
+					isAIGenerated:            req.Form.Get("is_ai_generated"),
+					isPaidPartnership:        req.Form.Get("is_paid_partnership"),
+					brandedContentSponsorIDs: req.Form.Get("branded_content_sponsor_ids"),
+				})
+			},
+		})
+
+		_, approval := prepareAndApproveIG(t, e, domain.IGPostIntent{
+			IGKind:  domain.IGKindCarousel,
+			Caption: "parent carousel",
+			Items: []domain.MediaRef{
+				{URL: "https://media.example.invalid/slide1.jpg", Kind: domain.MediaKindImage, AltText: "slide 1 alt"},
+				{URL: "https://media.example.invalid/slide2.mp4", Kind: domain.MediaKindVideo},
+			},
+			ItemUserTags: map[int][]domain.IGUserTag{
+				0: {{Username: "tagged_user", X: 0.4, Y: 0.6}},
+			},
+			Collaborators:            []string{"collab_user"},
+			LocationID:               "loc_42",
+			IsAIGenerated:            true,
+			IsPaidPartnership:        true,
+			BrandedContentSponsorIDs: []string{"sp_1"},
+		})
+
+		op, err := e.exec.Execute(context.Background(), approval)
+		if err != nil {
+			t.Fatalf("Execute(carousel placement): %v", err)
+		}
+		if op.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED", op.Phase)
+		}
+		if len(snaps) != 3 {
+			t.Fatalf("captured %d create requests, want 3 (2 children + 1 parent)", len(snaps))
+		}
+
+		// Child 0 (image): has alt_text and user_tags, NO parent-only flags.
+		c0 := snaps[0]
+		if !c0.isChild || c0.mediaType != "IMAGE" {
+			t.Errorf("child 0 = %+v", c0)
+		}
+		if c0.altText != "slide 1 alt" || c0.userTags != `[{"username":"tagged_user","x":0.4,"y":0.6}]` {
+			t.Errorf("child 0 alt/tags = (%q, %q)", c0.altText, c0.userTags)
+		}
+		if c0.collaborators != "" || c0.locationID != "" || c0.isAIGenerated != "" || c0.isPaidPartnership != "" || c0.brandedContentSponsorIDs != "" {
+			t.Errorf("child 0 leaked parent-only fields: %+v", c0)
+		}
+
+		// Child 1 (video): NO alt_text, NO user_tags, NO parent-only flags.
+		c1 := snaps[1]
+		if !c1.isChild || c1.mediaType != "VIDEO" {
+			t.Errorf("child 1 = %+v", c1)
+		}
+		if c1.altText != "" || c1.userTags != "" || c1.collaborators != "" || c1.locationID != "" || c1.isAIGenerated != "" || c1.isPaidPartnership != "" || c1.brandedContentSponsorIDs != "" {
+			t.Errorf("child 1 leaked fields: %+v", c1)
+		}
+
+		// Parent CAROUSEL: has parent-only flags, NO alt_text or user_tags.
+		p := snaps[2]
+		if p.isChild || p.mediaType != "CAROUSEL" {
+			t.Errorf("parent = %+v", p)
+		}
+		if p.altText != "" || p.userTags != "" {
+			t.Errorf("parent leaked child-only fields: alt=%q user_tags=%q", p.altText, p.userTags)
+		}
+		if p.collaborators != `["collab_user"]` || p.locationID != "loc_42" || p.isAIGenerated != "true" || p.isPaidPartnership != "true" || p.brandedContentSponsorIDs != `["sp_1"]` {
+			t.Errorf("parent missing expected fields: %+v", p)
+		}
+	})
+}

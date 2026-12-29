@@ -1,0 +1,11 @@
+{
+  "_origin": "synthesized",
+  "_source": "STORY-21-01 / EPIC-16 owner decision (2026-12-29); https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+  "_redacted": true,
+  "_endpoint": "ig_media_create",
+  "_status": 200,
+  "_note": "Synthesized IG POST /{ig-user-id}/media response for a Trial Reel container creation (media_type=REELS with trial_params).",
+  "body": {
+    "id": "17889000000000101"
+  }
+}

@@ -103,18 +103,38 @@ type PublishingLimit struct {
 	FetchedAt time.Time
 }
 
+// TrialParams specifies Trial Reels graduation_strategy for POST /{v}/{ig-user-id}/media (STORY-21-01).
+type TrialParams struct {
+	GraduationStrategy string `json:"graduation_strategy"`
+}
+
+// UserTag specifies a user tag serialized as JSON on POST /{v}/{ig-user-id}/media (STORY-21-01).
+type UserTag struct {
+	Username string  `json:"username"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+}
+
 // ContainerSpec specifies the form parameters for POST /{v}/{ig-user-id}/media
-// (STORY-16-06, STORY-16-07).
+// (STORY-16-06, STORY-16-07, STORY-21-01).
 type ContainerSpec struct {
-	MediaType      string
-	ImageURL       string
-	VideoURL       string
-	Caption        string
-	AltText        string
-	CoverURL       string
-	IsCarouselItem bool
-	Children       []string
-	ShareToFeed    *bool
+	MediaType                string
+	ImageURL                 string
+	VideoURL                 string
+	Caption                  string
+	AltText                  string
+	CoverURL                 string
+	IsCarouselItem           bool
+	Children                 []string
+	ShareToFeed              *bool
+	TrialParams              *TrialParams
+	Collaborators            []string
+	UserTags                 []UserTag
+	LocationID               string
+	ThumbOffset              *int
+	IsAIGenerated            bool
+	IsPaidPartnership        bool
+	BrandedContentSponsorIDs []string
 }
 
 // ContainerStatus is the Meta container processing status_code returned by

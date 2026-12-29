@@ -2,7 +2,10 @@ package publish_test
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -468,6 +471,277 @@ func TestFlow_IGDMSend_MetaWindowErrorNoRetry(t *testing.T) {
 		}
 		if gotCalls := countIGDMSendCalls(e.mf); gotCalls != 1 {
 			t.Errorf("ig_dm_send calls = %d, want 1 (no retry)", gotCalls)
+		}
+	})
+}
+
+// STORY-30-01: SSRF guard on media_attachment.url
+func TestValidateIGDMMediaURL_SSRFBlocked(t *testing.T) {
+	ctx := context.Background()
+	blocked := []struct {
+		name string
+		url  string
+	}{
+		{"http-loopback", "http://127.0.0.1/secret.png"},
+		{"https-loopback", "https://127.0.0.1/secret.png"},
+		{"aws-metadata", "https://169.254.169.254/latest/meta-data/"},
+		{"rfc1918-10", "https://10.0.0.1/internal.jpg"},
+		{"localhost", "https://localhost/media.mp4"},
+		{"sub-localhost", "https://api.localhost/media.mp4"},
+	}
+
+	for _, tc := range blocked {
+		t.Run(tc.name, func(t *testing.T) {
+			err := publish.ValidateIGDMMediaURL(ctx, tc.url)
+			if err == nil {
+				t.Fatalf("expected SSRF block for %q, got nil", tc.url)
+			}
+			de, ok := errs.As(err)
+			if !ok || (de.Code != errs.CodePolicyViolation && de.Code != errs.CodeInvalidArgument) {
+				t.Fatalf("err = %v, want policy_violation or invalid_argument", err)
+			}
+		})
+	}
+
+	t.Run("public-https-ip-allowed", func(t *testing.T) {
+		if err := publish.ValidateIGDMMediaURL(ctx, "https://93.184.216.34/photo.jpg"); err != nil {
+			t.Fatalf("expected public IP URL to pass, got %v", err)
+		}
+	})
+}
+
+type richDMInterceptTransport struct {
+	base    http.RoundTripper
+	onCall  func(r *http.Request, body []byte) (*http.Response, bool)
+}
+
+func (tr *richDMInterceptTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	var body []byte
+	if r.Body != nil {
+		body, _ = io.ReadAll(r.Body)
+		r.Body = io.NopCloser(strings.NewReader(string(body)))
+	}
+	if tr.onCall != nil {
+		if resp, handled := tr.onCall(r, body); handled {
+			return resp, nil
+		}
+	}
+	return tr.base.RoundTrip(r)
+}
+
+// STORY-30-01: ExecuteIGDMRichSend SSRF block, rich payload, and ExecuteIGDMSetProfile.
+func TestFlow_IGDMRichSend_AndSetProfile(t *testing.T) {
+	t.Run("ssrf-blocked-before-send-zero-meta-calls", func(t *testing.T) {
+		e := newIGDMTestEnv(t, igDMEnvOpts{seed: "ig-dm-user-wrote-1h-ago"})
+
+		for _, badURL := range []string{
+			"http://127.0.0.1/img.jpg",
+			"https://169.254.169.254/latest/meta-data/",
+			"https://10.0.0.5/private.png",
+		} {
+			_, approval := prepareAndApproveIGIntent(t, e, domain.IGDMRichSendIntent{
+				AccountID:      domain.AccountID(e.acct.ID),
+				ThreadID:       metafake.IGDMConversationID,
+				RecipientIGSID: metafake.IGDMUserID,
+				MediaAttachment: &domain.IGDMMediaAttachment{
+					Type: "image",
+					URL:  badURL,
+				},
+			})
+
+			op, err := e.exec.ExecuteIGDMRichSend(context.Background(), approval)
+			if err == nil {
+				t.Fatalf("expected SSRF error for %q, got nil", badURL)
+			}
+			de, ok := errs.As(err)
+			if !ok || de.Code != errs.CodePolicyViolation {
+				t.Fatalf("err for %q = %v, want policy_violation", badURL, err)
+			}
+			if op.Phase != domain.FAILED {
+				t.Errorf("phase for %q = %s, want FAILED", badURL, op.Phase)
+			}
+		}
+
+		if gotCalls := countIGDMSendCalls(e.mf); gotCalls != 0 {
+			t.Errorf("ig_dm_send calls = %d, want 0", gotCalls)
+		}
+	})
+
+	t.Run("rich-send-quick-replies-and-media-attachment-published", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			e := newIGDMTestEnv(t, igDMEnvOpts{seed: "ig-dm-user-wrote-1h-ago"})
+
+			var capturedBody map[string]any
+			sendCalls := 0
+			intercept := &richDMInterceptTransport{
+				base: e.mf.RoundTripper(),
+				onCall: func(r *http.Request, body []byte) (*http.Response, bool) {
+					if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/messages") {
+						sendCalls++
+						_ = json.Unmarshal(body, &capturedBody)
+						return &http.Response{
+							StatusCode: http.StatusOK,
+							Header:     http.Header{"Content-Type": []string{"application/json"}},
+							Body:       io.NopCloser(strings.NewReader(`{"recipient_id":"igsid_1","message_id":"mid_rich_ok"}`)),
+						}, true
+					}
+					return nil, false
+				},
+			}
+			prof, _ := instagram.ProfileFor(domain.AuthUnified)
+			e.exec.WithInstagramClientFactory(func(_ context.Context, _ string) (instagram.Client, error) {
+				return instagram.NewClient(instagram.ClientConfig{
+					Doer:     &http.Client{Transport: intercept},
+					Profile:  prof,
+					Token:    metafake.IGUnifiedToken,
+					IGUserID: metafake.IGBusinessAccountID,
+				}), nil
+			})
+
+			_, approval := prepareAndApproveIGIntent(t, e, domain.IGDMRichSendIntent{
+				AccountID:      domain.AccountID(e.acct.ID),
+				ThreadID:       metafake.IGDMConversationID,
+				RecipientIGSID: metafake.IGDMUserID,
+				Text:           "Pick one",
+				ReplyToMID:     "mid_prev_1",
+				QuickReplies: []domain.IGDMQuickReply{
+					{Title: "Option A", Payload: "OPT_A"},
+				},
+				MediaAttachment: &domain.IGDMMediaAttachment{
+					Type: "image",
+					URL:  "https://93.184.216.34/pic.jpg",
+				},
+			})
+
+			op, err := e.exec.ExecuteIGDMRichSend(context.Background(), approval)
+			if err != nil {
+				t.Fatalf("ExecuteIGDMRichSend: %v", err)
+			}
+			if op.Phase != domain.PUBLISHED || op.MediaID != "mid_rich_ok" {
+				t.Fatalf("op = phase:%s media_id:%s, want PUBLISHED / mid_rich_ok", op.Phase, op.MediaID)
+			}
+			if sendCalls != 1 {
+				t.Fatalf("sendCalls = %d, want 1", sendCalls)
+			}
+			msg, _ := capturedBody["message"].(map[string]any)
+			if msg["text"] != "Pick one" {
+				t.Errorf("message.text = %v, want Pick one", msg["text"])
+			}
+			if _, ok := msg["quick_replies"]; !ok {
+				t.Errorf("missing quick_replies in body: %+v", capturedBody)
+			}
+			if _, ok := msg["attachment"]; !ok {
+				t.Errorf("missing attachment in body: %+v", capturedBody)
+			}
+		})
+	})
+
+	t.Run("rich-send-reaction-without-text-published", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			e := newIGDMTestEnv(t, igDMEnvOpts{seed: "ig-dm-user-wrote-1h-ago"})
+
+			var capturedBody map[string]any
+			intercept := &richDMInterceptTransport{
+				base: e.mf.RoundTripper(),
+				onCall: func(r *http.Request, body []byte) (*http.Response, bool) {
+					if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/messages") {
+						_ = json.Unmarshal(body, &capturedBody)
+						return &http.Response{
+							StatusCode: http.StatusOK,
+							Header:     http.Header{"Content-Type": []string{"application/json"}},
+							Body:       io.NopCloser(strings.NewReader(`{"recipient_id":"igsid_1"}`)),
+						}, true
+					}
+					return nil, false
+				},
+			}
+			prof, _ := instagram.ProfileFor(domain.AuthUnified)
+			e.exec.WithInstagramClientFactory(func(_ context.Context, _ string) (instagram.Client, error) {
+				return instagram.NewClient(instagram.ClientConfig{
+					Doer:     &http.Client{Transport: intercept},
+					Profile:  prof,
+					Token:    metafake.IGUnifiedToken,
+					IGUserID: metafake.IGBusinessAccountID,
+				}), nil
+			})
+
+			_, approval := prepareAndApproveIGIntent(t, e, domain.IGDMRichSendIntent{
+				AccountID:      domain.AccountID(e.acct.ID),
+				ThreadID:       metafake.IGDMConversationID,
+				RecipientIGSID: metafake.IGDMUserID,
+				Reaction: &domain.IGDMReaction{
+					Action: "react",
+					MID:    "mid_target_1",
+					Emoji:  "❤️",
+				},
+			})
+
+			op, err := e.exec.ExecuteIGDMRichSend(context.Background(), approval)
+			if err != nil {
+				t.Fatalf("ExecuteIGDMRichSend(reaction): %v", err)
+			}
+			if op.Phase != domain.PUBLISHED {
+				t.Fatalf("phase = %s, want PUBLISHED", op.Phase)
+			}
+			if capturedBody["sender_action"] != "react" {
+				t.Errorf("sender_action = %v, want react", capturedBody["sender_action"])
+			}
+		})
+	})
+
+	t.Run("set-profile-post-and-delete-published", func(t *testing.T) {
+		e := newIGDMTestEnv(t, igDMEnvOpts{seed: "ig-dm-user-wrote-1h-ago"})
+
+		var postCalls, deleteCalls int
+		intercept := &richDMInterceptTransport{
+			base: e.mf.RoundTripper(),
+			onCall: func(r *http.Request, _ []byte) (*http.Response, bool) {
+				if strings.HasSuffix(r.URL.Path, "/messenger_profile") {
+					switch r.Method {
+					case http.MethodPost:
+						postCalls++
+					case http.MethodDelete:
+						deleteCalls++
+					}
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"result":"success"}`)),
+					}, true
+				}
+				return nil, false
+			},
+		}
+		prof, _ := instagram.ProfileFor(domain.AuthUnified)
+		e.exec.WithInstagramClientFactory(func(_ context.Context, _ string) (instagram.Client, error) {
+			return instagram.NewClient(instagram.ClientConfig{
+				Doer:     &http.Client{Transport: intercept},
+				Profile:  prof,
+				Token:    metafake.IGUnifiedToken,
+				IGUserID: metafake.IGBusinessAccountID,
+			}), nil
+		})
+
+		_, approval := prepareAndApproveIGIntent(t, e, domain.IGDMSetProfileIntent{
+			AccountID: domain.AccountID(e.acct.ID),
+			IceBreakers: []domain.IGDMIceBreaker{
+				{Question: "Hours?", Payload: "HOURS"},
+			},
+			PersistentMenu: []domain.IGDMPersistentMenuItem{
+				{Type: "web_url", Title: "Website", URL: "https://example.com"},
+			},
+			Clear: []string{"ice_breakers"},
+		})
+
+		op, err := e.exec.ExecuteIGDMSetProfile(context.Background(), approval)
+		if err != nil {
+			t.Fatalf("ExecuteIGDMSetProfile: %v", err)
+		}
+		if op.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED (err=%s)", op.Phase, op.ErrorJSON)
+		}
+		if postCalls != 1 || deleteCalls != 1 {
+			t.Errorf("messenger_profile calls: post=%d delete=%d, want 1 and 1", postCalls, deleteCalls)
 		}
 	})
 }

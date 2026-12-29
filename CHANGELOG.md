@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-30
+
+### Added & Changed
+- **Studio-Grade PNG Visual Suite (`site/` & `README*.md`)**: Replaced SVG social previews with real PNG `og:image` / `twitter:image` (`1200×630` `og-card.png` + `og:image:type`), added `README.md` / `README.ru.md` hero banner (`docs/assets/hero-banner.png`), wired 4 localized editorial diagrams (`creator-os-showcase.png`, `safety-fsm-architecture.png`, `context-economics.png`, `deployment-modes.png`) across EN/RU/ES/PT GitHub Pages, and published `icon-512.png` + `1024×1024` Meta App icon.
+- **Meta App Review Live Legal Pages (`site/legal/`)**: Published hosted Privacy Policy (`/legal/privacy/`) and Data Deletion Instructions (`/legal/data-deletion/`) on GitHub Pages.
+- **MCP Directory Discovery Configs**: Added `glama.json` and `smithery.yaml` registry discovery manifests.
+- **macOS Apple Silicon Homebrew Cask Quarantine Fix**: Added `xattr -dr com.apple.quarantine` post-install hook in `.goreleaser.yaml` for unsigned macOS cask binaries.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added

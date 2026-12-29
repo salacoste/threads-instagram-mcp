@@ -1213,6 +1213,49 @@ code {
   color: var(--tk-color-text-secondary);
 }
 
+/* ---------------------------------------------------------------------------
+ * Editorial visual showcase diagrams
+ * ------------------------------------------------------------------------ */
+
+.visual-showcase {
+  margin: var(--tk-space-40) 0 0;
+  padding: var(--tk-space-16);
+  background: var(--tk-color-surface-base);
+  border: 1px solid var(--tk-color-border-default);
+  border-radius: var(--tk-radius-lg);
+  box-shadow: var(--tk-shadow-default);
+}
+
+.section__lead + .visual-showcase {
+  margin-top: 0;
+}
+
+.visual-showcase + .catalog-controls {
+  margin-top: var(--tk-space-32);
+}
+
+:root[data-theme="dark"] .visual-showcase {
+  background: var(--tk-color-surface-muted);
+  border-color: var(--tk-color-border-strong);
+}
+
+.visual-showcase img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--tk-radius-md);
+  background: var(--tk-color-white);
+}
+
+.visual-showcase figcaption {
+  margin-top: var(--tk-space-12);
+  padding-inline: var(--tk-space-4);
+  font-size: var(--tk-text-body-s-size);
+  line-height: var(--tk-text-body-s-leading);
+  color: var(--tk-color-text-secondary);
+  text-align: center;
+}
+
 .docs-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

@@ -322,3 +322,522 @@ func TestLoad_SchedulerMissedGraceMinutes(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_AnalyticsSnapshotIntervalHours(t *testing.T) {
+	const envInterval = "THREADS_INSTAGRAM_MCP_ANALYTICS_SNAPSHOT_INTERVAL_HOURS"
+
+	cases := []struct {
+		name         string
+		src          config.Sources
+		wantInterval int
+		wantKey      string
+	}{
+		{
+			name:         "default-0-manual-only",
+			src:          config.Sources{},
+			wantInterval: 0,
+		},
+		{
+			name:         "yaml-override",
+			src:          config.Sources{File: []byte("analytics:\n  snapshot_interval_hours: 24\n")},
+			wantInterval: 24,
+		},
+		{
+			name: "env-beats-yaml",
+			src: config.Sources{
+				File: []byte("analytics:\n  snapshot_interval_hours: 24\n"),
+				Env:  map[string]string{envInterval: "12"},
+			},
+			wantInterval: 12,
+		},
+		{
+			name: "flag-equals-beats-env",
+			src: config.Sources{
+				File: []byte("analytics:\n  snapshot_interval_hours: 24\n"),
+				Env:  map[string]string{envInterval: "12"},
+				Args: []string{"--analytics-snapshot-interval-hours=6"},
+			},
+			wantInterval: 6,
+		},
+		{
+			name: "flag-space-value",
+			src: config.Sources{
+				Args: []string{"--analytics-snapshot-interval-hours", "48"},
+			},
+			wantInterval: 48,
+		},
+		{
+			name:         "min-boundary-0",
+			src:          config.Sources{Args: []string{"--analytics-snapshot-interval-hours=0"}},
+			wantInterval: 0,
+		},
+		{
+			name:         "min-active-boundary-1",
+			src:          config.Sources{Args: []string{"--analytics-snapshot-interval-hours=1"}},
+			wantInterval: 1,
+		},
+		{
+			name:         "max-boundary-168",
+			src:          config.Sources{Args: []string{"--analytics-snapshot-interval-hours=168"}},
+			wantInterval: 168,
+		},
+		{
+			name:    "reject-negative-yaml",
+			src:     config.Sources{File: []byte("analytics:\n  snapshot_interval_hours: -1\n")},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-negative-env",
+			src:     config.Sources{Env: map[string]string{envInterval: "-6"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-above-max-flag",
+			src:     config.Sources{Args: []string{"--analytics-snapshot-interval-hours=169"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-non-int-yaml",
+			src:     config.Sources{File: []byte("analytics:\n  snapshot_interval_hours: daily\n")},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-non-int-env",
+			src:     config.Sources{Env: map[string]string{envInterval: "abc"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-non-int-flag",
+			src:     config.Sources{Args: []string{"--analytics-snapshot-interval-hours=abc"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-missing-flag-value",
+			src:     config.Sources{Args: []string{"--analytics-snapshot-interval-hours"}},
+			wantKey: "analytics.snapshot_interval_hours",
+		},
+		{
+			name:    "reject-unknown-analytics-subkey",
+			src:     config.Sources{File: []byte("analytics:\n  unknown_key: 1\n")},
+			wantKey: "analytics.unknown_key",
+		},
+		{
+			name:    "reject-non-mapping-analytics",
+			src:     config.Sources{File: []byte("analytics: 24\n")},
+			wantKey: "analytics",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := config.Load(tc.src)
+			if tc.wantKey == "" {
+				if err != nil {
+					t.Fatalf("Load() = %v, want nil", err)
+				}
+				if got.Analytics.SnapshotIntervalHours != tc.wantInterval {
+					t.Errorf("Analytics.SnapshotIntervalHours = %d, want %d", got.Analytics.SnapshotIntervalHours, tc.wantInterval)
+				}
+				return
+			}
+			var ke *config.KeyError
+			if !errors.As(err, &ke) {
+				t.Fatalf("Load() error = %v (%T), want *config.KeyError", err, err)
+			}
+			if ke.Key != tc.wantKey {
+				t.Errorf("KeyError.Key = %q, want %q", ke.Key, tc.wantKey)
+			}
+			if ke.Hint == "" {
+				t.Error("KeyError.Hint is empty")
+			}
+		})
+	}
+}
+
+func TestLoad_ToolsProfileAndConflict(t *testing.T) {
+	const envTools = "THREADS_INSTAGRAM_MCP_TOOLS"
+
+	cases := []struct {
+		name         string
+		src          config.Sources
+		wantTools    string
+		wantReadOnly bool
+		wantKey      string
+	}{
+		{
+			name:      "default-unset-no-conflict",
+			src:       config.Sources{},
+			wantTools: "",
+		},
+		{
+			name:      "profile-threads-flag",
+			src:       config.Sources{Args: []string{"--tools=threads"}},
+			wantTools: "threads",
+		},
+		{
+			name:      "profile-instagram-space-flag",
+			src:       config.Sources{Args: []string{"--tools", "instagram"}},
+			wantTools: "instagram",
+		},
+		{
+			name:         "profile-read-forces-readonly",
+			src:          config.Sources{Args: []string{"--tools=read"}},
+			wantTools:    "read",
+			wantReadOnly: true,
+		},
+		{
+			name: "profile-read-overrides-explicit-readonly-false",
+			src: config.Sources{
+				File: []byte("tools: read\nreadonly: false\n"),
+				Args: []string{"--readonly=false"},
+			},
+			wantTools:    "read",
+			wantReadOnly: true,
+		},
+		{
+			name:      "profile-creator-env",
+			src:       config.Sources{Env: map[string]string{envTools: "creator"}},
+			wantTools: "creator",
+		},
+		{
+			name:      "profile-all-yaml",
+			src:       config.Sources{File: []byte("tools: all\n")},
+			wantTools: "all",
+		},
+		{
+			name: "precedence-flag-over-env-over-yaml",
+			src: config.Sources{
+				File: []byte("tools: threads\n"),
+				Env:  map[string]string{envTools: "instagram"},
+				Args: []string{"--tools=creator"},
+			},
+			wantTools: "creator",
+		},
+		{
+			name: "precedence-env-over-yaml",
+			src: config.Sources{
+				File: []byte("tools: threads\n"),
+				Env:  map[string]string{envTools: "instagram"},
+			},
+			wantTools: "instagram",
+		},
+		{
+			name:    "unknown-profile-flag",
+			src:     config.Sources{Args: []string{"--tools=bogus"}},
+			wantKey: "tools",
+		},
+		{
+			name:    "unknown-profile-yaml",
+			src:     config.Sources{File: []byte("tools: admin\n")},
+			wantKey: "tools",
+		},
+		{
+			name:    "conflict-flag-tools-and-flag-toolsets",
+			src:     config.Sources{Args: []string{"--tools=creator", "--toolsets=threads.read"}},
+			wantKey: "tools",
+		},
+		{
+			name: "conflict-yaml-tools-and-flag-toolsets",
+			src: config.Sources{
+				File: []byte("tools: creator\n"),
+				Args: []string{"--toolsets=audit"},
+			},
+			wantKey: "tools",
+		},
+		{
+			name: "conflict-env-tools-and-yaml-toolsets",
+			src: config.Sources{
+				File: []byte("toolsets: [threads.read]\n"),
+				Env:  map[string]string{envTools: "threads"},
+			},
+			wantKey: "tools",
+		},
+		{
+			name: "conflict-env-tools-and-env-toolsets",
+			src: config.Sources{
+				Env: map[string]string{
+					envTools:    "all",
+					envToolsets: "threads.read",
+				},
+			},
+			wantKey: "tools",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := config.Load(tc.src)
+			if tc.wantKey == "" {
+				if err != nil {
+					t.Fatalf("Load() = %v, want nil", err)
+				}
+				if got.Tools != tc.wantTools {
+					t.Errorf("Tools = %q, want %q", got.Tools, tc.wantTools)
+				}
+				if got.ReadOnly != tc.wantReadOnly {
+					t.Errorf("ReadOnly = %v, want %v", got.ReadOnly, tc.wantReadOnly)
+				}
+				return
+			}
+			var ke *config.KeyError
+			if !errors.As(err, &ke) {
+				t.Fatalf("Load() error = %v (%T), want *config.KeyError", err, err)
+			}
+			if ke.Key != tc.wantKey {
+				t.Errorf("KeyError.Key = %q, want %q", ke.Key, tc.wantKey)
+			}
+			if ke.Hint == "" {
+				t.Error("KeyError.Hint is empty")
+			}
+		})
+	}
+}
+
+func TestLoad_DryRunAndDisabledActions(t *testing.T) {
+	const (
+		envDryRun          = "THREADS_INSTAGRAM_MCP_DRY_RUN"
+		envDisabledActions = "THREADS_INSTAGRAM_MCP_DISABLED_ACTIONS"
+	)
+
+	cases := []struct {
+		name         string
+		src          config.Sources
+		wantDryRun   bool
+		wantDisabled []string
+		wantKey      string
+	}{
+		{
+			name:       "defaults",
+			src:        config.Sources{},
+			wantDryRun: false,
+		},
+		{
+			name:       "dry-run-bare-flag",
+			src:        config.Sources{Args: []string{"--dry-run"}},
+			wantDryRun: true,
+		},
+		{
+			name: "dry-run-flag-false-beats-env-and-yaml",
+			src: config.Sources{
+				File: []byte("dry_run: true\n"),
+				Env:  map[string]string{envDryRun: "1"},
+				Args: []string{"--dry-run=false"},
+			},
+			wantDryRun: false,
+		},
+		{
+			name:       "dry-run-env-true",
+			src:        config.Sources{Env: map[string]string{envDryRun: "true"}},
+			wantDryRun: true,
+		},
+		{
+			name:       "dry-run-yaml-true",
+			src:        config.Sources{File: []byte("dry_run: true\n")},
+			wantDryRun: true,
+		},
+		{
+			name:    "dry-run-invalid-env",
+			src:     config.Sources{Env: map[string]string{envDryRun: "maybe"}},
+			wantKey: "dry_run",
+		},
+		{
+			name:    "dry-run-invalid-flag",
+			src:     config.Sources{Args: []string{"--dry-run=yes"}},
+			wantKey: "dry_run",
+		},
+		{
+			name: "disabled-actions-yaml-sequence-normalized-deduped",
+			src: config.Sources{
+				File: []byte("policy:\n  disabled_actions:\n    - Threads_Delete_Post\n    - ig_delete_media\n    - \" threads_delete_post \"\n"),
+			},
+			wantDisabled: []string{"threads_delete_post", "ig_delete_media"},
+		},
+		{
+			name: "disabled-actions-yaml-comma-string",
+			src: config.Sources{
+				File: []byte("policy:\n  disabled_actions: \"IG_DM_Send, threads_post\"\n"),
+			},
+			wantDisabled: []string{"ig_dm_send", "threads_post"},
+		},
+		{
+			name: "disabled-actions-env-beats-yaml",
+			src: config.Sources{
+				File: []byte("policy:\n  disabled_actions:\n    - threads_post\n"),
+				Env:  map[string]string{envDisabledActions: "ig_delete_media, IG_DELETE_COMMENT, ig_delete_media"},
+			},
+			wantDisabled: []string{"ig_delete_media", "ig_delete_comment"},
+		},
+		{
+			name: "disabled-actions-flag-beats-env",
+			src: config.Sources{
+				Env:  map[string]string{envDisabledActions: "ig_delete_media"},
+				Args: []string{"--disabled-actions=Threads_Post, ig_publish"},
+			},
+			wantDisabled: []string{"threads_post", "ig_publish"},
+		},
+		{
+			name: "disabled-actions-flag-space-value",
+			src: config.Sources{
+				Args: []string{"--disabled-actions", "threads_delete_post"},
+			},
+			wantDisabled: []string{"threads_delete_post"},
+		},
+		{
+			name:    "disabled-actions-malformed-empty-token-flag",
+			src:     config.Sources{Args: []string{"--disabled-actions=threads_post,,ig_publish"}},
+			wantKey: "policy.disabled_actions",
+		},
+		{
+			name:    "disabled-actions-malformed-empty-element-yaml",
+			src:     config.Sources{File: []byte("policy:\n  disabled_actions:\n    - threads_post\n    - \"   \"\n")},
+			wantKey: "policy.disabled_actions",
+		},
+		{
+			name:    "disabled-actions-missing-flag-value",
+			src:     config.Sources{Args: []string{"--disabled-actions"}},
+			wantKey: "policy.disabled_actions",
+		},
+		{
+			name:    "policy-unknown-subkey",
+			src:     config.Sources{File: []byte("policy:\n  unknown_key: true\n")},
+			wantKey: "policy.unknown_key",
+		},
+		{
+			name:    "policy-non-mapping",
+			src:     config.Sources{File: []byte("policy: strict\n")},
+			wantKey: "policy",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := config.Load(tc.src)
+			if tc.wantKey == "" {
+				if err != nil {
+					t.Fatalf("Load() = %v, want nil", err)
+				}
+				if got.DryRun != tc.wantDryRun {
+					t.Errorf("DryRun = %v, want %v", got.DryRun, tc.wantDryRun)
+				}
+				if !reflect.DeepEqual(got.Policy.DisabledActions, tc.wantDisabled) {
+					t.Errorf("Policy.DisabledActions = %v, want %v", got.Policy.DisabledActions, tc.wantDisabled)
+				}
+				return
+			}
+			var ke *config.KeyError
+			if !errors.As(err, &ke) {
+				t.Fatalf("Load() error = %v (%T), want *config.KeyError", err, err)
+			}
+			if ke.Key != tc.wantKey {
+				t.Errorf("KeyError.Key = %q, want %q", ke.Key, tc.wantKey)
+			}
+			if ke.Hint == "" {
+				t.Error("KeyError.Hint is empty")
+			}
+		})
+	}
+}
+
+func TestLoad_SchedulerPrecreateLeadMinutes(t *testing.T) {
+	const envLead = "THREADS_INSTAGRAM_MCP_PRECREATE_LEAD_MINUTES"
+
+	cases := []struct {
+		name     string
+		src      config.Sources
+		wantLead int
+		wantKey  string
+	}{
+		{
+			name:     "default-10",
+			src:      config.Sources{},
+			wantLead: 10,
+		},
+		{
+			name:     "yaml-override",
+			src:      config.Sources{File: []byte("scheduler:\n  precreate_lead_minutes: 15\n")},
+			wantLead: 15,
+		},
+		{
+			name: "env-beats-yaml",
+			src: config.Sources{
+				File: []byte("scheduler:\n  precreate_lead_minutes: 15\n"),
+				Env:  map[string]string{envLead: "20"},
+			},
+			wantLead: 20,
+		},
+		{
+			name: "flag-equals-beats-env",
+			src: config.Sources{
+				File: []byte("scheduler:\n  precreate_lead_minutes: 15\n"),
+				Env:  map[string]string{envLead: "20"},
+				Args: []string{"--precreate-lead-minutes=5"},
+			},
+			wantLead: 5,
+		},
+		{
+			name:     "flag-space-value",
+			src:      config.Sources{Args: []string{"--precreate-lead-minutes", "30"}},
+			wantLead: 30,
+		},
+		{
+			name:     "min-boundary-1",
+			src:      config.Sources{Args: []string{"--precreate-lead-minutes=1"}},
+			wantLead: 1,
+		},
+		{
+			name:     "max-boundary-60",
+			src:      config.Sources{Args: []string{"--precreate-lead-minutes=60"}},
+			wantLead: 60,
+		},
+		{
+			name:    "reject-zero-yaml",
+			src:     config.Sources{File: []byte("scheduler:\n  precreate_lead_minutes: 0\n")},
+			wantKey: "scheduler.precreate_lead_minutes",
+		},
+		{
+			name:    "reject-negative-env",
+			src:     config.Sources{Env: map[string]string{envLead: "-1"}},
+			wantKey: "scheduler.precreate_lead_minutes",
+		},
+		{
+			name:    "reject-above-max-flag",
+			src:     config.Sources{Args: []string{"--precreate-lead-minutes=61"}},
+			wantKey: "scheduler.precreate_lead_minutes",
+		},
+		{
+			name:    "reject-non-int-env",
+			src:     config.Sources{Env: map[string]string{envLead: "ten"}},
+			wantKey: "scheduler.precreate_lead_minutes",
+		},
+		{
+			name:    "reject-missing-flag-value",
+			src:     config.Sources{Args: []string{"--precreate-lead-minutes"}},
+			wantKey: "scheduler.precreate_lead_minutes",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := config.Load(tc.src)
+			if tc.wantKey == "" {
+				if err != nil {
+					t.Fatalf("Load() = %v, want nil", err)
+				}
+				if got.Scheduler.PrecreateLeadMinutes != tc.wantLead {
+					t.Errorf("Scheduler.PrecreateLeadMinutes = %d, want %d", got.Scheduler.PrecreateLeadMinutes, tc.wantLead)
+				}
+				return
+			}
+			var ke *config.KeyError
+			if !errors.As(err, &ke) {
+				t.Fatalf("Load() error = %v (%T), want *config.KeyError", err, err)
+			}
+			if ke.Key != tc.wantKey {
+				t.Errorf("KeyError.Key = %q, want %q", ke.Key, tc.wantKey)
+			}
+			if ke.Hint == "" {
+				t.Error("KeyError.Hint is empty")
+			}
+		})
+	}
+}

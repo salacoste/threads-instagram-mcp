@@ -169,6 +169,7 @@ type threadsListPostsArgs struct {
 	Cursor  string `json:"cursor"`
 	Since   string `json:"since"`
 	Until   string `json:"until"`
+	Format  string `json:"format"`
 }
 
 type postsListOutput struct {
@@ -179,6 +180,10 @@ type postsListOutput struct {
 func (s *Server) handleThreadsListPosts(ctx context.Context, call Call) (Reply, error) {
 	var args threadsListPostsArgs
 	if err := decodeArgs(call.Args, &args); err != nil {
+		return nil, err
+	}
+	format, err := ParseFormatArg(args.Format)
+	if err != nil {
 		return nil, err
 	}
 	limit, err := validateReadLimit(args.Limit)
@@ -222,8 +227,23 @@ func (s *Server) handleThreadsListPosts(ctx context.Context, call Call) (Reply, 
 		Posts:      views,
 		NextCursor: page.NextCursor,
 	}
+	text := formatPostsText(views, page.NextCursor)
+	if format == string(FormatCompact) {
+		compactItems := make([]CompactPostItem, 0, len(views))
+		for _, v := range views {
+			compactItems = append(compactItems, CompactPostItem{
+				ID:        v.ID,
+				Timestamp: v.Timestamp,
+				MediaType: v.MediaType,
+				Username:  v.Untrusted.Username,
+				Text:      v.Untrusted.Text,
+				Permalink: v.Permalink,
+			})
+		}
+		text = FormatCompactThreadsPosts(compactItems, page.NextCursor)
+	}
 	return Result{
-		Text:       formatPostsText(views, page.NextCursor),
+		Text:       text,
 		Structured: out,
 	}, nil
 }
@@ -292,6 +312,7 @@ type threadsListRepliesArgs struct {
 	Limit   *int   `json:"limit"`
 	Cursor  string `json:"cursor"`
 	Account string `json:"account"`
+	Format  string `json:"format"`
 }
 
 type repliesListOutput struct {
@@ -302,6 +323,10 @@ type repliesListOutput struct {
 func (s *Server) handleThreadsListReplies(ctx context.Context, call Call) (Reply, error) {
 	var args threadsListRepliesArgs
 	if err := decodeArgs(call.Args, &args); err != nil {
+		return nil, err
+	}
+	format, err := ParseFormatArg(args.Format)
+	if err != nil {
 		return nil, err
 	}
 	postID := strings.TrimSpace(args.PostID)
@@ -347,8 +372,23 @@ func (s *Server) handleThreadsListReplies(ctx context.Context, call Call) (Reply
 		Replies:    views,
 		NextCursor: page.NextCursor,
 	}
+	text := formatRepliesText(views, page.NextCursor)
+	if format == string(FormatCompact) {
+		compactItems := make([]CompactReplyItem, 0, len(views))
+		for _, v := range views {
+			compactItems = append(compactItems, CompactReplyItem{
+				ID:          v.ID,
+				Timestamp:   v.Timestamp,
+				RepliedToID: v.RepliedToID,
+				HideStatus:  v.HideStatus,
+				Username:    v.Untrusted.Username,
+				Text:        v.Untrusted.Text,
+			})
+		}
+		text = FormatCompactThreadsReplies(compactItems, page.NextCursor)
+	}
 	return Result{
-		Text:       formatRepliesText(views, page.NextCursor),
+		Text:       text,
 		Structured: out,
 	}, nil
 }

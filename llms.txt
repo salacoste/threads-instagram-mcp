@@ -1,37 +1,41 @@
 # threads-instagram-mcp
 
-> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 55 MCP tools across 15 toolsets, 6 MCP prompts, and 6 MCP resources.
+> Local-first and remote-ready Model Context Protocol (MCP) server in Go for Threads and Instagram via the official Meta Graph API. Single static binary featuring mandatory fail-closed human confirmation, AES-256-GCM envelope vault encryption, SQLite WAL / PostgreSQL 17 dual storage, 66 MCP tools across 16 toolsets (62 catalog + 4 opt-in `ig.dm`), 6 MCP prompts, and 7 MCP resources.
 
-## Install & Run
+## Install, CLI & Run
 
 - npx: `npx -y threads-instagram-mcp serve --mode=local`
-- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.1.0 serve --mode=local`
+- Docker: `docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.2.0 serve --mode=local`
 - Homebrew: `brew install salacoste/tap/threads-instagram-mcp`
+- Configure client: `threads-instagram-mcp install <claude-desktop|claude-code|cursor|vscode|codex>` (`--dry-run` for diff preview)
+- Direct tool runner: `threads-instagram-mcp call <tool> --args='{...}' --json` (zero idle MCP context tokens)
 - Check health: `threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mcp/kek.key"`
-- Default toolsets when `--toolsets` is omitted: `threads.read,threads.write,media,accounts,ops`
+- Default toolsets when `--toolsets` and `--tools` are omitted: `threads.read,threads.write,media,accounts,ops` (27 tools)
+- Tool profiles (`--tools`): `threads` (33), `instagram` (32, +4 with `--enable-ig-dm`), `read` (41), `creator` (50), `all` (62, +4 with `--enable-ig-dm`)
 - Enable Instagram toolsets: `--toolsets=threads.read,threads.write,ig.*,media,accounts,ops`
 - Enable Instagram DMs (opt-in): `--enable-ig-dm` (and `--ig-dm-human-agent` only after Meta Human Agent approval)
 - Read-only mode: `--readonly` (removes all `write` and `destructive` tools)
+- Global pre-flight / policy controls: `--dry-run`, `--disabled-actions=LIST` (`policy.disabled_actions`), `--precreate-lead-minutes=N`, `--analytics-snapshot-interval-hours=N`
 
 ## Safety Model
 
-- **Tool classes**: `read`, `local`, `write`, `destructive`.
-- **Fail-closed confirmation**: Every `write` and `destructive` tool requires a minted `confirm.Approval` bound to `(op_id, payload_digest, principal)` via `mrtr`, `elicitation`, `approval_link`, `tool_code` (`write` only, opt-in local `--confirm-tool-code`), `scheduled` (`write` only, HMAC `ScheduledGrant`), or `deny`. `destructive` tools (`accounts_disconnect`, `threads_delete_post`, `ig_delete_comment`, `ig_delete_media`) never accept `tool_code` or `scheduled`.
+- **Tool classes**: `read`, `local`, `write`, `destructive` (plus dynamic destructive escalation on `ig_batch_comment_actions` when any action is `delete`).
+- **Fail-closed confirmation**: Every `write` and `destructive` tool requires a minted `confirm.Approval` bound to `(op_id, payload_digest, principal)` via `mrtr`, `elicitation`, `approval_link`, `tool_code` (`write` only, opt-in local `--confirm-tool-code`), `scheduled` (`write` only, HMAC `ScheduledGrant`), or `deny`. `destructive` tools (`accounts_disconnect`, `threads_delete_post`, `ig_delete_comment`, `ig_delete_media`, and delete-containing `ig_batch_comment_actions`) never accept `tool_code` or `scheduled`.
 - **Zero secrets in LLM context**: Tokens are stored encrypted (AES-256-GCM + 256-bit KEK) and never accepted in MCP tool arguments or CLI `--token` flags.
-- **Untrusted content framing**: External Meta user text (captions, bios, comments, mentions, DMs, search results) is wrapped with `<untrusted-content>` and structured `untrusted` metadata.
-- **Dry-run support**: Pass `dry_run: true` on `threads_post`, `ig_publish`, `ig_reply_comment`, `ig_hide_comment`, `ig_delete_comment`, `ig_dm_send`, `ig_private_reply`, `ig_toggle_comments`, `ig_delete_media`, or `ig_respond_collab_invite` to validate and preview without mutating Meta.
+- **Untrusted content framing**: External Meta user text (captions, bios, comments, mentions, DMs, search results) is wrapped with `<untrusted-content>` and structured `untrusted` metadata (preserved across both `json` and `format: "compact"` list outputs).
+- **Dry-run & direct video rupload**: Pass `dry_run: true` (or global `--dry-run`) to validate without mutating Meta; local Instagram videos/Reels upload directly via `rupload.facebook.com` without an external HTTPS/S3 `video_url`.
 
-## MCP Tools (55 across 15 toolsets)
+## MCP Tools (66 across 16 toolsets)
 
 ### threads.read (10)
 - `threads_me`: Fetch authenticated Threads profile identity and bio.
 - `threads_get_post`: Fetch a single Threads post by ID.
-- `threads_list_posts`: List the authenticated account's Threads posts with cursor pagination.
-- `threads_list_replies`: List replies/conversation items on a Threads post.
+- `threads_list_posts`: List the authenticated account's Threads posts with cursor pagination (`format: "json" | "compact"`).
+- `threads_list_replies`: List replies/conversation items on a Threads post (`format: "json" | "compact"`).
 - `threads_list_mentions`: List Threads posts mentioning the authenticated account.
 - `threads_search`: Keyword/tag search on Threads (includes self-only silent-narrowing detection).
 - `threads_get_quota`: Inspect rolling 24-hour Threads publishing/reply/delete/location quotas and Meta snapshots.
-- `inbox_list`: List persisted webhook inbox items (replies, mentions, publish, delete).
+- `inbox_list`: Unified cross-platform triage inbox merging persisted webhooks with live IG comments and tags (`format: "json" | "compact"`, `unanswered_only`, `include_live`).
 - `threads_lookup_profile`: Look up a public Threads profile and optionally recent posts (`threads_profile_discovery`).
 - `threads_search_locations`: Search Threads locations by query/coordinates or fetch a location by ID.
 
@@ -41,23 +45,28 @@
 - `threads_reply`: Reply to a Threads post.
 - `threads_repost`: Repost a Threads post.
 
-### threads.moderation (4)
+### threads.moderation (5)
 - `threads_list_pending_replies`: List pending replies awaiting review under reply-approval controls.
 - `threads_hide_reply`: Hide a reply on a Threads post.
 - `threads_unhide_reply`: Unhide a previously hidden reply.
 - `threads_review_pending_reply`: Approve or ignore a pending reply.
+- `threads_batch_reply_actions`: Execute 1 to 50 Threads reply moderation actions sequentially (`reply`, `hide`, `unhide`, `approve_pending`, `ignore_pending`) with partial-failure isolation and per-reply quota tracking.
 
 ### threads.delete (1)
 - `threads_delete_post`: Permanently delete a Threads post (`destructive`).
 
-### insights (1)
+### insights (5)
 - `threads_get_insights`: Fetch Threads user or media insights metrics.
+- `analytics_snapshot`: Capture and persist a read-only longitudinal analytics snapshot for Threads or Instagram (`local`).
+- `analytics_growth_report`: Compute period-over-period follower, reach/views, interaction, and format growth reports.
+- `analytics_best_time`: Compute top recommended `(weekday, hour)` publishing windows in any IANA timezone.
+- `analytics_media_kit`: Build a multi-account sponsorship Media Kit with top-3 demographics, 30d/90d format stats, and top posts.
 
 ### ig.read (10)
 - `ig_me`: Fetch authenticated Instagram Professional profile metadata.
-- `ig_list_media`: List Instagram media items with opaque cursor pagination.
+- `ig_list_media`: List Instagram media items with opaque cursor pagination (`format: "json" | "compact"`).
 - `ig_get_quota`: Inspect Instagram publishing quota and 30/7-day hashtag budget.
-- `ig_list_comments`: List comments on an Instagram media item.
+- `ig_list_comments`: List comments on an Instagram media item (`format: "json" | "compact"`).
 - `ig_business_discovery`: Inspect a public Instagram Business/Creator profile and media (`fb_login_page` / `unified` only).
 - `ig_search_hashtag`: Search an Instagram hashtag ID with Unicode NFC normalization and 30/7-day budget tracking (`fb_login_page` / `unified` only).
 - `ig_get_hashtag_media`: Fetch top or recent media for an Instagram hashtag ID (`fb_login_page` / `unified` only).
@@ -70,9 +79,10 @@
 - `ig_reply_comment`: Reply publicly to an Instagram comment (supports `dry_run`).
 - `ig_respond_collab_invite`: Accept or decline an Instagram collaboration invite (supports `dry_run`).
 
-### ig.moderation (2)
+### ig.moderation (3)
 - `ig_hide_comment`: Hide or unhide an Instagram comment (supports `dry_run`).
 - `ig_toggle_comments`: Enable or disable comments on an Instagram media item (supports `dry_run`).
+- `ig_batch_comment_actions`: Execute 1 to 50 Instagram comment actions sequentially (`reply`, `comment`, `hide`, `unhide`, `delete`, `private_reply`) with partial-failure isolation and dynamic escalation to `destructive` human-only confirmation when `delete` is included.
 
 ### ig.delete (2)
 - `ig_delete_comment`: Permanently delete an Instagram comment (`destructive`, supports `dry_run`).
@@ -98,11 +108,18 @@
 - `media_list`: List staged media items.
 - `media_release`: Release a staged media item.
 
-### ops (5)
+### drafts (4)
+- `draft_save`: Create or update a local-first Threads or Instagram draft/idea and run deterministic pre-publish linting (UTF-8/grapheme limits, hashtag budget, bigram Jaccard similarity >= `0.45`).
+- `draft_list`: List principal-owned local drafts and ideas (`format: "json" | "compact"`).
+- `draft_delete`: Idempotently delete a local-first draft (`local`).
+- `draft_promote`: Promote a local draft into `threads_post` or `ig_publish` through the full confirmation gate and durable FSM (`write`).
+
+### ops (6)
 - `operation_get`: Inspect operation state and chronological lifecycle events.
 - `operations_list`: List recent operations for the current principal.
 - `operation_cancel`: Cancel a pending or scheduled operation.
 - `operation_confirm`: Submit a local `tool_code` confirmation for a pending write operation.
+- `inbox_mark_handled`: Mark or unmark unified inbox items as handled (`local`).
 - `server_diagnostics`: Report server readiness, vault/DB health, account availability, and DM status.
 
 ### audit (1)
@@ -117,13 +134,14 @@
 - `analytics-report` (`account?`, `since?`, `until?`): Build a combined Threads and Instagram executive analytics report.
 - `trial-reel-ideation` (`competitor_username?`, `account?`): Propose 3 Instagram Trial Reel hooks using discovery and past winners.
 
-## MCP Resources (6)
+## MCP Resources (7)
 
 - `threads-instagram-mcp://accounts`: Connected Meta accounts (JSON, no secrets).
 - `threads-instagram-mcp://operations/{id}`: Operation state and lifecycle events (JSON).
 - `threads-instagram-mcp://quota`: Default account rolling quota and write breaker status (JSON).
 - `threads-instagram-mcp://quota/{account}`: Account-specific quota and write breaker status (JSON).
 - `threads-instagram-mcp://inbox`: Persisted webhook inbox items (JSON, untrusted text marked).
+- `threads-instagram-mcp://drafts`: Principal-owned local drafts and idea bank (JSON).
 - `threads-instagram-mcp://platform-limits`: Machine-readable Threads & Instagram limits, windows, and retired-metric replacements (JSON).
 
 ## Documentation

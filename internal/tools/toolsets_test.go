@@ -20,18 +20,21 @@ var (
 	setThreadsWrite = []string{"threads_post", "threads_post_chain", "threads_reply", "threads_repost"}
 	setMedia        = []string{"media_list", "media_release", "media_stage"}
 	setAccounts     = []string{"accounts_connect", "accounts_disconnect", "accounts_list", "accounts_set_default"}
-	setOps          = []string{
-		"operation_cancel", "operation_confirm", "operation_get", "operations_list", "server_diagnostics",
+	setOps = []string{
+		"inbox_mark_handled", "operation_cancel", "operation_confirm", "operation_get", "operations_list", "server_diagnostics",
 	}
-	setInsights = []string{"threads_get_insights"}
-	setAudit    = []string{"audit_query"}
+	setInsights = []string{
+		"analytics_best_time", "analytics_growth_report", "analytics_media_kit", "analytics_snapshot", "threads_get_insights",
+	}
+	setDrafts = []string{"draft_delete", "draft_list", "draft_promote", "draft_save"}
+	setAudit  = []string{"audit_query"}
 	setIGRead   = []string{
 		"ig_business_discovery", "ig_get_hashtag_media", "ig_get_media", "ig_get_quota",
 		"ig_list_collab_invites", "ig_list_comments", "ig_list_media", "ig_list_mentions",
 		"ig_me", "ig_search_hashtag",
 	}
 	setIGWrite      = []string{"ig_publish", "ig_reply_comment", "ig_respond_collab_invite"}
-	setIGModeration = []string{"ig_hide_comment", "ig_toggle_comments"}
+	setIGModeration = []string{"ig_batch_comment_actions", "ig_hide_comment", "ig_toggle_comments"}
 	setIGDelete     = []string{"ig_delete_comment", "ig_delete_media"}
 	setIGInsights   = []string{"ig_get_insights"}
 )
@@ -99,6 +102,11 @@ func TestToolsets_DefaultsAndOverrides(t *testing.T) {
 			want: union(setThreadsRead, setIGRead, setIGWrite, setIGModeration, setIGDelete, setIGInsights),
 		},
 		{
+			name: "drafts-opt-in",
+			src:  config.Sources{Args: []string{"--toolsets=drafts"}},
+			want: union(setDrafts),
+		},
+		{
 			name:    "unknown",
 			src:     config.Sources{Args: []string{"--toolsets=nope"}},
 			wantKey: "toolsets",
@@ -155,8 +163,24 @@ func TestToolsets_ReadOnlyHidesWriteAndDestructive(t *testing.T) {
 				setThreadsRead,
 				setMedia,
 				[]string{"accounts_connect", "accounts_list", "accounts_set_default"},
-				[]string{"operation_cancel", "operation_get", "operations_list", "server_diagnostics"},
+				[]string{"inbox_mark_handled", "operation_cancel", "operation_get", "operations_list", "server_diagnostics"},
 			),
+		},
+		{
+			// drafts holds draft_promote (ClassWrite); readonly hides draft_promote and keeps save/list/delete.
+			name: "readonly-with-drafts-enabled",
+			src: config.Sources{
+				Args: []string{"--toolsets=drafts", "--readonly"},
+			},
+			want: []string{"draft_delete", "draft_list", "draft_save"},
+		},
+		{
+			// insights holds only ClassRead and ClassLocal tools; all remain enabled under --readonly.
+			name: "readonly-with-insights-enabled",
+			src: config.Sources{
+				Args: []string{"--toolsets=insights", "--readonly"},
+			},
+			want: union(setInsights),
 		},
 		{
 			// threads.delete holds one destructive tool; readonly removes it even though enabled.
@@ -191,5 +215,222 @@ func TestToolsets_ReadOnlyHidesWriteAndDestructive(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestResolveToolsProfile(t *testing.T) {
+	cases := []struct {
+		name        string
+		profile     string
+		igDMEnabled bool
+		want        []string
+		wantErr     bool
+	}{
+		{
+			name:        "threads-dm-off",
+			profile:     "threads",
+			igDMEnabled: false,
+			want:        []string{"threads.read", "threads.write", "threads.moderation", "threads.delete", "media", "accounts", "ops"},
+		},
+		{
+			name:        "threads-dm-on-still-no-ig-dm",
+			profile:     "threads",
+			igDMEnabled: true,
+			want:        []string{"threads.read", "threads.write", "threads.moderation", "threads.delete", "media", "accounts", "ops"},
+		},
+		{
+			name:        "instagram-dm-off",
+			profile:     "instagram",
+			igDMEnabled: false,
+			want:        []string{"ig.read", "ig.write", "ig.moderation", "ig.delete", "ig.insights", "media", "accounts", "ops"},
+		},
+		{
+			name:        "instagram-dm-on",
+			profile:     "instagram",
+			igDMEnabled: true,
+			want:        []string{"ig.read", "ig.write", "ig.moderation", "ig.delete", "ig.insights", "media", "accounts", "ops", "ig.dm"},
+		},
+		{
+			name:        "read-dm-on-still-no-ig-dm",
+			profile:     "read",
+			igDMEnabled: true,
+			want:        []string{"threads.read", "ig.read", "insights", "ig.insights", "drafts", "media", "accounts", "ops", "audit"},
+		},
+		{
+			name:        "creator-dm-on-still-no-ig-dm",
+			profile:     "creator",
+			igDMEnabled: true,
+			want:        []string{"threads.read", "threads.write", "ig.read", "ig.write", "drafts", "insights", "ig.insights", "media", "accounts", "ops"},
+		},
+		{
+			name:        "all-dm-off",
+			profile:     "all",
+			igDMEnabled: false,
+			want: []string{
+				"threads.read", "threads.write", "threads.moderation", "threads.delete",
+				"insights",
+				"ig.read", "ig.write", "ig.moderation", "ig.delete", "ig.insights",
+				"drafts", "media", "accounts", "ops", "audit",
+			},
+		},
+		{
+			name:        "all-dm-on",
+			profile:     "all",
+			igDMEnabled: true,
+			want: []string{
+				"threads.read", "threads.write", "threads.moderation", "threads.delete",
+				"insights",
+				"ig.read", "ig.write", "ig.moderation", "ig.delete", "ig.insights",
+				"drafts", "media", "accounts", "ops", "audit", "ig.dm",
+			},
+		},
+		{
+			name:    "unknown-profile",
+			profile: "unknown",
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tools.ResolveToolsProfile(tc.profile, tc.igDMEnabled)
+			if tc.wantErr {
+				var ke *config.KeyError
+				if !errors.As(err, &ke) || ke.Key != "tools" {
+					t.Fatalf("ResolveToolsProfile(%q) err = %v, want *config.KeyError(tools)", tc.profile, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ResolveToolsProfile(%q, %v) = %v, want nil", tc.profile, tc.igDMEnabled, err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ResolveToolsProfile(%q, %v)\n got: %v\nwant: %v", tc.profile, tc.igDMEnabled, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestToolsets_ProfilesEndToEnd(t *testing.T) {
+	fullReg := append(tools.Registry(), tools.IGDMCatalog()...)
+
+	// --tools=read forces ReadOnly=true and strips every write & destructive tool.
+	cfgRead, err := config.Load(config.Sources{Args: []string{"--tools=read"}})
+	if err != nil {
+		t.Fatalf("config.Load(--tools=read): %v", err)
+	}
+	readEntries, err := tools.Enabled(fullReg, cfgRead)
+	if err != nil {
+		t.Fatalf("tools.Enabled(read): %v", err)
+	}
+	if len(readEntries) == 0 {
+		t.Fatal("read profile returned 0 tools")
+	}
+	for _, e := range readEntries {
+		if e.Class == tools.ClassWrite || e.Class == tools.ClassDestructive {
+			t.Errorf("read profile leaked %s (class=%s)", e.Name, e.Class)
+		}
+		if e.Toolset == "ig.dm" {
+			t.Errorf("read profile leaked ig.dm tool %s", e.Name)
+		}
+	}
+
+	// --tools=instagram without --enable-ig-dm excludes ig.dm; with --enable-ig-dm includes ig.dm.
+	cfgIGNoDM, err := config.Load(config.Sources{Args: []string{"--tools=instagram"}})
+	if err != nil {
+		t.Fatalf("config.Load(--tools=instagram): %v", err)
+	}
+	igNoDM, err := tools.Enabled(fullReg, cfgIGNoDM)
+	if err != nil {
+		t.Fatalf("tools.Enabled(instagram): %v", err)
+	}
+	for _, e := range igNoDM {
+		if e.Toolset == "ig.dm" {
+			t.Errorf("instagram profile without --enable-ig-dm leaked ig.dm tool %s", e.Name)
+		}
+		if e.Toolset == "threads.read" || e.Toolset == "threads.write" {
+			t.Errorf("instagram profile leaked threads tool %s", e.Name)
+		}
+	}
+
+	cfgIGWithDM, err := config.Load(config.Sources{Args: []string{"--tools=instagram", "--enable-ig-dm"}})
+	if err != nil {
+		t.Fatalf("config.Load(--tools=instagram --enable-ig-dm): %v", err)
+	}
+	igWithDM, err := tools.Enabled(fullReg, cfgIGWithDM)
+	if err != nil {
+		t.Fatalf("tools.Enabled(instagram+dm): %v", err)
+	}
+	foundDM := false
+	for _, e := range igWithDM {
+		if e.Toolset == "ig.dm" {
+			foundDM = true
+			break
+		}
+	}
+	if !foundDM {
+		t.Error("instagram profile with --enable-ig-dm did not include any ig.dm tools")
+	}
+
+	// --tools=threads with --enable-ig-dm MUST NOT include ig.dm tools.
+	cfgThreadsDM, err := config.Load(config.Sources{Args: []string{"--tools=threads", "--enable-ig-dm"}})
+	if err != nil {
+		t.Fatalf("config.Load(--tools=threads --enable-ig-dm): %v", err)
+	}
+	threadsEntries, err := tools.Enabled(fullReg, cfgThreadsDM)
+	if err != nil {
+		t.Fatalf("tools.Enabled(threads+dm): %v", err)
+	}
+	for _, e := range threadsEntries {
+		if e.Toolset == "ig.dm" {
+			t.Errorf("threads profile leaked ig.dm tool %s", e.Name)
+		}
+	}
+}
+
+func TestFilterDisabled(t *testing.T) {
+	reg := tools.Registry()
+
+	// Empty disabled list returns all entries and empty non-nil map.
+	all, blocked := tools.FilterDisabled(reg, nil)
+	if len(all) != len(reg) {
+		t.Fatalf("FilterDisabled(nil) len = %d, want %d", len(all), len(reg))
+	}
+	if blocked == nil || len(blocked) != 0 {
+		t.Fatalf("FilterDisabled(nil) blocked = %v, want empty non-nil map", blocked)
+	}
+
+	// Case-insensitive + whitespace trimming.
+	filtered, blocked := tools.FilterDisabled(reg, []string{" Threads_Post ", "IG_DELETE_MEDIA", ""})
+	if !blocked["threads_post"] || !blocked["ig_delete_media"] {
+		t.Fatalf("blocked map missing expected entries: %v", blocked)
+	}
+	if len(blocked) != 2 {
+		t.Fatalf("blocked map len = %d, want 2", len(blocked))
+	}
+	for _, e := range filtered {
+		if e.Name == "threads_post" || e.Name == "ig_delete_media" {
+			t.Errorf("FilterDisabled failed to remove %s", e.Name)
+		}
+	}
+	if len(filtered) != len(reg)-2 {
+		t.Errorf("FilterDisabled len = %d, want %d", len(filtered), len(reg)-2)
+	}
+
+	// tools.Enabled also honors cfg.Policy.DisabledActions.
+	cfg, err := config.Load(config.Sources{
+		Args: []string{"--disabled-actions=threads_post,accounts_disconnect"},
+	})
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	enabled, err := tools.Enabled(reg, cfg)
+	if err != nil {
+		t.Fatalf("tools.Enabled: %v", err)
+	}
+	for _, e := range enabled {
+		if e.Name == "threads_post" || e.Name == "accounts_disconnect" {
+			t.Errorf("tools.Enabled leaked disabled action %s", e.Name)
+		}
 	}
 }

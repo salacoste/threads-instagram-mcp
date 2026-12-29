@@ -755,3 +755,57 @@ func TestRunner_StoreMigrationsPending(t *testing.T) {
 		t.Fatalf("expected %s, got %+v", doctor.CodeStoreMigrationsPending, rep.Checks)
 	}
 }
+
+func TestRunner_ConfigSurfacesDryRunAndDisabledActions(t *testing.T) {
+	clk := testkit.FixedClock(time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC))
+
+	t.Run("defaults", func(t *testing.T) {
+		r := doctor.New(doctor.Deps{
+			Clock:  clk,
+			Config: config.Config{Mode: "local", LogLevel: "info"},
+		})
+		rep := r.Run(context.Background(), "config")
+		c, ok := findCheck(rep, doctor.CodeConfigOK)
+		if !ok {
+			t.Fatalf("expected %s, got %+v", doctor.CodeConfigOK, rep.Checks)
+		}
+		if dryRun, ok := c.Details["dry_run"].(bool); !ok || dryRun {
+			t.Errorf("details.dry_run = %#v, want false", c.Details["dry_run"])
+		}
+		if disabled, ok := c.Details["disabled_actions"].([]any); !ok || len(disabled) != 0 {
+			t.Errorf("details.disabled_actions = %#v, want empty slice", c.Details["disabled_actions"])
+		}
+	})
+
+	t.Run("dry_run_and_disabled_actions_active", func(t *testing.T) {
+		r := doctor.New(doctor.Deps{
+			Clock: clk,
+			Config: config.Config{
+				Mode:     "local",
+				LogLevel: "info",
+				DryRun:   true,
+				Policy: config.PolicyConfig{
+					DisabledActions: []string{"threads_delete_post", "ig_delete_media"},
+				},
+			},
+		})
+		rep := r.Run(context.Background(), "config")
+		c, ok := findCheck(rep, doctor.CodeConfigOK)
+		if !ok {
+			t.Fatalf("expected %s, got %+v", doctor.CodeConfigOK, rep.Checks)
+		}
+		if !strings.Contains(c.Message, "dry_run=true") {
+			t.Errorf("config message missing dry_run=true: %q", c.Message)
+		}
+		if !strings.Contains(c.Message, "disabled_actions=threads_delete_post,ig_delete_media") {
+			t.Errorf("config message missing disabled_actions: %q", c.Message)
+		}
+		if dryRun, ok := c.Details["dry_run"].(bool); !ok || !dryRun {
+			t.Errorf("details.dry_run = %#v, want true", c.Details["dry_run"])
+		}
+		rawDisabled, ok := c.Details["disabled_actions"].([]any)
+		if !ok || len(rawDisabled) != 2 || rawDisabled[0] != "threads_delete_post" || rawDisabled[1] != "ig_delete_media" {
+			t.Errorf("details.disabled_actions = %#v, want [threads_delete_post ig_delete_media]", c.Details["disabled_actions"])
+		}
+	})
+}

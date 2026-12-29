@@ -223,7 +223,8 @@ func BucketForKind(kind domain.Kind) (domain.Bucket, bool) {
 		return domain.BucketIGPosts, true
 	case domain.KindHideReply, domain.KindUnhideReply, domain.KindReviewReply, domain.KindDisconnect,
 		domain.KindIGCommentReply, domain.KindIGCommentHide, domain.KindIGCommentDelete, domain.KindIGDMSend,
-		domain.KindIGPrivateReply, domain.KindIGToggleComments, domain.KindIGDeleteMedia, domain.KindIGCollabRespond:
+		domain.KindIGPrivateReply, domain.KindIGToggleComments, domain.KindIGDeleteMedia, domain.KindIGCollabRespond,
+		domain.KindIGBatchCommentActions, domain.KindThreadsBatchReplyActions:
 		return "", false
 	default:
 		return "", false
@@ -386,6 +387,18 @@ func decodeIntent(kind domain.Kind, raw string) (domain.Intent, error) {
 		var intent domain.IGCollabRespond
 		if err := json.Unmarshal([]byte(raw), &intent); err != nil {
 			return nil, fmt.Errorf("decode ig_collab_respond intent: %w", err)
+		}
+		return intent, nil
+	case domain.KindIGBatchCommentActions:
+		var intent domain.IGBatchCommentActionsIntent
+		if err := json.Unmarshal([]byte(raw), &intent); err != nil {
+			return nil, fmt.Errorf("decode ig_batch_comment_actions intent: %w", err)
+		}
+		return intent, nil
+	case domain.KindThreadsBatchReplyActions:
+		var intent domain.ThreadsBatchReplyActionsIntent
+		if err := json.Unmarshal([]byte(raw), &intent); err != nil {
+			return nil, fmt.Errorf("decode threads_batch_reply_actions intent: %w", err)
 		}
 		return intent, nil
 	default:

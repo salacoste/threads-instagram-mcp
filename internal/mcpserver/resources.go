@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
+	"github.com/salacoste/threads-instagram-mcp/internal/drafts"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/inbox"
 )
@@ -25,6 +26,8 @@ const (
 	quotaResourceURIPrefix          = "threads-instagram-mcp://quota/"
 	// InboxResourceURI is the static MCP resource URI for persisted webhook inbox items.
 	InboxResourceURI = inbox.ResourceURI
+	// DraftsResourceURI is the static MCP resource URI for principal-owned local drafts.
+	DraftsResourceURI = drafts.ResourceURI
 	// PlatformLimitsResourceURI is the static MCP resource URI for Threads and Instagram platform limits.
 	PlatformLimitsResourceURI = "threads-instagram-mcp://platform-limits"
 )
@@ -84,6 +87,14 @@ func (s *Server) registerResources() {
 			Description: "Persisted webhook inbox items (replies, mentions, publish, delete) for the current principal. Free text is marked untrusted.",
 			MIMEType:    "application/json",
 		}, s.handleInboxResource)
+
+		s.sdk.AddResource(&mcp.Resource{
+			URI:         DraftsResourceURI,
+			Name:        "drafts",
+			Title:       "Local Drafts & Idea Bank",
+			Description: "Local-first Threads and Instagram drafts and ideas owned by the current principal.",
+			MIMEType:    "application/json",
+		}, s.handleDraftsResource)
 	}
 }
 
@@ -224,6 +235,30 @@ func (s *Server) handleInboxResource(ctx context.Context, req *mcp.ReadResourceR
 		PrincipalID: principal,
 		Limit:       inbox.DefaultLimit,
 	})
+	if err != nil {
+		return nil, err
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.ReadResourceResult{
+		Contents: []*mcp.ResourceContents{
+			{
+				URI:      uri,
+				MIMEType: "application/json",
+				Text:     string(b),
+			},
+		},
+	}, nil
+}
+
+func (s *Server) handleDraftsResource(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+	uri := DraftsResourceURI
+	if req != nil && req.Params != nil && req.Params.URI != "" {
+		uri = req.Params.URI
+	}
+	out, err := s.buildDraftsResource(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -7,14 +7,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/accounts"
 	"github.com/salacoste/threads-instagram-mcp/internal/clock"
+	"github.com/salacoste/threads-instagram-mcp/internal/confirm"
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
+	"github.com/salacoste/threads-instagram-mcp/internal/media"
 	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
 	"github.com/salacoste/threads-instagram-mcp/internal/ops"
 	"github.com/salacoste/threads-instagram-mcp/internal/store"
@@ -35,6 +39,161 @@ const (
 	// DefaultIGVideoPollBudget is the virtual-time polling budget for Instagram video items (STORY-16-07).
 	DefaultIGVideoPollBudget = 15 * time.Minute
 )
+
+type igExecutorConfig struct {
+	remoteModeSet bool
+	remoteMode    bool
+	ruploadClient *instagram.RuploadClient
+}
+
+var (
+	igExecConfigMu sync.RWMutex
+	igExecConfigs  = map[*Executor]*igExecutorConfig{}
+)
+
+// WithRemoteMode configures whether the executor is running in remote mode (--mode=remote).
+// When true, direct local video upload via rupload.facebook.com is strictly rejected with
+// errs.InvalidArgument before any filesystem or Meta API call (NFR-29-2).
+func (e *Executor) WithRemoteMode(remote bool) *Executor {
+	if e == nil {
+		return e
+	}
+	igExecConfigMu.Lock()
+	defer igExecConfigMu.Unlock()
+	cfg := igExecConfigs[e]
+	if cfg == nil {
+		cfg = &igExecutorConfig{}
+		igExecConfigs[e] = cfg
+	}
+	cfg.remoteModeSet = true
+	cfg.remoteMode = remote
+	return e
+}
+
+// WithRuploadClient configures a custom instagram.RuploadClient (for example, pointing at
+// an httptest.Server in tests) for direct local video uploads.
+func (e *Executor) WithRuploadClient(rc *instagram.RuploadClient) *Executor {
+	if e == nil {
+		return e
+	}
+	igExecConfigMu.Lock()
+	defer igExecConfigMu.Unlock()
+	cfg := igExecConfigs[e]
+	if cfg == nil {
+		cfg = &igExecutorConfig{}
+		igExecConfigs[e] = cfg
+	}
+	cfg.ruploadClient = rc
+	return e
+}
+
+type localFilesPolicy interface {
+	LocalFilesAllowed() bool
+}
+
+func (e *Executor) isRemoteMode() bool {
+	if e == nil {
+		return false
+	}
+	igExecConfigMu.RLock()
+	cfg := igExecConfigs[e]
+	if cfg != nil && cfg.remoteModeSet {
+		remote := cfg.remoteMode
+		igExecConfigMu.RUnlock()
+		return remote
+	}
+	igExecConfigMu.RUnlock()
+	if p, ok := e.media.(localFilesPolicy); ok {
+		return !p.LocalFilesAllowed()
+	}
+	return false
+}
+
+func (e *Executor) ruploadClient() *instagram.RuploadClient {
+	if e == nil {
+		return nil
+	}
+	igExecConfigMu.RLock()
+	defer igExecConfigMu.RUnlock()
+	if cfg := igExecConfigs[e]; cfg != nil {
+		return cfg.ruploadClient
+	}
+	return nil
+}
+
+type resolvedIGMedia struct {
+	ref       domain.MediaRef
+	localPath string
+}
+
+func isLocalMediaRef(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return false
+	}
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://") {
+		return false
+	}
+	return strings.HasPrefix(lower, "file://") ||
+		strings.HasPrefix(s, "/") ||
+		strings.HasPrefix(s, "./") ||
+		strings.HasPrefix(s, "../")
+}
+
+func resolveIGMediaRefs(
+	ctx context.Context,
+	resolver MediaResolver,
+	remoteMode bool,
+	principalID string,
+	refs []domain.MediaRef,
+) ([]resolvedIGMedia, []string, error) {
+	if len(refs) == 0 {
+		return nil, nil, nil
+	}
+	resolved := make([]resolvedIGMedia, len(refs))
+	var stagedIDs []string
+	for i, ref := range refs {
+		cp := ref
+		var localPath string
+		if strings.TrimSpace(ref.StagedID) != "" {
+			if resolver == nil {
+				return nil, nil, errs.New(errs.CodeInternal, "staged media resolver is not configured")
+			}
+			sm, err := resolver.Get(ctx, principalID, strings.TrimSpace(ref.StagedID))
+			if err != nil {
+				return nil, nil, err
+			}
+			if sm.State == media.StateReleased {
+				return nil, nil, errs.New(errs.CodeMediaUnreachable, "staged media has already been released")
+			}
+			if strings.TrimSpace(sm.URL) != "" {
+				cp.URL = sm.URL
+			} else if strings.TrimSpace(sm.LocalPath) != "" {
+				if remoteMode {
+					return nil, nil, errs.InvalidArgument("path", "local video upload is not allowed in remote mode")
+				}
+				localPath = strings.TrimSpace(sm.LocalPath)
+			} else {
+				return nil, nil, errs.New(errs.CodeMediaUnreachable, "staged media has already been released")
+			}
+			if cp.Kind == "" {
+				cp.Kind = mediaKindFromContentType(sm.ContentType)
+			}
+			stagedIDs = append(stagedIDs, sm.ID)
+		} else if isLocalMediaRef(ref.URL) {
+			// CRITICAL (NFR-29-2): reject local file paths immediately in remote mode
+			// before any filesystem access or Meta API call.
+			if remoteMode {
+				return nil, nil, errs.InvalidArgument("path", "local video upload is not allowed in remote mode")
+			}
+			localPath = strings.TrimSpace(ref.URL)
+			cp.URL = ""
+		}
+		resolved[i] = resolvedIGMedia{ref: cp, localPath: localPath}
+	}
+	return resolved, stagedIDs, nil
+}
 
 // igContainerRecord is JSON-compatible with ContainerRecord while also tracking
 // whether the reconciler has already used its single allowed re-publish on FINISHED.
@@ -134,12 +293,7 @@ func (e *Executor) executeIGPublish(ctx context.Context, op domain.Operation, in
 		return e.failOp(ctx, op, domain.APPROVED, opErrorFromErr(err), err, "")
 	}
 
-	pub, _, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
-	if err != nil {
-		return e.failOp(ctx, op, domain.APPROVED, opErrorFromErr(err), err, "")
-	}
-
-	resolvedMedia, stagedIDs, resErr := resolveMediaRefs(ctx, e.media, op.PrincipalID, intent.Items)
+	resolvedMedia, stagedIDs, resErr := resolveIGMediaRefs(ctx, e.media, e.isRemoteMode(), op.PrincipalID, intent.Items)
 	if resErr != nil {
 		return e.failOp(ctx, op, domain.APPROVED, opErrorFromErr(resErr), resErr, "")
 	}
@@ -153,6 +307,11 @@ func (e *Executor) executeIGPublish(ctx context.Context, op domain.Operation, in
 			resolvedCover = &covers[0]
 		}
 		stagedIDs = append(stagedIDs, coverStagedIDs...)
+	}
+
+	pub, _, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
+	if err != nil {
+		return e.failOp(ctx, op, domain.APPROVED, opErrorFromErr(err), err, "")
 	}
 
 	pollInitial, pollMax, pollBudget := igPollPolicy(intent, e.igPollBudgetOverride)
@@ -192,6 +351,191 @@ func (e *Executor) executeIGPublish(ctx context.Context, op domain.Operation, in
 	}
 
 	return e.publishIGContainer(ctx, pub, op, parentID, stagedIDs)
+}
+
+// PrecreateIGContainer executes Phase 1 of 3-phase scheduled publishing (STORY-29-04):
+// transitions SCHEDULED -> CONTAINER_CREATED, creates and polls container(s) until FINISHED,
+// persists container_ids_json, and transitions CONTAINER_CREATED -> CONTAINER_READY without
+// calling media_publish.
+func (e *Executor) PrecreateIGContainer(ctx context.Context, approval confirm.Approval) (domain.Operation, error) {
+	if e == nil || e.db == nil || e.clk == nil {
+		return domain.Operation{}, errs.New(errs.CodeInternal, "publish executor is not initialized")
+	}
+	if !approval.Valid() || approval.OpID() == "" || approval.Digest() == "" {
+		return domain.Operation{}, errs.New(errs.CodeConfirmationMismatch, "approval is invalid or empty")
+	}
+
+	op, err := e.db.Operations().Get(ctx, approval.OpID())
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return domain.Operation{}, errs.New(errs.CodeConfirmationMismatch, "operation not found for approval")
+		}
+		return domain.Operation{}, fmt.Errorf("publish: load operation %s: %w", approval.OpID(), err)
+	}
+	if approval.OpID() != op.ID || approval.Digest() != op.PayloadDigest || approval.Principal() != op.PrincipalID {
+		return domain.Operation{}, errs.New(errs.CodeConfirmationMismatch, "approval does not match operation digest or principal")
+	}
+	if op.Phase != domain.SCHEDULED {
+		return domain.Operation{}, errs.New(
+			errs.CodeConflict,
+			fmt.Sprintf("operation %s is in phase %s and cannot be pre-created", op.ID, op.Phase),
+			errs.WithDetails{"phase": string(op.Phase)},
+		)
+	}
+	if domain.Kind(op.Kind) != domain.KindIGPublish {
+		return domain.Operation{}, errs.InvalidArgument("kind", "container pre-creation is only supported for ig_publish")
+	}
+
+	rawIntent, err := decodeIntent(domain.KindIGPublish, op.IntentJSON)
+	if err != nil {
+		return domain.Operation{}, errs.New(errs.CodeInternal, fmt.Sprintf("publish: %v", err))
+	}
+	intent, ok := rawIntent.(domain.IGPostIntent)
+	if !ok {
+		return domain.Operation{}, errs.New(errs.CodeInternal, "publish: unexpected intent type for ig_publish")
+	}
+	computedDigest, err := domain.PayloadDigest(intent)
+	if err != nil || computedDigest != op.PayloadDigest {
+		return domain.Operation{}, errs.New(errs.CodeConfirmationMismatch, "operation intent digest mismatch")
+	}
+
+	failBeforeContainer := func(oe OpError, cause error, recJSON string) (domain.Operation, error) {
+		// FSM path for failure before CONTAINER_CREATED: SCHEDULED -> APPROVED -> FAILED.
+		_ = transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
+			domain.SCHEDULED, domain.APPROVED,
+			store.OpPatch{},
+			ops.EventDetail{Channel: string(confirm.ChannelScheduled)},
+		)
+		return e.failOp(ctx, op, domain.APPROVED, oe, cause, recJSON)
+	}
+
+	if err := e.checkIGPublishScope(ctx, op); err != nil {
+		return failBeforeContainer(opErrorFromErr(err), err, "")
+	}
+
+	resolvedMedia, _, resErr := resolveIGMediaRefs(ctx, e.media, e.isRemoteMode(), op.PrincipalID, intent.Items)
+	if resErr != nil {
+		return failBeforeContainer(opErrorFromErr(resErr), resErr, "")
+	}
+	var resolvedCover *domain.MediaRef
+	if intent.Cover != nil {
+		covers, _, coverErr := resolveMediaRefs(ctx, e.media, op.PrincipalID, []domain.MediaRef{*intent.Cover})
+		if coverErr != nil {
+			return failBeforeContainer(opErrorFromErr(coverErr), coverErr, "")
+		}
+		if len(covers) > 0 {
+			resolvedCover = &covers[0]
+		}
+	}
+
+	pub, _, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
+	if err != nil {
+		return failBeforeContainer(opErrorFromErr(err), err, "")
+	}
+
+	pollInitial, pollMax, pollBudget := igPollPolicy(intent, e.igPollBudgetOverride)
+	parentID, childIDs, createOE, createErr := e.createIGParentContainer(
+		ctx, pub, intent, resolvedMedia, resolvedCover, op.AccountID, pollInitial, pollMax, pollBudget,
+	)
+	if createErr != nil {
+		recJSON := ""
+		if len(childIDs) > 0 {
+			recJSON = encodeJSON(igContainerRecord{ChildIDs: childIDs})
+		}
+		return failBeforeContainer(createOE, createErr, recJSON)
+	}
+
+	recJSON := encodeJSON(igContainerRecord{ContainerID: parentID, ChildIDs: childIDs})
+	if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
+		domain.SCHEDULED, domain.CONTAINER_CREATED,
+		store.OpPatch{ContainerIDsJSON: recJSON},
+		ops.EventDetail{ContainerID: parentID, Channel: string(confirm.ChannelScheduled)},
+	); err != nil {
+		return domain.Operation{}, err
+	}
+
+	if pollOE, pollErr := pollIGContainerUntilReady(
+		ctx, pub, e.clk, parentID, nil, pollInitial, pollMax, pollBudget, e.guard, op.AccountID,
+	); pollErr != nil {
+		return e.failOp(ctx, op, domain.CONTAINER_CREATED, pollOE, pollErr, recJSON)
+	}
+
+	if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
+		domain.CONTAINER_CREATED, domain.CONTAINER_READY,
+		store.OpPatch{},
+		ops.EventDetail{ContainerID: parentID},
+	); err != nil {
+		return domain.Operation{}, err
+	}
+
+	return e.db.Operations().Get(ctx, op.ID)
+}
+
+// FinishPrecreateIGContainer completes polling for a pre-created IG operation that
+// crashed in CONTAINER_CREATED before its schedule_at, transitioning it to CONTAINER_READY
+// without publishing early.
+func (e *Executor) FinishPrecreateIGContainer(ctx context.Context, approval confirm.Approval) (domain.Operation, error) {
+	if e == nil || e.db == nil || e.clk == nil {
+		return domain.Operation{}, errs.New(errs.CodeInternal, "publish executor is not initialized")
+	}
+	if !approval.Valid() || approval.OpID() == "" || approval.Digest() == "" {
+		return domain.Operation{}, errs.New(errs.CodeConfirmationMismatch, "approval is invalid or empty")
+	}
+
+	op, err := e.db.Operations().Get(ctx, approval.OpID())
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return domain.Operation{}, errs.New(errs.CodeConfirmationMismatch, "operation not found for approval")
+		}
+		return domain.Operation{}, fmt.Errorf("publish: load operation %s: %w", approval.OpID(), err)
+	}
+	if approval.OpID() != op.ID || approval.Digest() != op.PayloadDigest || approval.Principal() != op.PrincipalID {
+		return domain.Operation{}, errs.New(errs.CodeConfirmationMismatch, "approval does not match operation digest or principal")
+	}
+	if op.Phase != domain.CONTAINER_CREATED {
+		return op, nil
+	}
+
+	rawIntent, err := decodeIntent(domain.KindIGPublish, op.IntentJSON)
+	if err != nil {
+		return domain.Operation{}, errs.New(errs.CodeInternal, fmt.Sprintf("publish: %v", err))
+	}
+	intent, ok := rawIntent.(domain.IGPostIntent)
+	if !ok {
+		return domain.Operation{}, errs.New(errs.CodeInternal, "publish: unexpected intent type for ig_publish")
+	}
+
+	rec, err := parseIGContainerRecord(op)
+	if err != nil || strings.TrimSpace(rec.ContainerID) == "" {
+		oe := OpError{
+			Code:    string(errs.CodeInternal),
+			Kind:    string(errs.CodeInternal),
+			Message: "missing persisted container_id when finishing IG pre-creation",
+		}
+		return e.failOp(ctx, op, domain.CONTAINER_CREATED, oe, errs.New(errs.CodeInternal, oe.Message), op.ContainerIDsJSON)
+	}
+
+	pub, _, err := resolveIGPublisher(ctx, e.igFactory, e.accounts, op.AccountID)
+	if err != nil {
+		return e.failOp(ctx, op, domain.CONTAINER_CREATED, opErrorFromErr(err), err, op.ContainerIDsJSON)
+	}
+
+	pollInitial, pollMax, pollBudget := igPollPolicy(intent, e.igPollBudgetOverride)
+	if pollOE, pollErr := pollIGContainerUntilReady(
+		ctx, pub, e.clk, rec.ContainerID, nil, pollInitial, pollMax, pollBudget, e.guard, op.AccountID,
+	); pollErr != nil {
+		return e.failOp(ctx, op, domain.CONTAINER_CREATED, pollOE, pollErr, op.ContainerIDsJSON)
+	}
+
+	if err := transitionAndRecord(ctx, e.db, e.clk, e.notifier, e.auditHook, op,
+		domain.CONTAINER_CREATED, domain.CONTAINER_READY,
+		store.OpPatch{},
+		ops.EventDetail{ContainerID: rec.ContainerID},
+	); err != nil {
+		return domain.Operation{}, err
+	}
+
+	return e.db.Operations().Get(ctx, op.ID)
 }
 
 func (e *Executor) resumeIGFromContainer(
@@ -303,11 +647,59 @@ func toIGUserTags(tags []domain.IGUserTag) []instagram.UserTag {
 	return out
 }
 
+func (e *Executor) createAndUploadIGVideoContainer(
+	ctx context.Context,
+	pub instagram.Publisher,
+	spec instagram.ContainerSpec,
+	localPath string,
+	accountID string,
+) (string, error) {
+	if strings.TrimSpace(localPath) == "" {
+		id, err := pub.CreateContainer(ctx, spec)
+		if err != nil {
+			observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
+			return "", err
+		}
+		return id, nil
+	}
+
+	// CRITICAL (NFR-29-2): enforce remote-mode hard block before any filesystem open or Meta call.
+	info, err := media.InspectLocalVideoFile(localPath, e.isRemoteMode(), media.MaxVideoBytes)
+	if err != nil {
+		return "", err
+	}
+
+	rp, ok := pub.(instagram.ResumablePublisher)
+	if !ok {
+		return "", errs.New(errs.CodeInternal, "instagram publisher does not support resumable video upload")
+	}
+
+	spec.VideoURL = ""
+	containerID, err := rp.CreateResumableContainer(ctx, spec)
+	if err != nil {
+		observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
+		return "", err
+	}
+
+	// #nosec G304 -- info.Path was validated by media.InspectLocalVideoFile in local/daemon mode.
+	f, err := os.Open(info.Path)
+	if err != nil {
+		return "", fmt.Errorf("publish: open local video file: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	if err := rp.UploadResumableVideoWithClient(ctx, e.ruploadClient(), containerID, f, info.Size); err != nil {
+		observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
+		return "", err
+	}
+	return containerID, nil
+}
+
 func (e *Executor) createIGParentContainer(
 	ctx context.Context,
 	pub instagram.Publisher,
 	intent domain.IGPostIntent,
-	resolvedMedia []domain.MediaRef,
+	resolvedMedia []resolvedIGMedia,
 	resolvedCover *domain.MediaRef,
 	accountID string,
 	pollInitial, pollMax, pollBudget time.Duration,
@@ -320,11 +712,11 @@ func (e *Executor) createIGParentContainer(
 		}
 		altText := intent.AltText
 		if altText == "" {
-			altText = resolvedMedia[0].AltText
+			altText = resolvedMedia[0].ref.AltText
 		}
 		spec := instagram.ContainerSpec{
 			MediaType:                "IMAGE",
-			ImageURL:                 resolvedMedia[0].URL,
+			ImageURL:                 resolvedMedia[0].ref.URL,
 			Caption:                  intent.Caption,
 			AltText:                  altText,
 			Collaborators:            intent.Collaborators,
@@ -352,7 +744,7 @@ func (e *Executor) createIGParentContainer(
 		}
 		spec := instagram.ContainerSpec{
 			MediaType:                "REELS",
-			VideoURL:                 resolvedMedia[0].URL,
+			VideoURL:                 resolvedMedia[0].ref.URL,
 			Caption:                  intent.Caption,
 			ShareToFeed:              &shareToFeed,
 			Collaborators:            intent.Collaborators,
@@ -371,9 +763,8 @@ func (e *Executor) createIGParentContainer(
 		} else if intent.ThumbOffset != nil {
 			spec.ThumbOffset = intent.ThumbOffset
 		}
-		parentID, err = pub.CreateContainer(ctx, spec)
+		parentID, err = e.createAndUploadIGVideoContainer(ctx, pub, spec, resolvedMedia[0].localPath, accountID)
 		if err != nil {
-			observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
 			return "", nil, opErrorFromErr(err), err
 		}
 		return parentID, nil, OpError{}, nil
@@ -394,14 +785,17 @@ func (e *Executor) createIGParentContainer(
 			IsPaidPartnership:        intent.IsPaidPartnership,
 			BrandedContentSponsorIDs: intent.BrandedContentSponsorIDs,
 		}
-		if resolvedMedia[0].Kind == domain.MediaKindVideo {
-			spec.VideoURL = resolvedMedia[0].URL
+		if resolvedMedia[0].ref.Kind == domain.MediaKindVideo {
+			spec.VideoURL = resolvedMedia[0].ref.URL
+			parentID, err = e.createAndUploadIGVideoContainer(ctx, pub, spec, resolvedMedia[0].localPath, accountID)
 		} else {
-			spec.ImageURL = resolvedMedia[0].URL
+			spec.ImageURL = resolvedMedia[0].ref.URL
+			parentID, err = pub.CreateContainer(ctx, spec)
+			if err != nil {
+				observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
+			}
 		}
-		parentID, err = pub.CreateContainer(ctx, spec)
 		if err != nil {
-			observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, err)
 			return "", nil, opErrorFromErr(err), err
 		}
 		return parentID, nil, OpError{}, nil
@@ -417,15 +811,20 @@ func (e *Executor) createIGParentContainer(
 			// never parent-level flags (collaborators, location_id, is_ai_generated, is_paid_partnership, branded_content_sponsor_ids).
 			childSpec := instagram.ContainerSpec{
 				MediaType:      "IMAGE",
-				ImageURL:       item.URL,
+				ImageURL:       item.ref.URL,
 				IsCarouselItem: true,
 			}
-			if item.Kind == domain.MediaKindVideo {
+			var (
+				cid  string
+				cErr error
+			)
+			if item.ref.Kind == domain.MediaKindVideo {
 				childSpec.MediaType = "VIDEO"
 				childSpec.ImageURL = ""
-				childSpec.VideoURL = item.URL
+				childSpec.VideoURL = item.ref.URL
+				cid, cErr = e.createAndUploadIGVideoContainer(ctx, pub, childSpec, item.localPath, accountID)
 			} else {
-				alt := item.AltText
+				alt := item.ref.AltText
 				if alt == "" && intent.ItemAltTexts != nil {
 					alt = intent.ItemAltTexts[idx]
 				}
@@ -433,10 +832,12 @@ func (e *Executor) createIGParentContainer(
 				if intent.ItemUserTags != nil {
 					childSpec.UserTags = toIGUserTags(intent.ItemUserTags[idx])
 				}
+				cid, cErr = pub.CreateContainer(ctx, childSpec)
+				if cErr != nil {
+					observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, cErr)
+				}
 			}
-			cid, cErr := pub.CreateContainer(ctx, childSpec)
 			if cErr != nil {
-				observeUpstreamError(ctx, e.guard, accountID, domain.KindIGPublish, cErr)
 				childOE := opErrorFromErr(cErr)
 				if childOE.Details == nil {
 					childOE.Details = map[string]any{}

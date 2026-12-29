@@ -127,6 +127,7 @@ func igListMediaEntry() Entry {
 				"account": map[string]any{"type": "string"},
 				"limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
 				"cursor":  map[string]any{"type": "string"},
+				"format":  map[string]any{"type": "string", "enum": []string{"json", "compact"}},
 			},
 			"additionalProperties": false,
 		},
@@ -205,6 +206,7 @@ func igPublishEntry() Entry {
 						"type": "object",
 						"properties": map[string]any{
 							"url":             map[string]any{"type": "string"},
+							"path":            map[string]any{"type": "string"},
 							"staged_media_id": map[string]any{"type": "string"},
 							"kind":            map[string]any{"type": "string", "enum": []string{"image", "video"}},
 							"alt_text":        map[string]any{"type": "string"},
@@ -330,6 +332,7 @@ func igListCommentsEntry() Entry {
 				"cursor":         map[string]any{"type": "string"},
 				"limit":          map[string]any{"type": "integer", "minimum": 1, "maximum": 50},
 				"include_hidden": map[string]any{"type": "boolean"},
+				"format":         map[string]any{"type": "string", "enum": []string{"json", "compact"}},
 			},
 			"required":             []string{"media_id"},
 			"additionalProperties": false,

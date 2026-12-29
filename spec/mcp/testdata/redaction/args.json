@@ -4,7 +4,29 @@
   "accounts_set_default": {
     "account": "metafake_one"
   },
+  "analytics_best_time": {
+    "platform": "threads"
+  },
+  "analytics_growth_report": {
+    "platform": "threads"
+  },
+  "analytics_media_kit": {},
+  "analytics_snapshot": {
+    "platform": "threads"
+  },
   "audit_query": {},
+  "draft_delete": {
+    "id": "nonexistent_draft_id"
+  },
+  "draft_list": {},
+  "draft_save": {
+    "platform": "threads",
+    "status": "idea",
+    "title": "redaction sweep",
+    "payload": {
+      "text": "hello world"
+    }
+  },
   "ig_business_discovery": {
     "username": "competitor_studio"
   },
@@ -31,6 +53,11 @@
     "q": "photography"
   },
   "inbox_list": {},
+  "inbox_mark_handled": {
+    "item_ids": [
+      "inb_0001"
+    ]
+  },
   "media_list": {},
   "media_release": {
     "staged_media_id": "sm_0001"

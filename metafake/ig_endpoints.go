@@ -47,11 +47,13 @@ var igHandlers = map[string]handler{
 	"ig_collab_invites_list":       handleIGCollabInvitesList,
 	"ig_collab_invites_respond":    handleIGCollabInvitesRespond,
 	EndpointIGCommentsList:         handleIGCommentsList,
+	EndpointIGCommentCreate:        handleIGCommentCreate,
 	"ig_comment_get":               handleIGCommentGet,
 	"ig_comment_replies_list":      handleIGCommentRepliesList,
 	EndpointIGCommentRepliesCreate: handleIGCommentRepliesCreate,
 	EndpointIGCommentHide:          handleIGCommentHide,
 	EndpointIGCommentDelete:        handleIGCommentDelete,
+	EndpointIGRupload:              handleIGRupload,
 	EndpointIGInsights:             handleIGInsights,
 	EndpointIGDMConversations:      handleIGDMConversations,
 	EndpointIGDMThread:             handleIGDMThread,
@@ -74,6 +76,9 @@ func (c *core) isIGRequest(host string, parts []string, method, tokVal string, q
 		return true
 	}
 	if tok := c.tokens[tokVal]; tok != nil && tok.isIG {
+		return true
+	}
+	if len(parts) >= 2 && parts[0] == "ig-api-upload" {
 		return true
 	}
 	if len(parts) == 2 {
@@ -190,6 +195,10 @@ func (c *core) routeIG(x *exchange) string {
 			return "ig_publishing_limit"
 		case p[1] == "comments" && m == http.MethodGet:
 			return EndpointIGCommentsList
+		case p[1] == "comments" && m == http.MethodPost:
+			return EndpointIGCommentCreate
+		case p[0] == "ig-api-upload" && m == http.MethodPost:
+			return EndpointIGRupload
 		case p[1] == "replies" && m == http.MethodGet:
 			return "ig_comment_replies_list"
 		case p[1] == "replies" && m == http.MethodPost:
@@ -208,6 +217,10 @@ func (c *core) routeIG(x *exchange) string {
 			return "ig_collab_invites_list"
 		case p[1] == "collaboration_invites" && m == http.MethodPost:
 			return "ig_collab_invites_respond"
+		}
+	case 3:
+		if p[0] == "ig-api-upload" && m == http.MethodPost {
+			return EndpointIGRupload
 		}
 	}
 	return "unknown"
@@ -672,24 +685,25 @@ func handleIGMediaCreate(x *exchange) response {
 		readyAfter:  containerReadyAfter,
 	}
 
+	isResumable := strings.EqualFold(strings.TrimSpace(p.Get("upload_type")), "resumable")
 	switch mediaType {
 	case "IMAGE":
 		if imageURL == "" {
 			return x.fail("error_invalid_param")
 		}
 	case "VIDEO", "REELS":
-		if videoURL == "" {
+		if videoURL == "" && !isResumable {
 			return x.fail("error_invalid_param")
 		}
 		ct.readyAfter = a.VideoProcessing
 	case "STORIES":
-		if imageURL == "" && videoURL == "" {
+		if imageURL == "" && videoURL == "" && !isResumable {
 			return x.fail("error_invalid_param")
 		}
 		if ct.caption != "" {
 			return x.fail("ig/errors/stories_caption")
 		}
-		if videoURL != "" {
+		if videoURL != "" || isResumable {
 			ct.readyAfter = a.VideoProcessing
 		}
 	case "CAROUSEL":
@@ -1454,6 +1468,46 @@ func handleIGCommentRepliesList(x *exchange) response {
 	body["data"] = data
 	setIGCommentsPaging(body, items, hasMore, x.c.igHostFor(x.igAcct), x.igAcct.APIVersion, parent.id+"/replies", limit)
 	return x.ok(body)
+}
+
+// handleIGCommentCreate serves POST /{v}/{ig-media-id}/comments?message=... (or form/JSON body).
+func handleIGCommentCreate(x *exchange) response {
+	if !x.igHasCommentScope() {
+		return x.fail("ig/error_comments_permission")
+	}
+	m := x.c.igMedia[x.parts[0]]
+	if m == nil || m.deleted || m.acct != x.igAcct.IGUserID {
+		return x.fail("ig/error_comment_not_found")
+	}
+	msg := x.params.Get("message")
+	if strings.TrimSpace(msg) == "" {
+		return x.fail("error_invalid_param")
+	}
+	x.c.nIGComment++
+	id := fmt.Sprintf("17858893269%06d", x.c.nIGComment)
+	x.c.addIGComment(&igComment{
+		id:        id,
+		mediaID:   m.ID,
+		parentID:  "",
+		text:      msg,
+		username:  x.igAcct.Username,
+		hidden:    false,
+		timestamp: x.now,
+		likeCount: 0,
+	})
+	body := x.tmpl("ig/comment_reply_create")
+	set(body, "id", id)
+	return x.ok(body)
+}
+
+// handleIGRupload serves POST /ig-api-upload/{v}/{container_id} for resumable video uploads.
+func handleIGRupload(x *exchange) response {
+	cid := x.parts[len(x.parts)-1]
+	ct := x.c.igContainers[cid]
+	if ct == nil || ct.acct != x.igAcct.IGUserID {
+		return x.fail("error_invalid_param")
+	}
+	return x.ok(map[string]any{"success": true})
 }
 
 // handleIGCommentRepliesCreate serves POST /{v}/{ig-comment-id}/replies?message=... (or form/JSON body).

@@ -9,8 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -63,6 +66,7 @@ type StagedMedia struct {
 	VideoCodec    string        `json:"video_codec,omitempty"`
 	AudioCodec    string        `json:"audio_codec,omitempty"`
 	Duration      time.Duration `json:"duration,omitempty"`
+	LocalPath     string        `json:"local_path,omitempty"`
 	Head          []byte        `json:"-"`
 }
 
@@ -90,6 +94,7 @@ type probeStatusRecord struct {
 	VideoCodec  string        `json:"video_codec,omitempty"`
 	AudioCodec  string        `json:"audio_codec,omitempty"`
 	Duration    time.Duration `json:"duration,omitempty"`
+	LocalPath   string        `json:"local_path,omitempty"`
 	HeadHex     string        `json:"head_hex,omitempty"`
 }
 
@@ -234,6 +239,139 @@ func NewStager(
 		}
 	}
 	return s
+}
+
+// LocalFilesAllowed reports whether this Stager permits local filesystem access
+// (true in local/daemon mode, false in remote mode).
+func (s *Stager) LocalFilesAllowed() bool {
+	if s == nil {
+		return false
+	}
+	return s.localFilesAllowed
+}
+
+// LocalVideoUpload holds validated metadata for direct local MP4/MOV video upload
+// via Meta's rupload.facebook.com resumable upload endpoint (STORY-29-04).
+type LocalVideoUpload struct {
+	Path        string
+	Size        int64
+	ContentType string
+	Format      string
+}
+
+// InspectLocalVideo validates a local MP4/MOV file for direct resumable upload.
+// In remote mode (localFilesAllowed == false), it immediately returns
+// errs.InvalidArgument before touching the filesystem (NFR-29-2).
+func (s *Stager) InspectLocalVideo(path string) (LocalVideoUpload, error) {
+	if s == nil {
+		return LocalVideoUpload{}, errs.New(errs.CodeInternal, "stager is not initialized")
+	}
+	return InspectLocalVideoFile(path, !s.localFilesAllowed, s.maxFetchBytes)
+}
+
+// InspectLocalVideoFile validates a local MP4/MOV file path for direct resumable
+// video upload. When remoteMode is true, it immediately returns errs.InvalidArgument
+// before any filesystem inspection or open (NFR-29-2).
+func InspectLocalVideoFile(rawPath string, remoteMode bool, maxBytes int64) (LocalVideoUpload, error) {
+	if remoteMode {
+		return LocalVideoUpload{}, errs.InvalidArgument("path", "local video upload is not allowed in remote mode")
+	}
+	path, err := normalizeLocalVideoPath(rawPath)
+	if err != nil {
+		return LocalVideoUpload{}, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return LocalVideoUpload{}, errs.New(errs.CodeNotFound, "media file not found", errs.WithDetails{"field": "path"})
+		}
+		return LocalVideoUpload{}, errs.InvalidArgument("path", "unable to inspect local video file")
+	}
+	if info.IsDir() {
+		return LocalVideoUpload{}, errs.InvalidArgument("path", "path must be a file, not a directory")
+	}
+	if info.Size() <= 0 {
+		return LocalVideoUpload{}, errs.InvalidArgument("path", "local video file is empty")
+	}
+	capBytes := maxBytes
+	if capBytes <= 0 {
+		capBytes = MaxVideoBytes
+	}
+	if info.Size() > capBytes {
+		return LocalVideoUpload{}, mediaInvalid(
+			"bytes",
+			capBytes,
+			info.Size(),
+			fmt.Sprintf("file size %d exceeds maximum %d bytes; media is not transcoded", info.Size(), capBytes),
+		)
+	}
+
+	// #nosec G304 -- InspectLocalVideoFile intentionally opens a user-specified local media path in local/daemon mode.
+	f, err := os.Open(path)
+	if err != nil {
+		return LocalVideoUpload{}, fmt.Errorf("media: opening local video file: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	header := make([]byte, 64)
+	n, readErr := io.ReadFull(f, header)
+	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+		return LocalVideoUpload{}, fmt.Errorf("media: reading local video header: %w", readErr)
+	}
+	header = header[:n]
+
+	format, contentType, ok := sniffLocalVideoFormat(path, header)
+	if !ok {
+		return LocalVideoUpload{}, errs.New(
+			errs.CodeMediaInvalid,
+			"local resumable upload supports only MP4 and MOV video files",
+			errs.WithDetails{"field": "path", "allowed_formats": []string{FormatMP4, FormatMOV}},
+		)
+	}
+
+	return LocalVideoUpload{
+		Path:        path,
+		Size:        info.Size(),
+		ContentType: contentType,
+		Format:      format,
+	}, nil
+}
+
+func normalizeLocalVideoPath(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", errs.InvalidArgument("path", "path is required")
+	}
+	if strings.HasPrefix(strings.ToLower(s), "file://") {
+		u, err := url.Parse(s)
+		if err != nil || strings.TrimSpace(u.Path) == "" {
+			return "", errs.InvalidArgument("path", "invalid file:// URI")
+		}
+		s = u.Path
+	}
+	return s, nil
+}
+
+func sniffLocalVideoFormat(path string, header []byte) (format, contentType string, ok bool) {
+	// ISO BMFF (MP4 / QuickTime MOV) starts with 4-byte box size + "ftyp" + 4-byte major brand.
+	if len(header) >= 12 && string(header[4:8]) == "ftyp" {
+		brand := strings.ToLower(string(header[8:12]))
+		if brand == "qt  " {
+			return FormatMOV, "video/quicktime", true
+		}
+		return FormatMP4, "video/mp4", true
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".mov":
+		if len(header) >= 8 && (string(header[4:8]) == "moov" || string(header[4:8]) == "mdat" || string(header[4:8]) == "wide") {
+			return FormatMOV, "video/quicktime", true
+		}
+	case ".mp4":
+		if len(header) >= 8 && (string(header[4:8]) == "moov" || string(header[4:8]) == "mdat") {
+			return FormatMP4, "video/mp4", true
+		}
+	}
+	return "", "", false
 }
 
 // StageFile reads a local file, validates it, uploads it to MediaHost, records it in SQLite, and probes it.
@@ -400,6 +538,9 @@ func (s *Stager) stageBytes(ctx context.Context, principalID, filename, mediaTyp
 		AudioCodec: validated.Meta.AudioCodec,
 		Duration:   validated.Meta.Duration,
 	}
+	if s.localFilesAllowed && strings.TrimSpace(filename) != "" {
+		rec.LocalPath = strings.TrimSpace(filename)
+	}
 	headLen := min(len(data), 16)
 	var headCopy []byte
 	if headLen > 0 {
@@ -470,6 +611,7 @@ func (s *Stager) stageBytes(ctx context.Context, principalID, filename, mediaTyp
 		VideoCodec:    validated.Meta.Codec,
 		AudioCodec:    validated.Meta.AudioCodec,
 		Duration:      validated.Meta.Duration,
+		LocalPath:     rec.LocalPath,
 		Head:          headCopy,
 	}, nil
 }
@@ -883,6 +1025,7 @@ func scanStagedMedia(s rowScanner) (StagedMedia, probeStatusRecord, error) {
 	item.VideoCodec = rec.VideoCodec
 	item.AudioCodec = rec.AudioCodec
 	item.Duration = rec.Duration
+	item.LocalPath = rec.LocalPath
 	if rec.HeadHex != "" {
 		if b, decErr := hex.DecodeString(rec.HeadHex); decErr == nil {
 			item.Head = b

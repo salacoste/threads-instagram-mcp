@@ -218,6 +218,27 @@ func (s *Server) handleIGListMedia(ctx context.Context, call Call) (Reply, error
 		NextCursor: nextCursor,
 	}
 
+	if parsed.Format == string(FormatCompact) {
+		compactItems := make([]CompactIGMediaItem, 0, len(items))
+		for _, it := range items {
+			caption := ""
+			if it.Caption != nil {
+				caption = it.Caption.Text
+			}
+			compactItems = append(compactItems, CompactIGMediaItem{
+				ID:        it.ID,
+				Timestamp: it.Timestamp,
+				MediaType: it.MediaType,
+				Caption:   caption,
+				Permalink: it.Permalink,
+			})
+		}
+		return Result{
+			Text:       FormatCompactIGMedia(compactItems, nextCursor),
+			Structured: out,
+		}, nil
+	}
+
 	var b strings.Builder
 	_, _ = fmt.Fprintf(&b, "Instagram media (%d):", len(items))
 	for _, it := range items {
@@ -447,6 +468,21 @@ func (s *Server) buildIGPreview(ctx context.Context, principal string, acct acco
 	return string(b)
 }
 
+func isIGLocalFileRef(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return false
+	}
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://") {
+		return false
+	}
+	return strings.HasPrefix(lower, "file://") ||
+		strings.HasPrefix(s, "/") ||
+		strings.HasPrefix(s, "./") ||
+		strings.HasPrefix(s, "../")
+}
+
 func buildIGPlannedCalls(acct accounts.Account, intent domain.IGPostIntent) []string {
 	seg := strings.TrimSpace(acct.MetaUserID)
 	if seg == "" {
@@ -463,15 +499,30 @@ func buildIGPlannedCalls(acct accounts.Account, intent domain.IGPostIntent) []st
 			if item.Kind == domain.MediaKindVideo {
 				mt = "VIDEO"
 			}
-			calls = append(calls, fmt.Sprintf("POST /%s/media (child %d/%d, media_type=%s, is_carousel_item=true)", seg, i+1, len(intent.Items), mt))
+			if isIGLocalFileRef(item.URL) {
+				calls = append(calls, fmt.Sprintf("POST /%s/media (child %d/%d, media_type=%s, is_carousel_item=true, upload_type=resumable)", seg, i+1, len(intent.Items), mt))
+				calls = append(calls, fmt.Sprintf("POST /ig-api-upload/{container_id} (child %d/%d)", i+1, len(intent.Items)))
+			} else {
+				calls = append(calls, fmt.Sprintf("POST /%s/media (child %d/%d, media_type=%s, is_carousel_item=true)", seg, i+1, len(intent.Items), mt))
+			}
 		}
 		calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=CAROUSEL, children=%d)", seg, len(intent.Items)))
 	case domain.IGKindImage:
 		calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=IMAGE)", seg))
 	case domain.IGKindVideo, domain.IGKindReel:
-		calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=REELS)", seg))
+		if len(intent.Items) > 0 && isIGLocalFileRef(intent.Items[0].URL) {
+			calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=REELS, upload_type=resumable)", seg))
+			calls = append(calls, "POST /ig-api-upload/{container_id}")
+		} else {
+			calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=REELS)", seg))
+		}
 	case domain.IGKindStory:
-		calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=STORIES)", seg))
+		if len(intent.Items) > 0 && isIGLocalFileRef(intent.Items[0].URL) {
+			calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=STORIES, upload_type=resumable)", seg))
+			calls = append(calls, "POST /ig-api-upload/{container_id}")
+		} else {
+			calls = append(calls, fmt.Sprintf("POST /%s/media (media_type=STORIES)", seg))
+		}
 	}
 	calls = append(calls, fmt.Sprintf("POST /%s/media_publish", seg))
 	return calls
@@ -512,6 +563,25 @@ func (s *Server) handleIGPublish(ctx context.Context, call Call) (Reply, error) 
 		return nil, err
 	}
 
+	// STORY-29-04 / NFR-29-2: Validate local video paths early and hard-block local file
+	// uploads in remote mode before any filesystem access, confirmation prompt, or Meta call.
+	remoteMode := s.opts.Config.Mode == "remote"
+	for _, item := range intent.Items {
+		localPath := ""
+		if strings.TrimSpace(item.StagedID) == "" && isIGLocalFileRef(item.URL) {
+			localPath = strings.TrimSpace(item.URL)
+		} else if strings.TrimSpace(item.StagedID) != "" && strings.TrimSpace(item.URL) == "" && s.opts.Stager != nil {
+			if sm, gErr := s.opts.Stager.Get(ctx, principal, strings.TrimSpace(item.StagedID)); gErr == nil && strings.TrimSpace(sm.LocalPath) != "" {
+				localPath = strings.TrimSpace(sm.LocalPath)
+			}
+		}
+		if localPath != "" {
+			if _, inspectErr := media.InspectLocalVideoFile(localPath, remoteMode, media.MaxVideoBytes); inspectErr != nil {
+				return nil, inspectErr
+			}
+		}
+	}
+
 	// FR-202: Paid partnership / branded content tags are not supported on ig_login.
 	if (intent.IsPaidPartnership || len(intent.BrandedContentSponsorIDs) > 0) && domain.AuthProfile(acct.AuthProfile) == domain.AuthIGLogin {
 		return nil, errs.New(
@@ -532,8 +602,8 @@ func (s *Server) handleIGPublish(ctx context.Context, call Call) (Reply, error) 
 		return nil, errs.InvalidArgument("arguments", err.Error())
 	}
 
-	// FR-205 / STORY-21-04: dry_run runs full pre-flight checks and returns DRY_RUN with zero Meta writes or confirmation prompts.
-	if intent.DryRun {
+	// FR-205 / STORY-21-04: dry_run (or global --dry-run) runs full pre-flight checks and returns DRY_RUN with zero Meta writes or confirmation prompts.
+	if intent.DryRun || s.isDryRun() {
 		if s.opts.Breaker != nil {
 			if err := s.opts.Breaker.Check(ctx, acct.ID, domain.BucketIGPosts); err != nil {
 				return nil, err

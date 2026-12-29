@@ -1,16 +1,23 @@
 package publish_test
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/salacoste/threads-instagram-mcp/internal/domain"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
+	"github.com/salacoste/threads-instagram-mcp/internal/meta/instagram"
 	"github.com/salacoste/threads-instagram-mcp/internal/publish"
 	"github.com/salacoste/threads-instagram-mcp/metafake"
 )
@@ -500,6 +507,208 @@ func TestFlow_IGPublishReel_TrialParamsAndThumbOffset(t *testing.T) {
 		}
 		if got := createForm.Get("is_ai_generated"); got != "true" {
 			t.Errorf("is_ai_generated = %q, want true", got)
+		}
+	})
+}
+
+func testMP4Bytes() []byte {
+	return []byte{
+		0x00, 0x00, 0x00, 0x18,
+		'f', 't', 'y', 'p',
+		'i', 's', 'o', 'm',
+		0x00, 0x00, 0x02, 0x00,
+		'i', 's', 'o', 'm',
+		'm', 'p', '4', '1',
+		0xDE, 0xAD, 0xBE, 0xEF,
+	}
+}
+
+// TestFlow_IGPublishReel_DirectLocalRupload verifies STORY-29-04:
+// in local/daemon mode (RemoteMode == false), a local MP4 Reel without an external
+// HTTPS/S3 video_url creates a container with upload_type=resumable, streams bytes
+// directly to the rupload endpoint, polls IN_PROGRESS -> FINISHED, and publishes.
+func TestFlow_IGPublishReel_DirectLocalRupload(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var createForm url.Values
+		e := newIGTestEnv(t, igEnvOpts{
+			seed: "ig-unified-one",
+			rtWrap: func(next http.RoundTripper) http.RoundTripper {
+				return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+					// Capture the exact wire form sent by CreateResumableContainer; until Gate 8B
+					// adds upload_type=resumable support to metafake, forward a placeholder video_url
+					// to metafake only after verifying upload_type=resumable and empty video_url.
+					if req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/media") {
+						bodyBytes, _ := io.ReadAll(req.Body)
+						_ = req.Body.Close()
+						parsed, _ := url.ParseQuery(string(bodyBytes))
+						createForm = parsed
+						if parsed.Get("upload_type") == "resumable" && parsed.Get("video_url") == "" {
+							fwd := url.Values{}
+							for k, v := range parsed {
+								fwd[k] = append([]string(nil), v...)
+							}
+							fwd.Set("video_url", "https://media.example.invalid/resumable-placeholder.mp4")
+							encoded := fwd.Encode()
+							req = req.Clone(req.Context())
+							req.Body = io.NopCloser(strings.NewReader(encoded))
+							req.ContentLength = int64(len(encoded))
+						} else {
+							req = req.Clone(req.Context())
+							req.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+							req.ContentLength = int64(len(bodyBytes))
+						}
+					}
+					return next.RoundTrip(req)
+				})
+			},
+		})
+
+		mp4Payload := testMP4Bytes()
+		localPath := filepath.Join(t.TempDir(), "local_reel.mp4")
+		if err := os.WriteFile(localPath, mp4Payload, 0o600); err != nil {
+			t.Fatalf("write local mp4: %v", err)
+		}
+
+		var (
+			ruploadHits        atomic.Int32
+			gotRuploadPath     string
+			gotRuploadAuth     string
+			gotRuploadOffset   string
+			gotRuploadFileSize string
+			gotRuploadCT       string
+			gotRuploadBody     []byte
+		)
+		ruploadClient := &http.Client{
+			Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				ruploadHits.Add(1)
+				gotRuploadPath = r.URL.Path
+				gotRuploadAuth = r.Header.Get("Authorization")
+				gotRuploadOffset = r.Header.Get("offset")
+				gotRuploadFileSize = r.Header.Get("file_size")
+				gotRuploadCT = r.Header.Get("Content-Type")
+				b, _ := io.ReadAll(r.Body)
+				gotRuploadBody = b
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"success":true}`)),
+					Request:    r,
+				}, nil
+			}),
+		}
+
+		e.exec.WithRemoteMode(false).WithRuploadClient(instagram.NewRuploadClient(
+			instagram.WithRuploadBaseURL("https://rupload.example.invalid"),
+			instagram.WithRuploadHTTPClient(ruploadClient),
+		))
+
+		_, approval := prepareAndApproveIG(t, e, domain.IGPostIntent{
+			IGKind:  domain.IGKindReel,
+			Caption: "direct local rupload reel",
+			Items:   []domain.MediaRef{{URL: localPath, Kind: domain.MediaKindVideo}},
+		})
+
+		op, err := e.exec.Execute(context.Background(), approval)
+		if err != nil {
+			t.Fatalf("Execute(local rupload reel): %v", err)
+		}
+		if op.Phase != domain.PUBLISHED {
+			t.Fatalf("phase = %s, want PUBLISHED (error=%s)", op.Phase, op.ErrorJSON)
+		}
+		if createForm == nil {
+			t.Fatalf("no ig_media_create call recorded")
+		}
+		if got := createForm.Get("upload_type"); got != "resumable" {
+			t.Errorf("upload_type = %q, want resumable", got)
+		}
+		if got := createForm.Get("video_url"); got != "" {
+			t.Errorf("video_url = %q, want empty for resumable upload", got)
+		}
+		if got := createForm.Get("media_type"); got != "REELS" {
+			t.Errorf("media_type = %q, want REELS", got)
+		}
+		if ruploadHits.Load() != 1 {
+			t.Fatalf("rupload hits = %d, want 1", ruploadHits.Load())
+		}
+		if !strings.HasPrefix(gotRuploadPath, "/ig-api-upload/") {
+			t.Errorf("rupload path = %q, want /ig-api-upload/...", gotRuploadPath)
+		}
+		if !strings.HasPrefix(gotRuploadAuth, "OAuth ") {
+			t.Errorf("rupload Authorization = %q, want OAuth ...", gotRuploadAuth)
+		}
+		if gotRuploadOffset != "0" {
+			t.Errorf("rupload offset = %q, want 0", gotRuploadOffset)
+		}
+		if gotRuploadFileSize != "28" {
+			t.Errorf("rupload file_size = %q, want 28", gotRuploadFileSize)
+		}
+		if gotRuploadCT != "application/octet-stream" {
+			t.Errorf("rupload Content-Type = %q, want application/octet-stream", gotRuploadCT)
+		}
+		if !bytes.Equal(gotRuploadBody, mp4Payload) {
+			t.Errorf("rupload body mismatch: got %x, want %x", gotRuploadBody, mp4Payload)
+		}
+		if n := countCalls(e.mf.Inspect().Calls(), "ig_media_publish"); n != 1 {
+			t.Errorf("ig_media_publish calls = %d, want 1", n)
+		}
+		if st := queryQuotaState(t, e.db, op.ID); st != "committed" {
+			t.Errorf("ig_posts quota state = %q, want committed", st)
+		}
+	})
+}
+
+// TestFlow_IGPublishReel_RemoteModeHardBlock verifies NFR-29-2:
+// when RemoteMode == true (--mode=remote), attempting to upload a local file path
+// fails immediately with errs.CodeInvalidArgument and makes 0 Meta or rupload calls.
+func TestFlow_IGPublishReel_RemoteModeHardBlock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newIGTestEnv(t, igEnvOpts{seed: "ig-unified-one"})
+
+		var ruploadHits atomic.Int32
+		ruploadClient := &http.Client{
+			Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				ruploadHits.Add(1)
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader(`{"success":true}`)),
+					Request:    r,
+				}, nil
+			}),
+		}
+
+		e.exec.WithRemoteMode(true).WithRuploadClient(instagram.NewRuploadClient(
+			instagram.WithRuploadBaseURL("https://rupload.example.invalid"),
+			instagram.WithRuploadHTTPClient(ruploadClient),
+		))
+
+		localPath := filepath.Join(t.TempDir(), "blocked_reel.mp4")
+		if err := os.WriteFile(localPath, testMP4Bytes(), 0o600); err != nil {
+			t.Fatalf("write local mp4: %v", err)
+		}
+
+		_, approval := prepareAndApproveIG(t, e, domain.IGPostIntent{
+			IGKind:  domain.IGKindReel,
+			Caption: "must be blocked in remote mode",
+			Items:   []domain.MediaRef{{URL: localPath, Kind: domain.MediaKindVideo}},
+		})
+
+		callsBefore := len(e.mf.Inspect().Calls())
+		op, err := e.exec.Execute(context.Background(), approval)
+		if err == nil {
+			t.Fatalf("expected errs.CodeInvalidArgument in remote mode, got nil")
+		}
+		de, ok := errs.As(err)
+		if !ok || de.Code != errs.CodeInvalidArgument {
+			t.Fatalf("err = %v, want *errs.Error(invalid_argument)", err)
+		}
+		if op.Phase != domain.FAILED {
+			t.Fatalf("phase = %s, want FAILED", op.Phase)
+		}
+		if metaCalls := len(e.mf.Inspect().Calls()) - callsBefore; metaCalls != 0 {
+			t.Errorf("Meta API calls in remote mode = %d, want 0", metaCalls)
+		}
+		if ruploadHits.Load() != 0 {
+			t.Errorf("rupload hits in remote mode = %d, want 0", ruploadHits.Load())
 		}
 	})
 }

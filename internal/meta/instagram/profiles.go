@@ -57,8 +57,9 @@ var DMTools = []string{
 	"ig_private_reply",
 }
 
-// AllTools lists all Instagram MCP tools (Wave 4 + Wave 5 + Wave 6 + Wave 7B) in canonical order.
+// AllTools lists all Instagram MCP tools (Wave 4 + Wave 5 + Wave 6 + Wave 7B + Wave 8B) in canonical order.
 var AllTools = []string{
+	"ig_batch_comment_actions",
 	"ig_business_discovery",
 	"ig_delete_comment",
 	"ig_delete_media",
@@ -113,6 +114,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_delete_media":          {"instagram_business_basic", "instagram_business_content_publish"},
 				"ig_respond_collab_invite": {"instagram_business_basic", "instagram_business_content_publish"},
 				"ig_list_comments":         {"instagram_business_basic", "instagram_business_manage_comments"},
+				"ig_batch_comment_actions": {"instagram_business_basic", "instagram_business_manage_comments"},
 				"ig_reply_comment":         {"instagram_business_basic", "instagram_business_manage_comments"},
 				"ig_hide_comment":          {"instagram_business_basic", "instagram_business_manage_comments"},
 				"ig_delete_comment":        {"instagram_business_basic", "instagram_business_manage_comments"},
@@ -148,6 +150,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_delete_media":          {"instagram_basic", "instagram_content_publish", "pages_show_list"},
 				"ig_respond_collab_invite": {"instagram_basic", "instagram_content_publish", "pages_show_list"},
 				"ig_list_comments":         {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
+				"ig_batch_comment_actions": {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
 				"ig_reply_comment":         {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
 				"ig_hide_comment":          {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
 				"ig_delete_comment":        {"instagram_basic", "instagram_manage_comments", "pages_show_list"},
@@ -178,6 +181,7 @@ func Profiles() map[domain.AuthProfile]Profile {
 				"ig_delete_media":          {"instagram_basic", "instagram_content_publish"},
 				"ig_respond_collab_invite": {"instagram_basic", "instagram_content_publish"},
 				"ig_list_comments":         {"instagram_basic", "instagram_manage_comments"},
+				"ig_batch_comment_actions": {"instagram_basic", "instagram_manage_comments"},
 				"ig_reply_comment":         {"instagram_basic", "instagram_manage_comments"},
 				"ig_hide_comment":          {"instagram_basic", "instagram_manage_comments"},
 				"ig_delete_comment":        {"instagram_basic", "instagram_manage_comments"},

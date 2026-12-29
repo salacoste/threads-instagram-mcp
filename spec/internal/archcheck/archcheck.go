@@ -57,7 +57,7 @@ func (v Violation) String() string {
 // MetaHostAllowlist is the set of host literals that internal/meta/** may contain (R3).
 var MetaHostAllowlist = []string{
 	"graph.threads.net", "threads.net", "graph.instagram.com", "api.instagram.com",
-	"www.instagram.com", "graph.facebook.com", "www.facebook.com",
+	"www.instagram.com", "graph.facebook.com", "www.facebook.com", "rupload.facebook.com",
 }
 
 // DeniedModules are substrings of module paths that must not appear in the module graph (R7).

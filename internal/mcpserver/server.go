@@ -141,6 +141,11 @@ type Options struct {
 	// Optional Wave 7C brand-voice directory (<config_dir>/voices).
 	// Ignored when Config.Mode == "remote".
 	VoicesDir string
+
+	// Optional Wave 8B context economics, policy, and direct local video upload options.
+	DryRun          bool
+	DisabledActions []string
+	RuploadClient   *instagram.RuploadClient
 }
 
 // Stats is a snapshot of server-wide counters.
@@ -154,6 +159,7 @@ type disabledTool struct {
 	entry  tools.Entry
 	reason string
 	hint   string
+	code   errs.Code
 }
 
 type callMetaKey struct{}
@@ -184,6 +190,9 @@ func callMetaFrom(ctx context.Context) callMeta {
 type Server struct {
 	opts              Options
 	effectiveToolsets []string
+	dryRun            bool
+	policyDisabled    map[string]bool
+	disabledActions   []string
 	sdk               *mcp.Server
 
 	mu          sync.RWMutex
@@ -231,6 +240,28 @@ func hasWave3Deps(opts Options) bool {
 // New builds a Server with the enabled catalog tools and Wave 1/Wave 2/Wave 3 resources. An unknown
 // toolset in opts.Config.Toolsets is a *config.KeyError.
 func New(opts Options) (*Server, error) {
+	if strings.TrimSpace(opts.Config.Tools) == "read" {
+		opts.Config.ReadOnly = true
+	}
+	dryRun := opts.DryRun || opts.Config.DryRun
+	opts.DryRun = dryRun
+	opts.Config.DryRun = dryRun
+
+	mergedDisabled := make([]string, 0, len(opts.DisabledActions)+len(opts.Config.Policy.DisabledActions))
+	mergedDisabled = append(mergedDisabled, opts.Config.Policy.DisabledActions...)
+	mergedDisabled = append(mergedDisabled, opts.DisabledActions...)
+	_, policyDisabled := tools.FilterDisabled(nil, mergedDisabled)
+	var normalizedDisabled []string
+	if len(policyDisabled) > 0 {
+		normalizedDisabled = make([]string, 0, len(policyDisabled))
+		for name := range policyDisabled {
+			normalizedDisabled = append(normalizedDisabled, name)
+		}
+		sort.Strings(normalizedDisabled)
+	}
+	opts.DisabledActions = normalizedDisabled
+	opts.Config.Policy.DisabledActions = normalizedDisabled
+
 	if _, err := tools.Enabled(tools.Registry(), opts.Config); err != nil {
 		return nil, err
 	}
@@ -244,9 +275,20 @@ func New(opts Options) (*Server, error) {
 		}
 	}
 
-	eff := computeEffectiveToolsets(opts.Config.Toolsets, opts.Config.IGDM.Enabled)
+	eff, err := computeEffectiveToolsets(opts.Config)
+	if err != nil {
+		return nil, err
+	}
 	if opts.Config.Mode == "" {
 		opts.Config.Mode = "local"
+	}
+	if opts.Executor != nil {
+		if opts.RuploadClient != nil {
+			opts.Executor.WithRuploadClient(opts.RuploadClient)
+		}
+		if opts.Config.Mode == "remote" {
+			opts.Executor.WithRemoteMode(true)
+		}
 	}
 
 	wave2 := hasWave2Deps(opts) || hasWave3Deps(opts)
@@ -276,6 +318,9 @@ func New(opts Options) (*Server, error) {
 	s := &Server{
 		opts:              opts,
 		effectiveToolsets: eff,
+		dryRun:            dryRun,
+		policyDisabled:    policyDisabled,
+		disabledActions:   normalizedDisabled,
 		sdk:               sdkSrv,
 		disabled:          make(map[string]disabledTool),
 		pendingMeta:       make(map[string]confirm.OpMeta),
@@ -406,11 +451,22 @@ func (s *Server) catalogHandlers(wave1, wave2 bool) map[string]Handler {
 	if !wave2 {
 		return m
 	}
+	m["analytics_best_time"] = s.handleAnalyticsBestTime
+	m["analytics_growth_report"] = s.handleAnalyticsGrowthReport
+	m["analytics_media_kit"] = s.handleAnalyticsMediaKit
+	m["analytics_snapshot"] = s.handleAnalyticsSnapshot
 	m["audit_query"] = s.handleAuditQuery
+	m["draft_delete"] = s.handleDraftDelete
+	m["draft_list"] = s.handleDraftList
+	m["draft_promote"] = s.handleDraftPromote
+	m["draft_save"] = s.handleDraftSave
+	m["ig_batch_comment_actions"] = s.handleIGBatchCommentActions
 	m["inbox_list"] = s.handleInboxList
+	m["inbox_mark_handled"] = s.handleInboxMarkHandled
 	m["media_list"] = s.handleMediaList
 	m["media_release"] = s.handleMediaRelease
 	m["media_stage"] = s.handleMediaStage
+	m["threads_batch_reply_actions"] = s.handleThreadsBatchReplyActions
 	m["threads_delete_post"] = s.handleThreadsDeletePost
 	m["threads_get_quota"] = s.handleThreadsGetQuota
 	m["threads_hide_reply"] = s.handleThreadsHideReply
@@ -480,8 +536,13 @@ func (s *Server) AddTool(e tools.Entry, h Handler) error {
 		return err
 	}
 	if reason != "" {
+		dt := disabledTool{entry: e, reason: reason}
+		if reason == "policy_disabled" {
+			dt.code = errs.CodePolicyViolation
+			dt.hint = fmt.Sprintf("Remove %s from policy.disabled_actions to enable this tool.", e.Name)
+		}
 		s.mu.Lock()
-		s.disabled[e.Name] = disabledTool{entry: e, reason: reason}
+		s.disabled[e.Name] = dt
 		s.mu.Unlock()
 		return nil
 	}
@@ -793,9 +854,28 @@ func (s *Server) getDisabled(name string) (disabledTool, bool) {
 	return d, ok
 }
 
+func (s *Server) isActionDisabled(name string) bool {
+	if s == nil || len(s.policyDisabled) == 0 {
+		return false
+	}
+	return s.policyDisabled[strings.ToLower(strings.TrimSpace(name))]
+}
+
+func (s *Server) isDryRun() bool {
+	return s != nil && (s.dryRun || s.opts.DryRun || s.opts.Config.DryRun)
+}
+
 func (s *Server) disabledReason(e tools.Entry) (string, error) {
+	if s.isActionDisabled(e.Name) {
+		return "policy_disabled", nil
+	}
 	cfgNoRO := s.opts.Config
 	cfgNoRO.ReadOnly = false
+	cfgNoRO.Policy.DisabledActions = nil
+	if strings.TrimSpace(cfgNoRO.Tools) != "" {
+		cfgNoRO.Tools = ""
+		cfgNoRO.Toolsets = s.effectiveToolsets
+	}
 	enabled, err := tools.Enabled([]tools.Entry{e}, cfgNoRO)
 	if err != nil {
 		return "", err
@@ -810,6 +890,25 @@ func (s *Server) disabledReason(e tools.Entry) (string, error) {
 }
 
 func disabledToolResult(dis disabledTool) *mcp.CallToolResult {
+	if dis.code == errs.CodePolicyViolation || dis.reason == "policy_disabled" {
+		opts := []errs.Option{
+			errs.WithDetails{
+				"tool":    dis.entry.Name,
+				"action":  dis.entry.Name,
+				"toolset": dis.entry.Toolset,
+				"reason":  "action_disabled",
+			},
+		}
+		if dis.hint != "" {
+			opts = append(opts, errs.WithHint(dis.hint))
+		}
+		err := errs.New(
+			errs.CodePolicyViolation,
+			fmt.Sprintf("tool %q is disabled by policy.disabled_actions", dis.entry.Name),
+			opts...,
+		)
+		return errorToCallToolResult(err)
+	}
 	opts := []errs.Option{
 		errs.WithDetails{
 			"tool":    dis.entry.Name,
@@ -837,12 +936,19 @@ func errorToCallToolResult(err error) *mcp.CallToolResult {
 	}
 }
 
-func computeEffectiveToolsets(configured []string, igDMEnabled bool) []string {
+func computeEffectiveToolsets(cfg config.Config) ([]string, error) {
+	profile := strings.TrimSpace(cfg.Tools)
 	var base []string
-	if len(configured) == 0 {
+	if profile != "" {
+		resolved, err := tools.ResolveToolsProfile(profile, cfg.IGDM.Enabled)
+		if err != nil {
+			return nil, err
+		}
+		base = resolved
+	} else if len(cfg.Toolsets) == 0 {
 		base = defaultToolsets
 	} else {
-		base = configured
+		base = cfg.Toolsets
 	}
 	seen := make(map[string]bool, len(base)+1)
 	out := make([]string, 0, len(base)+1)
@@ -851,17 +957,17 @@ func computeEffectiveToolsets(configured []string, igDMEnabled bool) []string {
 		if ts == "" || seen[ts] {
 			continue
 		}
-		if ts == "ig.dm" && !igDMEnabled {
+		if ts == "ig.dm" && !cfg.IGDM.Enabled {
 			continue
 		}
 		seen[ts] = true
 		out = append(out, ts)
 	}
-	if igDMEnabled && !seen["ig.dm"] {
+	if profile == "" && cfg.IGDM.Enabled && !seen["ig.dm"] {
 		out = append(out, "ig.dm")
 	}
 	sort.Strings(out)
-	return out
+	return out, nil
 }
 
 type diagItem struct {
@@ -928,6 +1034,8 @@ type serverDiagnosticsOutput struct {
 	Mode                  string                     `json:"mode"`
 	Toolsets              []string                   `json:"toolsets"`
 	ReadOnly              bool                       `json:"readonly"`
+	DryRun                bool                       `json:"dry_run,omitempty"`
+	DisabledActions       []string                   `json:"disabled_actions,omitempty"`
 	Media                 diagMedia                  `json:"media"`
 	Quotas                []any                      `json:"quotas"`
 	Problems              []diagItem                 `json:"problems"`
@@ -1077,13 +1185,21 @@ func (s *Server) handleServerDiagnostics(ctx context.Context, call Call) (Reply,
 	toolsets := make([]string, len(s.effectiveToolsets))
 	copy(toolsets, s.effectiveToolsets)
 
+	var disabledActions []string
+	if len(s.disabledActions) > 0 {
+		disabledActions = make([]string, len(s.disabledActions))
+		copy(disabledActions, s.disabledActions)
+	}
+
 	out := serverDiagnosticsOutput{
-		Version:  s.opts.Version,
-		Commit:   s.opts.Commit,
-		Era:      call.Era,
-		Mode:     s.opts.Config.Mode,
-		Toolsets: toolsets,
-		ReadOnly: s.opts.Config.ReadOnly,
+		Version:         s.opts.Version,
+		Commit:          s.opts.Commit,
+		Era:             call.Era,
+		Mode:            s.opts.Config.Mode,
+		Toolsets:        toolsets,
+		ReadOnly:        s.opts.Config.ReadOnly,
+		DryRun:          s.isDryRun(),
+		DisabledActions: disabledActions,
 		Media: diagMedia{
 			Host:      "none",
 			LastProbe: nil,

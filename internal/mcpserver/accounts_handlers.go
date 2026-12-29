@@ -266,6 +266,17 @@ func (s *Server) handleAccountsDisconnect(ctx context.Context, call Call) (Reply
 		return nil, errs.InvalidArgument("account", err.Error())
 	}
 	preview := fmt.Sprintf("Disconnect @%s and delete its stored tokens from this server.", ref.Handle)
+	if s.isDryRun() {
+		return Result{
+			Text: fmt.Sprintf("DRY_RUN (accounts_disconnect): %s", preview),
+			Structured: accountsDisconnectOutput{
+				OpID:      "",
+				Phase:     "DRY_RUN",
+				AccountID: ref.ID,
+				Handle:    ref.Handle,
+			},
+		}, nil
+	}
 
 	now := s.now()
 	gateIn := confirm.GateInput{

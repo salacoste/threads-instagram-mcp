@@ -8,16 +8,37 @@
 
 *Read in English: [README.md](README.md) · Сайт: [salacoste.github.io/threads-instagram-mcp](https://salacoste.github.io/threads-instagram-mcp/) ([EN](https://salacoste.github.io/threads-instagram-mcp/en/) · [RU](https://salacoste.github.io/threads-instagram-mcp/ru/) · [ES](https://salacoste.github.io/threads-instagram-mcp/es/) · [PT](https://salacoste.github.io/threads-instagram-mcp/pt/))*
 
-`threads-instagram-mcp` — локальный сервер **Model Context Protocol (MCP)** на Go для работы с **Threads** и **Instagram** через **Meta Graph API**. Созданный для **Claude**, **Cursor**, **VS Code**, **Codex** и **ChatGPT**, он включает **55 инструментов MCP** в 15 наборах, **6 промптов MCP** и **6 ресурсов MCP** (включая `threads-instagram-mcp://platform-limits`), обеспечивая безопасную публикацию с обязательным подтверждением человеком (Trial Reels, коллаборации, отложенные посты, кросс-репост), поиск и discovery, модерацию ответов и комментариев, параллельную аналитику, контроль квот, опциональные Instagram DM (`ig_dm_*` и `ig_private_reply`), подпись `appsecret_proof` и проверяемый журнал аудита с шифрованием AES-256-GCM, поддержкой SQLite WAL / PostgreSQL 17 и строгими настройками безопасности по умолчанию.
+`threads-instagram-mcp` (`v1.2.0`) — локальный сервер **Model Context Protocol (MCP)** на Go для работы с **Threads** и **Instagram** через **Meta Graph API**. Созданный для **Claude**, **Cursor**, **VS Code**, **Codex** и **ChatGPT**, он включает **66 инструментов MCP** (62 в базовом каталоге + 4 опциональных `ig.dm`) в 16 наборах, **6 промптов MCP** и **7 ресурсов MCP** (включая `threads-instagram-mcp://platform-limits` и `threads-instagram-mcp://drafts`), обеспечивая безопасную публикацию с обязательным подтверждением человеком (Trial Reels, коллаборации, 3-фазную подготовку контейнеров по расписанию, прямую загрузку локальных видео через `rupload.facebook.com`, кросс-репост), локальные черновики и пре-публикационный линтер, единую кросс-платформенную папку входящих и пакетную модерацию, вычисляемую аналитику и медиа-киты, профили контекстного окна (`--tools`), компактный вывод `format: "compact"`, CLI-команды `install` / `call`, опциональные Instagram DM (`ig_dm_*` и `ig_private_reply`), подпись `appsecret_proof` и проверяемый журнал аудита с шифрованием AES-256-GCM, поддержкой SQLite WAL / PostgreSQL 17 и строгими настройками безопасности по умолчанию.
 
 ## Возможности
 
-- **55 инструментов, 6 промптов и 6 ресурсов MCP** для Threads, Instagram, поиска, аналитики, медиа, аккаунтов, операций и опциональных Instagram DM ([Индекс для LLM](llms.txt) · [Руководство для агентов](AGENTS.md))
+- **66 инструментов (62 в каталоге + 4 опциональных `ig.dm`), 6 промптов и 7 ресурсов MCP** в 16 наборах ([Индекс для LLM](llms.txt) · [Руководство для агентов](AGENTS.md))
+- **Локальные черновики и банк идей (`EPIC-26`)**: `draft_save` (с детерминированным пре-публикационным линтером и проверкой сходства по биграммному коэффициенту Жаккара), `draft_list`, `draft_delete`, `draft_promote` и ресурс `threads-instagram-mcp://drafts`
+- **Единый triage-инбокс и пакетная модерация (`EPIC-27`)**: `inbox_list` (объединяющий сохранённые вебхуки с живыми комментариями и упоминаниями Instagram), `inbox_mark_handled`, `ig_batch_comment_actions` (1–50 операций с динамической эскалацией до `destructive` при наличии `delete`) и `threads_batch_reply_actions`
+- **Вычисляемая аналитика и медиа-кит (`EPIC-28`)**: `analytics_snapshot` (с опциональным `--analytics-snapshot-interval-hours`), `analytics_growth_report`, `analytics_best_time` и `analytics_media_kit`
+- **Экономия контекстного окна и конвейер публикации (`EPIC-29`)**: профили схем `--tools=<threads|instagram|read|creator|all>`, компактный формат списков `format: "compact"` (на ~68.5% меньше с сохранением экранирования `<untrusted-content>`), CLI-установщик `install <client>` и прямой запуск `call <tool>`, глобальный `--dry-run`, `policy.disabled_actions` (`--disabled-actions`), 3-фазная предсоздание IG-контейнеров (`--precreate-lead-minutes`) и прямая загрузка локальных видеофайлов через `rupload.facebook.com`
 - **Режимы local stdio, локального HTTP-демона и удалённого HTTPS-сервера** ([Режимы работы](docs/modes.ru.md))
 - **Обязательное подтверждение человеком** для каждой операции записи и удаления ([Каналы подтверждения](docs/confirm-channels.ru.md))
 - **Конвертное шифрование (AES-256-GCM)** токенов и секретов с 256-битным ключом KEK в системном хранилище ключей, переменной окружения или файле с правами `0600`
 - **Журнал аудита с цепочкой хэшей** (`audit verify`) и автоматические предохранители записи по аккаунтам (`breaker reset`)
 - **Встроенная диагностика** (`doctor`): конфигурация, KEK, SQLite WAL, аккаунты, 90-дневные гранты, правило `2027-03-22`, проверка медиа, квоты и безопасность remote-режима ([Справочник doctor](docs/doctor.ru.md))
+
+## Бенчмарк токенов контекстного окна
+
+Ограничивайте схемы инструментов профилями `--tools=<profile>`, переключайте списки на `format: "compact"` (сокращает выдачу 25 постов с `14,192` байт JSON до `4,470` байт — **на 68.50% меньше** с полным сохранением тегов `<untrusted-content>`) или вызывайте отдельные инструменты из терминала через `threads-instagram-mcp call <tool>` с **0 фоновых MCP-токенов** (замерено через `go test -v ./internal/mcpserver -run TestToolsProfileSchemaCounts`):
+
+| Режим / Профиль `--tools` | Инструментов | Байты схем | Оценка MCP-токенов | Примечание |
+|---|---:|---:|---:|---|
+| `threads-instagram-mcp call <tool>` | 0 (CLI) | 0 | **0** | Прямой запуск из CLI; интерактивный TTY-контроль для записи |
+| `default` (без `--tools` / `--toolsets`) | 27 | 47 353 | ~11 838 | `threads.read,threads.write,media,accounts,ops` |
+| `--tools=instagram` | 32 | 42 237 | ~10 559 | Instagram read, write, moderation, delete, insights, ops |
+| `--tools=threads` | 33 | 56 399 | ~14 099 | Threads read, write, moderation, delete, media, accounts, ops |
+| `--tools=instagram --enable-ig-dm` | 36 | 47 369 | ~11 842 | Instagram + опциональный `ig.dm` (4 инструмента DM) |
+| `--tools=read` | 41 | 66 479 | ~16 619 | Только чтение по Threads, IG, insights, drafts, ops, audit |
+| `--tools=creator` | 50 | 85 198 | ~21 299 | Ежедневный профиль автора: Threads + IG + drafts + insights + ops |
+| `--tools=all` | 62 | 101 266 | ~25 316 | Весь каталог без опционального `ig.dm` |
+| `--tools=all --enable-ig-dm` | 66 | 106 398 | ~26 599 | Полная поверхность из 66 инструментов во всех 16 наборах |
+| `format: "compact"` (списки) | — | **-68.50%** | **на ~68.5% меньше** | Табличный TSV-вывод с экранированием `<untrusted-content>` |
 
 ## Установка
 
@@ -30,7 +51,7 @@ npx -y threads-instagram-mcp serve --mode=local
 ### Docker
 
 ```sh
-docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.1.0 serve --mode=local
+docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.2.0 serve --mode=local
 ```
 
 ### Homebrew (macOS / Linux)
@@ -65,7 +86,13 @@ printf '%s\n' 'EXAMPLE_THREADS_TOKEN' | threads-instagram-mcp accounts import --
 threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mcp/kek.key"
 ```
 
-4. Подключите сервер к вашему MCP-клиенту по инструкции [Конфигурации клиентов](docs/clients.ru.md) и пройдите [Чек-лист первого поста](docs/first-post-checklist.ru.md).
+4. Настройте клиент автоматически через `install` (или скопируйте из [Конфигураций клиентов](docs/clients.ru.md)), запускайте инструменты напрямую через `call` или стартуйте с профилем `--tools`, а затем пройдите [Чек-лист первого поста](docs/first-post-checklist.ru.md):
+
+```sh
+threads-instagram-mcp install cursor --dry-run
+threads-instagram-mcp call server_diagnostics --json
+threads-instagram-mcp serve --mode=local --tools=creator --dry-run
+```
 
 ## Руководства
 
@@ -74,15 +101,15 @@ threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mc
 - [Руководство по Instagram Direct Messages](docs/guides/instagram-dms.ru.md) — опциональный `--enable-ig-dm`, 24-часовое окно DM, 7-дневный `ig_private_reply` (comment-to-DM) и тег `HUMAN_AGENT`
 - [Юридические шаблоны для Live Mode](docs/legal/privacy-policy-template.md) — политика конфиденциальности и [инструкции по удалению данных](docs/legal/data-deletion-template.md) за 5 минут
 - [Чек-лист первого поста](docs/first-post-checklist.ru.md) — пошаговая проверка от установки до первой публикации
-- [Конфигурации клиентов](docs/clients.ru.md) — готовые конфиги для Claude Desktop, Claude Code, Cursor, VS Code, Codex CLI и ChatGPT remote
+- [Конфигурации клиентов](docs/clients.ru.md) — готовые конфиги и CLI-сценарии `install` / `call` для Claude Desktop, Claude Code, Cursor, VS Code, Codex CLI и ChatGPT remote
 - [Каналы подтверждения](docs/confirm-channels.ru.md) — `mrtr`, `elicitation`, `approval_link`, `tool_code`, `scheduled` и `deny`
 - [Справочник doctor](docs/doctor.ru.md) — все диагностические коды `doctor` и способы исправления
 - [Режимы работы](docs/modes.ru.md) — `local`, `local-daemon` и `remote`
-- [Руководство для агентов](AGENTS.md) и [llms.txt](llms.txt) — классы безопасности инструментов, `dry_run`, правила недоверенного контента и полный каталог из 55 инструментов, 6 промптов и 6 ресурсов
+- [Руководство для агентов](AGENTS.md) и [llms.txt](llms.txt) — классы безопасности инструментов, `dry_run`, правила недоверенного контента и полный каталог из 66 инструментов, 6 промптов и 7 ресурсов
 
 ## Кратко о безопасности
 
 - **Токены не хранятся в открытом виде**: токены Meta шифруются 256-битным KEK (`OS keyring` -> `THREADS_INSTAGRAM_MCP_KEK` -> файл `--kek-file` с правами `0600`) и никогда не принимаются через флаг `--token`.
-- **Запрет скрытой записи**: каждый инструмент класса `write` или `destructive` требует подтверждения человеком; флаг `--readonly` полностью отключает инструменты записи и удаления.
+- **Запрет скрытой записи**: каждый инструмент класса `write` или `destructive` требует подтверждения человеком; флаг `--readonly` полностью отключает инструменты записи и удаления, глобальный `--dry-run` переводит их в безопасную проверку, а `policy.disabled_actions` (`--disabled-actions`) полностью блокирует указанные инструменты.
 - **Защита от SSRF и утечек секретов**: исходящие URL медиафайлов и все логи/ошибки очищаются через реестр секретов; браузерная автоматизация не используется.
 - **Жёсткие проверки для daemon и remote**: `daemon` слушает только loopback с проверкой `Host`/`Origin`/Bearer; `remote` требует `https://` в `--public-url`, настроенный KEK и OAuth 2.1 + PKCE.

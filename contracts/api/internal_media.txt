@@ -59,6 +59,10 @@ field DoctorReport.URLMode string "json:\"url_mode,omitempty\""
 field Expect.Bytes int64
 field Expect.ContentType string
 field Expect.Target Target
+field LocalVideoUpload.ContentType string
+field LocalVideoUpload.Format string
+field LocalVideoUpload.Path string
+field LocalVideoUpload.Size int64
 field LookupInfo.AudioCodec string
 field LookupInfo.Bytes int64
 field LookupInfo.ContentType string
@@ -121,6 +125,7 @@ field StagedMedia.Height int "json:\"height,omitempty\""
 field StagedMedia.Host string "json:\"host\""
 field StagedMedia.ID string "json:\"staged_media_id\""
 field StagedMedia.Key string "json:\"key\""
+field StagedMedia.LocalPath string "json:\"local_path,omitempty\""
 field StagedMedia.OpID string "json:\"op_id,omitempty\""
 field StagedMedia.PrincipalID string "json:\"principal_id\""
 field StagedMedia.Probe *ProbeResult "json:\"probe,omitempty\""
@@ -152,6 +157,7 @@ func GenerateHexKey(ext string) (string, error)
 func GenerateS3Key(now time.Time, ext string) (string, error)
 func Inspect(r io.ReaderAt, size int64) (MediaMeta, error)
 func InspectBytes(data []byte) (MediaMeta, error)
+func InspectLocalVideoFile(rawPath string, remoteMode bool, maxBytes int64) (LocalVideoUpload, error)
 func LifecycleConfigXML() ([]byte, error)
 func LifecycleRuleJSON() ([]byte, error)
 func NewAutoReleaser(stager *Stager, clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock, interval time.Duration) *AutoReleaser
@@ -212,7 +218,9 @@ method (*SelfHost) URLMode() string
 method (*Stager) Attach(ctx context.Context, principalID string, id string, opID string) error
 method (*Stager) AutoReleaseDue(ctx context.Context) (int, error)
 method (*Stager) Get(ctx context.Context, principalID string, id string) (StagedMedia, error)
+method (*Stager) InspectLocalVideo(path string) (LocalVideoUpload, error)
 method (*Stager) List(ctx context.Context, principalID string, opts ...ListOption) ([]StagedMedia, error)
+method (*Stager) LocalFilesAllowed() bool
 method (*Stager) LookupFor(ctx context.Context, principalID string) Lookup
 method (*Stager) MarkPublished(ctx context.Context, id string, at time.Time) error
 method (*Stager) ProbeRemoteURL(ctx context.Context, rawURL string) (ProbeResult, error)
@@ -233,6 +241,7 @@ type DoctorReport struct
 type Expect struct
 type IGRole string
 type ListOption func(*listOpts)
+type LocalVideoUpload struct
 type Lookup interface
 type LookupInfo struct
 type MediaHost interface

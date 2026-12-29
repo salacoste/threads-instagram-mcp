@@ -593,6 +593,27 @@ func (c *HTTPClient) ReplyComment(ctx context.Context, commentID, text string) (
 	return id, nil
 }
 
+// CreateComment posts a top-level comment on an Instagram media object via POST /{v}/{media-id}/comments.
+func (c *HTTPClient) CreateComment(ctx context.Context, mediaID, text string) (string, error) {
+	mid := strings.TrimSpace(mediaID)
+	if mid == "" {
+		return "", errs.InvalidArgument("media_id", "media_id is required")
+	}
+	form := url.Values{}
+	form.Set("message", text)
+	var resp struct {
+		ID string `json:"id"`
+	}
+	if err := c.graph.Post(ctx, mid+"/comments", c.token, nil, form, &resp); err != nil {
+		return "", mapIGScopeError(err, c.commentsScopeName())
+	}
+	id := strings.TrimSpace(resp.ID)
+	if id == "" {
+		return "", errs.New(errs.CodeUpstreamError, "instagram comment create response missing id")
+	}
+	return id, nil
+}
+
 // HideComment hides or unhides an Instagram comment via POST /{v}/{comment-id}?hide=<bool>.
 func (c *HTTPClient) HideComment(ctx context.Context, commentID string, hide bool) error {
 	cid := strings.TrimSpace(commentID)

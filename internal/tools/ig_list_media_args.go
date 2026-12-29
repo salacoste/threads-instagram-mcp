@@ -24,6 +24,7 @@ type IGListMediaArgs struct {
 	Account string
 	Limit   int
 	Cursor  string
+	Format  string
 }
 
 type igCursorPayload struct {
@@ -55,6 +56,7 @@ func ParseIGListMediaArgs(raw json.RawMessage, acct domain.AccountID) (IGListMed
 		Account string `json:"account"`
 		Limit   *int   `json:"limit"`
 		Cursor  string `json:"cursor"`
+		Format  string `json:"format"`
 	}
 	if len(bytes.TrimSpace(raw)) > 0 && string(bytes.TrimSpace(raw)) != "null" {
 		dec := json.NewDecoder(bytes.NewReader(raw))
@@ -91,9 +93,19 @@ func ParseIGListMediaArgs(raw json.RawMessage, acct domain.AccountID) (IGListMed
 		after = payload.After
 	}
 
+	format := strings.ToLower(strings.TrimSpace(in.Format))
+	switch format {
+	case "", "json":
+		format = "json"
+	case "compact":
+	default:
+		return IGListMediaArgs{}, errs.InvalidArgument("format", fmt.Sprintf("unsupported format %q: use json or compact", in.Format))
+	}
+
 	return IGListMediaArgs{
 		Account: strings.TrimSpace(in.Account),
 		Limit:   limit,
 		Cursor:  after,
+		Format:  format,
 	}, nil
 }

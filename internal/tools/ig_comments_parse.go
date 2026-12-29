@@ -69,6 +69,7 @@ type IGListCommentsArgs struct {
 	Limit         int
 	Cursor        string
 	IncludeHidden bool
+	Format        string
 }
 
 // ParseIGListCommentsArgs validates raw JSON arguments for ig_list_comments:
@@ -83,6 +84,7 @@ func ParseIGListCommentsArgs(raw json.RawMessage, acct domain.AccountID) (IGList
 		Limit         *int   `json:"limit"`
 		Cursor        string `json:"cursor"`
 		IncludeHidden *bool  `json:"include_hidden"`
+		Format        string `json:"format"`
 	}
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
@@ -131,12 +133,22 @@ func ParseIGListCommentsArgs(raw json.RawMessage, acct domain.AccountID) (IGList
 		includeHidden = *in.IncludeHidden
 	}
 
+	format := strings.ToLower(strings.TrimSpace(in.Format))
+	switch format {
+	case "", "json":
+		format = "json"
+	case "compact":
+	default:
+		return IGListCommentsArgs{}, errs.InvalidArgument("format", fmt.Sprintf("unsupported format %q: use json or compact", in.Format))
+	}
+
 	return IGListCommentsArgs{
 		Account:       strings.TrimSpace(in.Account),
 		MediaID:       mediaID,
 		Limit:         limit,
 		Cursor:        after,
 		IncludeHidden: includeHidden,
+		Format:        format,
 	}, nil
 }
 

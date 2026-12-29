@@ -34,9 +34,11 @@ type Request struct {
 // Instagram comment, insights, and messaging fault endpoint names.
 const (
 	EndpointIGCommentsList         = "ig_comments_list"
+	EndpointIGCommentCreate        = "ig_comment_create"
 	EndpointIGCommentRepliesCreate = "ig_comment_replies_create"
 	EndpointIGCommentHide          = "ig_comment_hide"
 	EndpointIGCommentDelete        = "ig_comment_delete"
+	EndpointIGRupload              = "ig_rupload"
 	EndpointIGInsights             = "ig_insights"
 	EndpointIGDMConversations      = "ig_dm_conversations"
 	EndpointIGDMThread             = "ig_dm_thread"

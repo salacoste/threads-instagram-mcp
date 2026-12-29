@@ -274,13 +274,31 @@ func (s *Server) handleOperationConfirm(ctx context.Context, call Call) (Reply, 
 		return nil, err
 	}
 	opKind := domain.Kind(view.Kind)
-	if ops.KindClass(opKind) == confirm.ClassDestructive {
+	opClass := ops.KindClass(opKind)
+	if s.opts.DB != nil && opKind == domain.KindIGBatchCommentActions {
+		if rawOp, getErr := s.opts.DB.Operations().Get(ctx, opID); getErr == nil {
+			opClass = ops.OperationClass(rawOp)
+		}
+	}
+	if opClass == confirm.ClassDestructive {
 		return nil, errs.New(
 			errs.CodeConfirmationDenied,
 			"destructive_requires_human",
 			errs.WithDetails{"reason": "destructive_requires_human"},
 			errs.WithHint("destructive operations require human confirmation via an MCP client with MRTR or elicitation form support"),
 		)
+	}
+	if s.isDryRun() {
+		return Result{
+			Text: fmt.Sprintf("DRY_RUN (operation_confirm): would confirm operation %s (%s)", opID, view.Kind),
+			Structured: operationConfirmOutput{
+				OpID:           opID,
+				Kind:           view.Kind,
+				Account:        view.Account,
+				Phase:          "DRY_RUN",
+				ConfirmChannel: string(confirm.ChannelToolCode),
+			},
+		}, nil
 	}
 
 	mode := confirm.Mode(s.opts.Config.Mode)

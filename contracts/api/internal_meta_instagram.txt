@@ -10,8 +10,10 @@ const DMSenderSourceUnavailable untyped string = "unavailable"
 const DMSenderSourceWebhooks untyped string = "webhooks"
 const DefaultAPIVersion untyped string = "v22.0"
 const DefaultAccountInsightsDays untyped int = 7
+const DefaultRuploadStallTimeout time.Duration = 120000000000
 const HostFacebook untyped string = "graph.facebook.com"
 const HostInstagram untyped string = "graph.instagram.com"
+const HostRupload untyped string = "rupload.facebook.com"
 const InsightWarningGroupFailed untyped string = "group_failed"
 const InsightWarningMetricUnsupported untyped string = "metric_unsupported"
 const InsightWarningPrivacyFloor untyped string = "demographics_privacy_floor"
@@ -228,6 +230,10 @@ field PublishingLimit.FetchedAt time.Time
 field PublishingLimit.Total int
 field PublishingLimit.Used int
 field PublishingLimit.Window time.Duration
+field RuploadClient.APIVersion string
+field RuploadClient.HTTPClient *net/http.Client
+field RuploadClient.RuploadBaseURL string
+field RuploadClient.StallTimeout time.Duration
 field TaggedMedia.Caption string
 field TaggedMedia.CommentsCount *int
 field TaggedMedia.ID string
@@ -261,14 +267,22 @@ func DecodeMedia(raw []byte) (Page[Media], error)
 func DecodePublishingLimit(body []byte) (PublishingLimit, error)
 func NewClient(cfg ClientConfig) *HTTPClient
 func NewDMRateLimiter(clk github.com/salacoste/threads-instagram-mcp/internal/clock.Clock) *DMRateLimiter
+func NewRuploadClient(opts ...RuploadOption) *RuploadClient
 func PartitionInsightsRequest(req InsightsRequest, profile github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile) ([]InsightsQueryGroup, []InsightWarning)
 func ProfileFor(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile) (Profile, bool)
 func Profiles() map[github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile]Profile
+func RuploadEndpoint(apiVersion string, containerID string) string
+func WithRuploadAPIVersion(version string) RuploadOption
+func WithRuploadBaseURL(baseURL string) RuploadOption
+func WithRuploadHTTPClient(hc *net/http.Client) RuploadOption
+func WithRuploadStallTimeout(d time.Duration) RuploadOption
 method (*DMRateLimiter) Wait(ctx context.Context, accountKey string) error
 method (*HTTPClient) AssignedAccounts(ctx context.Context) ([]AccountRef, error)
 method (*HTTPClient) BusinessDiscovery(ctx context.Context, igUserID string, username string, mediaLimit int, after string) (BusinessDiscoveryResult, error)
 method (*HTTPClient) ContainerStatus(ctx context.Context, id string) (ContainerStatus, string, error)
+method (*HTTPClient) CreateComment(ctx context.Context, mediaID string, text string) (string, error)
 method (*HTTPClient) CreateContainer(ctx context.Context, s ContainerSpec) (string, error)
+method (*HTTPClient) CreateResumableContainer(ctx context.Context, s ContainerSpec) (string, error)
 method (*HTTPClient) DebugToken(ctx context.Context, inputToken string) (TokenDebug, error)
 method (*HTTPClient) DeleteComment(ctx context.Context, commentID string) error
 method (*HTTPClient) DeleteMedia(ctx context.Context, mediaID string) error
@@ -305,6 +319,10 @@ method (*HTTPClient) SearchHashtag(ctx context.Context, igUserID string, normali
 method (*HTTPClient) SendMessage(ctx context.Context, igUserID string, recipient string, text string, tag string) (string, error)
 method (*HTTPClient) SendPrivateReply(ctx context.Context, dmBase string, commentID string, text string) (string, error)
 method (*HTTPClient) SetCommentsEnabled(ctx context.Context, mediaID string, enabled bool) error
+method (*HTTPClient) UploadResumableVideo(ctx context.Context, token string, containerID string, body io.Reader, fileSize int64) error
+method (*HTTPClient) UploadResumableVideoForContainer(ctx context.Context, containerID string, body io.Reader, fileSize int64) error
+method (*HTTPClient) UploadResumableVideoWithClient(ctx context.Context, rc *RuploadClient, containerID string, body io.Reader, fileSize int64) error
+method (*RuploadClient) UploadResumableVideo(ctx context.Context, token string, containerID string, body io.Reader, fileSize int64) error
 method (BusinessPageDiscoverer) DiscoverPageAccounts(ctx context.Context, grantedScopes []string) (PageDiscoveryResult, error)
 method (Client) AssignedAccounts(ctx context.Context) ([]AccountRef, error)
 method (Client) DebugToken(ctx context.Context, inputToken string) (TokenDebug, error)
@@ -344,6 +362,9 @@ method (Publisher) ContainerStatus(ctx context.Context, id string) (ContainerSta
 method (Publisher) CreateContainer(ctx context.Context, s ContainerSpec) (string, error)
 method (Publisher) Permalink(ctx context.Context, mediaID string) (string, error)
 method (Publisher) Publish(ctx context.Context, creationID string) (mediaID string, err error)
+method (ResumablePublisher) CreateResumableContainer(ctx context.Context, s ContainerSpec) (string, error)
+method (ResumablePublisher) UploadResumableVideoForContainer(ctx context.Context, containerID string, body io.Reader, fileSize int64) error
+method (ResumablePublisher) UploadResumableVideoWithClient(ctx context.Context, rc *RuploadClient, containerID string, body io.Reader, fileSize int64) error
 type AccountRef struct
 type BusinessDiscoveryMedia struct
 type BusinessDiscoveryResult struct
@@ -389,6 +410,9 @@ type Profile struct
 type Publisher interface
 type PublishingLimit struct
 type RefreshStrategy string
+type ResumablePublisher interface
+type RuploadClient struct
+type RuploadOption func(*RuploadClient)
 type TaggedMedia struct
 type TokenDebug struct
 type TokenType string
@@ -408,6 +432,7 @@ var DMTools []string
 var DefaultAccountMetrics []string
 var DefaultMediaMetrics []string
 var DemographicMetrics map[string]bool
+var ErrRuploadRedirectBlocked error
 var LifetimeOnlyMetrics map[string]bool
 var MeFields []string
 var MediaFields []string

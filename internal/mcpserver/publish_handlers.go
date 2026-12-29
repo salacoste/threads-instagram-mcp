@@ -545,6 +545,28 @@ func (s *Server) runWriteOp(ctx context.Context, call Call, spec writeOpSpec) (R
 	if !isRoundTwo {
 		preview := spec.buildPreview(ctx, ref)
 
+		// Global --dry-run forces every write/destructive tool into non-mutating DRY_RUN.
+		if s.isDryRun() {
+			if err := s.preflightBreakerAndQuota(ctx, ref.ID, spec.intent, spec.quotaUnits); err != nil {
+				return nil, err
+			}
+			dryOut := writeOpOutput{
+				OpID:        "",
+				Kind:        string(spec.intent.Kind()),
+				Account:     ref.Handle,
+				Phase:       "DRY_RUN",
+				PreviewText: preview,
+				Digest:      digest,
+			}
+			if !spec.scheduleAt.IsZero() {
+				dryOut.ScheduledAt = spec.scheduleAt.UTC().Format(time.RFC3339)
+			}
+			return Result{
+				Text:       fmt.Sprintf("DRY_RUN (%s): %s", call.Tool, preview),
+				Structured: dryOut,
+			}, nil
+		}
+
 		// Dry run: parse, check scope, prepare preview op without reserving quota or calling Meta.
 		if spec.dryRun {
 			op, prepErr := s.opts.Ops.Prepare(ctx, ops.PrepareInput{
@@ -1049,7 +1071,7 @@ func buildChainPreview(handle string, intent domain.ChainIntent) string {
 }
 
 func (s *Server) buildModerationPreview(ctx context.Context, ref domain.AccountRef, verb, replyID string, dryRun bool) string {
-	if dryRun || s.opts.Threads == nil || s.opts.Accounts == nil {
+	if dryRun || s.isDryRun() || s.opts.Threads == nil || s.opts.Accounts == nil {
 		return fmt.Sprintf("%s %s on @%s.", verb, replyID, ref.Handle)
 	}
 	var post threads.Post
@@ -1069,7 +1091,7 @@ func (s *Server) buildModerationPreview(ctx context.Context, ref domain.AccountR
 }
 
 func (s *Server) buildDeletePreview(ctx context.Context, ref domain.AccountRef, postID string, dryRun bool) string {
-	if dryRun || s.opts.Threads == nil || s.opts.Accounts == nil {
+	if dryRun || s.isDryRun() || s.opts.Threads == nil || s.opts.Accounts == nil {
 		return fmt.Sprintf("Permanently delete post %s on @%s.", postID, ref.Handle)
 	}
 	var post threads.Post

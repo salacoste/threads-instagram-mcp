@@ -47,7 +47,7 @@
       "inLanguage": "ru",
       "codeRepository": "https://github.com/salacoste/threads-instagram-mcp",
       "downloadUrl": "https://github.com/salacoste/threads-instagram-mcp/releases",
-      "softwareVersion": "1.1.0",
+      "softwareVersion": "1.2.0",
       "operatingSystem": "macOS, Linux, Windows",
       "applicationCategory": "DeveloperApplication",
       "programmingLanguage": "Go",
@@ -100,17 +100,18 @@
     <section class="hero">
       <div class="site-container hero__grid">
         <div>
-          <p class="hero__eyebrow">v1.1.0 · MIT · Go 1.27 · MCP 2026-07-28 и 2025-11-25</p>
+          <p class="hero__eyebrow">v1.2.0 · MIT · Go 1.27 · MCP 2026-07-28 и 2025-11-25</p>
           <h1 class="hero__title">Безопасная ИИ-публикация для Threads и Instagram.</h1>
           <p class="hero__sub">
             Локальный сервер Model Context Protocol для API Meta Threads и Instagram:
-            55 MCP-инструментов, 6 промптов и 6 ресурсов (включая <code>platform-limits</code>).
-            Подключайте Claude Desktop, Claude Code, Cursor, VS Code, Codex CLI или ChatGPT
-            с криптографическим подтверждением от человека, защитой от дублей и хранилищем AES-256-GCM.
+            66 MCP-инструментов в 16 наборах, 6 промптов и 7 ресурсов (включая <code>platform-limits</code> и <code>drafts</code>).
+            Включает локальные черновики с пре-публикационным линтером, единый инбокс и пакетную модерацию,
+            вычисляемую аналитику и медиа-кит, профили <code>--tools</code>, <code>format: "compact"</code> (~68.5% компактнее),
+            CLI-команды <code>install</code> / <code>call</code> и прямую загрузку Reels через <code>rupload</code>.
           </p>
           <div class="hero__ctas">
             <a class="tk-btn tk-btn--inverse" href="#install">Быстрый старт</a>
-            <a class="tk-btn tk-btn--light" href="#tools">Все 55 инструментов</a>
+            <a class="tk-btn tk-btn--light" href="#tools">Все 66 инструментов</a>
             <a class="hero__link" href="https://github.com/salacoste/threads-instagram-mcp" target="_blank" rel="noopener noreferrer">GitHub &rarr;</a>
           </div>
         </div>
@@ -149,7 +150,7 @@
             <pre class="hero-sim__pre"><code>{
   "op_id": "op_01J9X7M4K2P8Q",
   "account": "@acme_dev",
-  "text": "Выпуск v1.1.0 с FSM без дубликатов.",
+  "text": "Выпуск v1.2.0 с FSM без дубликатов.",
   "payload_digest": "sha256:9f4b...c81e",
   "meta_api_touched": false
 }</code></pre>
@@ -215,11 +216,11 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
     <div class="site-container">
       <dl class="stats">
         <div class="stat">
-          <dt class="stat__label">MCP-инструментов в 15 наборах</dt>
-          <dd class="stat__value">55</dd>
+          <dt class="stat__label">MCP-инструментов в 16 наборах</dt>
+          <dd class="stat__value">66</dd>
         </div>
         <div class="stat">
-          <dt class="stat__label">MCP-промптов и ресурс platform-limits</dt>
+          <dt class="stat__label">MCP-промптов и 7 MCP-ресурсов</dt>
           <dd class="stat__value">6</dd>
         </div>
         <div class="stat">
@@ -253,23 +254,23 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
 
         <div class="family-grid">
           <a class="family-card" href="#tools" data-jump-surface="threads">
-            <p class="family-card__tag">Threads API · 20 инструментов</p>
+            <p class="family-card__tag">Threads API · 21 инструмент</p>
             <h3 class="family-card__name">Публикация и модерация в Threads</h3>
             <p class="family-card__desc">
               Одиночные посты, карусели, цепочки, опросы, GIF, спойлеры, кросс-репост в IG,
-              гео-ограничения, поиск профилей и локаций, ключевые слова и вебхук-входящие.
+              гео-ограничения, пакетная модерация ответов, единый <code>inbox_list</code> и вывод <code>compact</code>.
             </p>
-            <span class="family-card__go">Показать 20 инструментов &rarr;</span>
+            <span class="family-card__go">Показать 21 инструмент &rarr;</span>
           </a>
 
           <a class="family-card family-card--ig" href="#tools" data-jump-surface="instagram">
-            <p class="family-card__tag">Instagram API · 18 инструментов</p>
+            <p class="family-card__tag">Instagram API · 19 инструментов</p>
             <h3 class="family-card__name">Медиа и discovery Instagram</h3>
             <p class="family-card__desc">
-              3 профиля авторизации, Trial Reels, коллаборации, планировщик, Business Discovery,
-              хештеги (лимит 30/7д), упоминания, параллельная аналитика Reels/демографии и модерация.
+              3 профиля авторизации, Trial Reels, прямая загрузка видео через <code>rupload</code>, 3-фазная
+              предсоздание контейнеров, коллаборации, пакетная модерация комментариев, хештеги 30/7д и параллельная аналитика.
             </p>
-            <span class="family-card__go">Показать 18 инструментов &rarr;</span>
+            <span class="family-card__go">Показать 19 инструментов &rarr;</span>
           </a>
 
           <a class="family-card family-card--dm" href="#tools" data-jump-surface="ig-dm">
@@ -283,40 +284,40 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
           </a>
 
           <a class="family-card family-card--ops" href="#tools" data-jump-surface="ops">
-            <p class="family-card__tag">Хранилище, медиа и Ops · 13 инструментов</p>
-            <h3 class="family-card__name">Аккаунты, медиа-подготовка и аудит</h3>
+            <p class="family-card__tag">Черновики, аналитика и Ops · 22 инструмента</p>
+            <h3 class="family-card__name">Черновики, аналитика, хранилище и Ops</h3>
             <p class="family-card__desc">
-              Конвертное шифрование AES-256-GCM, проверка медиафайлов с защитой от SSRF,
-              управление операциями FSM, запросы к цепочке аудита и диагностика сервера.
+              Локальные черновики + биграммный линтер Жаккара, вычисляемые отчёты роста, лучшего времени и медиа-кит,
+              профили <code>--tools</code>, CLI <code>install</code>/<code>call</code>, хранилище AES-256-GCM и аудит.
             </p>
-            <span class="family-card__go">Показать 13 инструментов &rarr;</span>
+            <span class="family-card__go">Показать 22 инструмента &rarr;</span>
           </a>
         </div>
       </div>
     </section>
 
-    <!-- 4 · Interactive 55-Tool Catalog Explorer -->
+    <!-- 4 · Interactive 66-Tool Catalog Explorer -->
     <section class="section section--muted" id="tools">
       <div class="site-container" data-tool-catalog>
-        <h2 class="section__title">Интерактивный каталог из 55 инструментов</h2>
+        <h2 class="section__title">Интерактивный каталог из 66 инструментов</h2>
         <p class="section__lead">
           Каждый MCP-инструмент имеет явный класс безопасности (<code>read</code>, <code>local</code>,
-          <code>write</code> или <code>destructive</code>) и входит в отключаемый набор инструментов.
+          <code>write</code> или <code>destructive</code>) и входит в отключаемый набор (или профиль <code>--tools</code>).
           Фильтруйте по платформе, классу безопасности или ищите по имени и возможностям.
         </p>
 
         <div class="catalog-controls">
           <div class="catalog-row">
             <div class="pill-group" role="group" aria-label="Фильтр по платформе">
-              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Все (55)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="threads" aria-pressed="false">Threads (20)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (18)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Все (66)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="threads" aria-pressed="false">Threads (21)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (19)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="ig-dm" aria-pressed="false">IG DMs (4)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="ops" aria-pressed="false">Ops и Vault (13)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="ops" aria-pressed="false">Черновики, аналитика и Ops (22)</button>
             </div>
 
             <div class="catalog-search-wrap">
-              <input type="search" class="tk-input" data-tool-search placeholder="Поиск инструментов, наборов или действий..." aria-label="Поиск среди 55 MCP-инструментов">
+              <input type="search" class="tk-input" data-tool-search placeholder="Поиск инструментов, наборов или действий..." aria-label="Поиск среди 66 MCP-инструментов">
             </div>
           </div>
 
@@ -329,7 +330,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <button type="button" class="tk-pill-btn tk-pill-btn--subtle" data-filter-class="destructive" aria-pressed="false">destructive</button>
             </div>
 
-            <span class="catalog-count" data-tool-count data-count-template="Показано {shown} из {total} инструментов" aria-live="polite">Показано 55 из 55 инструментов</span>
+            <span class="catalog-count" data-tool-count data-count-template="Показано {shown} из {total} инструментов" aria-live="polite">Показано 66 из 66 инструментов</span>
           </div>
         </div>
 
@@ -506,6 +507,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">threads.moderation</span>
           </article>
 
+          <article class="tool-card" data-tool-card data-surface="threads" data-class="write" data-search="threads_batch_reply_actions threads.moderation write batch reply пакетная модерация ответов">
+            <div class="tool-card__top">
+              <span class="tool-card__name">threads_batch_reply_actions</span>
+              <span class="tk-badge tk-badge--write">write</span>
+            </div>
+            <p class="tool-card__desc">Выполнить от 1 до 50 операций модерации ответов Threads последовательно с изоляцией сбоев и учётом квоты.</p>
+            <span class="tool-card__set">threads.moderation</span>
+          </article>
+
           <article class="tool-card" data-tool-card data-surface="threads" data-class="destructive" data-search="threads_delete_post threads.delete destructive remove permanent удалить пост">
             <div class="tool-card__top">
               <span class="tool-card__name">threads_delete_post</span>
@@ -657,6 +667,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <span class="tk-badge tk-badge--write">write</span>
             </div>
             <p class="tool-card__desc">Включить или отключить комментарии под публикацией Instagram после подтверждения человеком.</p>
+            <span class="tool-card__set">ig.moderation</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="instagram" data-class="write" data-search="ig_batch_comment_actions ig.moderation write destructive batch comment пакетная модерация комментариев">
+            <div class="tool-card__top">
+              <span class="tool-card__name">ig_batch_comment_actions</span>
+              <span class="tk-badge tk-badge--write">write</span>
+            </div>
+            <p class="tool-card__desc">Выполнить 1–50 действий с комментариями Instagram последовательно; при <code>delete</code> повышается до <code>destructive</code>.</p>
             <span class="tool-card__set">ig.moderation</span>
           </article>
 
@@ -824,6 +843,87 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <span class="tool-card__set">ops</span>
           </article>
 
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="inbox_mark_handled ops local triage inbox handled входящие отметка">
+            <div class="tool-card__top">
+              <span class="tool-card__name">inbox_mark_handled</span>
+              <span class="tk-badge tk-badge--local">local</span>
+            </div>
+            <p class="tool-card__desc">Отметить элементы единой папки входящих как обработанные или вернуть в необработанные.</p>
+            <span class="tool-card__set">ops</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="draft_save drafts local draft idea linter jaccard черновик линтер">
+            <div class="tool-card__top">
+              <span class="tool-card__name">draft_save</span>
+              <span class="tk-badge tk-badge--local">local</span>
+            </div>
+            <p class="tool-card__desc">Сохранить локальный черновик или идею для Threads/Instagram с пре-публикационным линтером и проверкой Жаккара.</p>
+            <span class="tool-card__set">drafts</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="draft_list drafts read list compact черновики список">
+            <div class="tool-card__top">
+              <span class="tool-card__name">draft_list</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Вывести список локальных черновиков и идей с поддержкой компактного вывода <code>format: "compact"</code>.</p>
+            <span class="tool-card__set">drafts</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="draft_delete drafts local remove удалить черновик">
+            <div class="tool-card__top">
+              <span class="tool-card__name">draft_delete</span>
+              <span class="tk-badge tk-badge--local">local</span>
+            </div>
+            <p class="tool-card__desc">Идемпотентно удалить локальный черновик без обращений к Meta API.</p>
+            <span class="tool-card__set">drafts</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="write" data-search="draft_promote drafts write publish schedule опубликовать черновик">
+            <div class="tool-card__top">
+              <span class="tool-card__name">draft_promote</span>
+              <span class="tk-badge tk-badge--write">write</span>
+            </div>
+            <p class="tool-card__desc">Передать локальный черновик в <code>threads_post</code> или <code>ig_publish</code> через шлюз подтверждения и FSM.</p>
+            <span class="tool-card__set">drafts</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="local" data-search="analytics_snapshot insights local longitudinal metrics снимок аналитика">
+            <div class="tool-card__top">
+              <span class="tool-card__name">analytics_snapshot</span>
+              <span class="tk-badge tk-badge--local">local</span>
+            </div>
+            <p class="tool-card__desc">Сохранить read-only снимок подписчиков, метрик периода и до 50 недавних публикаций в локальную БД.</p>
+            <span class="tool-card__set">insights</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="analytics_growth_report insights read growth delta отчёт роста">
+            <div class="tool-card__top">
+              <span class="tool-card__name">analytics_growth_report</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Рассчитать динамику подписчиков, охватов и вовлечённости по периодам, форматам и лучшим публикациям.</p>
+            <span class="tool-card__set">insights</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="analytics_best_time insights read timezone schedule лучшее время">
+            <div class="tool-card__top">
+              <span class="tool-card__name">analytics_best_time</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Подобрать лучшие окна <code>(день недели, час)</code> в любом часовом поясе IANA на основе истории вовлечённости.</p>
+            <span class="tool-card__set">insights</span>
+          </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="analytics_media_kit insights read sponsorship demographics медиа-кит">
+            <div class="tool-card__top">
+              <span class="tool-card__name">analytics_media_kit</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Сформировать спонсорский медиа-кит по одному или нескольким аккаунтам с демографией и готовым Markdown.</p>
+            <span class="tool-card__set">insights</span>
+          </article>
+
           <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="audit_query audit read log hash chain history аудит журнал">
             <div class="tool-card__top">
               <span class="tool-card__name">audit_query</span>
@@ -835,7 +935,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         </div>
 
         <p class="catalog-empty" data-tool-empty hidden>
-          Нет инструментов по заданным фильтрам. Очистите строку поиска или выберите «Все (55)».
+          Нет инструментов по заданным фильтрам. Очистите строку поиска или выберите «Все (66)».
         </p>
       </div>
     </section>
@@ -1040,6 +1140,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="docker">Docker</button>
               <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="mcpb">MCPB</button>
               <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="binary">Бинарник</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" tabindex="-1" data-tab="cli">CLI install и call</button>
             </div>
 
             <div class="tab-panel" role="tabpanel" data-panel="npx">
@@ -1072,7 +1173,7 @@ threads-instagram-mcp --version</code></pre>
                   <span>sh · Docker</span>
                   <button type="button" class="copy-btn" data-copy-label="Копировать" data-copied-label="Скопировано!">Копировать</button>
                 </div>
-                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.1.0 serve --mode=local</code></pre>
+                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.2.0 serve --mode=local</code></pre>
               </div>
             </div>
 
@@ -1098,6 +1199,19 @@ threads-instagram-mcp doctor --check=all --kek-file="$HOME/.threads-instagram-mc
                 </div>
                 <pre><code>sha256sum -c checksums.txt --ignore-missing
 printf '%s\n' 'EXAMPLE_THREADS_TOKEN' | threads-instagram-mcp accounts import --platform=threads --kek-file="$HOME/.threads-instagram-mcp/kek.key" --token-stdin --label=EXAMPLE_HANDLE</code></pre>
+              </div>
+            </div>
+
+            <div class="tab-panel" role="tabpanel" data-panel="cli" hidden>
+              <p class="panel-note">Автонастройка клиентов (<code>install &lt;client&gt;</code>) и прямой вызов инструментов (<code>call &lt;tool&gt;</code> = 0 фоновых MCP-токенов) с профилями <code>--tools</code>.</p>
+              <div class="code-block">
+                <div class="code-header">
+                  <span>sh · Автонастройка install, прямой call и профили --tools</span>
+                  <button type="button" class="copy-btn" data-copy-label="Копировать" data-copied-label="Скопировано!">Копировать</button>
+                </div>
+                <pre><code>threads-instagram-mcp install cursor --dry-run
+threads-instagram-mcp call server_diagnostics --json
+threads-instagram-mcp serve --mode=local --tools=creator --dry-run</code></pre>
               </div>
             </div>
           </div>
@@ -1358,7 +1472,7 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
         </p>
         <div class="cta-band__actions">
           <a class="tk-btn tk-btn--inverse" href="#install">Начать с npx или Homebrew</a>
-          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Скачать релиз v1.1.0 &rarr;</a>
+          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Скачать релиз v1.2.0 &rarr;</a>
         </div>
       </div>
     </section>

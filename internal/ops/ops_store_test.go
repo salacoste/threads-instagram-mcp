@@ -635,9 +635,10 @@ func TestOps_Cancel_PhaseRulesAndReject(t *testing.T) {
 	}
 
 	cancellable := map[domain.Phase]bool{
-		domain.PREPARED:  true,
-		domain.APPROVED:  true,
-		domain.SCHEDULED: true,
+		domain.PREPARED:        true,
+		domain.APPROVED:        true,
+		domain.SCHEDULED:       true,
+		domain.CONTAINER_READY: true,
 	}
 
 	for _, phase := range domain.AllPhases() {

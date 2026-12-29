@@ -23,6 +23,8 @@ func TestDocs_FlagsExistInHelp(t *testing.T) {
 	helpCmds := [][]string{
 		{"--help"},
 		{"serve", "--help"},
+		{"install", "--help"},
+		{"call", "--help"},
 		{"config", "show", "--help"},
 		{"keys", "rotate", "--help"},
 		{"accounts", "--help"},

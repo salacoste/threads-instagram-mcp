@@ -54,9 +54,22 @@ func (*FPDFRenderer) Render(ctx context.Context, in RenderInput, w io.Writer) (R
 		return RenderMeta{}, errs.InvalidArgument("brand.page_size", "page_size must be A4 or Letter")
 	}
 
-	regFont, boldFont, err := loadEmbeddedFonts()
-	if err != nil {
-		return RenderMeta{}, errs.New(errs.CodeInternal, fmt.Sprintf("unable to load embedded PDF fonts: %v", err))
+	var overrideFontBytes []byte
+	if fp := strings.TrimSpace(in.Brand.FontOverridePath); fp != "" {
+		var fErr error
+		overrideFontBytes, fErr = LoadFontOverrideBytes(fp, false)
+		if fErr != nil {
+			return RenderMeta{}, fErr
+		}
+	}
+
+	var regFont, boldFont []byte
+	if len(overrideFontBytes) == 0 {
+		var err error
+		regFont, boldFont, err = loadEmbeddedFonts()
+		if err != nil {
+			return RenderMeta{}, errs.New(errs.CodeInternal, fmt.Sprintf("unable to load embedded PDF fonts: %v", err))
+		}
 	}
 
 	doc := fpdf.New("P", "mm", pageSize, "")
@@ -77,8 +90,14 @@ func (*FPDFRenderer) Render(ctx context.Context, in RenderInput, w io.Writer) (R
 	doc.SetAuthor(SanitizePDFText(in.Kit.CreatorName, 80), true)
 	doc.SetCreator("threads-instagram-mcp", true)
 
-	doc.AddUTF8FontFromBytes(fontFamily, "", regFont)
-	doc.AddUTF8FontFromBytes(fontFamily, "B", boldFont)
+	if len(overrideFontBytes) > 0 {
+		if err := ApplyFontOverride(doc, fontFamily, overrideFontBytes); err != nil {
+			return RenderMeta{}, err
+		}
+	} else {
+		doc.AddUTF8FontFromBytes(fontFamily, "", regFont)
+		doc.AddUTF8FontFromBytes(fontFamily, "B", boldFont)
+	}
 
 	doc.SetFooterFunc(func() {
 		doc.SetY(-12)

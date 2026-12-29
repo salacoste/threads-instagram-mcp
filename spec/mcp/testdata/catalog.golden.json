@@ -677,6 +677,9 @@
             "contact_email": {
               "type": "string"
             },
+            "font_override_path": {
+              "type": "string"
+            },
             "font_path": {
               "type": "string"
             },
@@ -5532,6 +5535,11 @@
         "auto_stage": {
           "type": "boolean"
         },
+        "contact_sheet_count": {
+          "maximum": 6,
+          "minimum": 4,
+          "type": "integer"
+        },
         "dry_run": {
           "type": "boolean"
         },
@@ -5568,6 +5576,12 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "columns": {
+          "type": "integer"
+        },
+        "contact_sheet_count": {
+          "type": "integer"
+        },
         "ffmpeg_command_hint": {
           "type": "string"
         },
@@ -5583,6 +5597,9 @@
         "quality": {
           "type": "integer"
         },
+        "rows": {
+          "type": "integer"
+        },
         "size_bytes": {
           "type": "integer"
         },
@@ -5591,6 +5608,33 @@
         },
         "staged_url": {
           "type": "string"
+        },
+        "tiles": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "type": "integer"
+              },
+              "index": {
+                "type": "integer"
+              },
+              "row": {
+                "type": "integer"
+              },
+              "timestamp_ms": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "index",
+              "timestamp_ms",
+              "col",
+              "row"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "timestamp_ms": {
           "type": "integer"
@@ -5821,6 +5865,12 @@
         },
         "staged_url": {
           "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [

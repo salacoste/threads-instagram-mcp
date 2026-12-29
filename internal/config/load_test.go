@@ -1149,3 +1149,134 @@ func TestLoad_Wave10MediaAndWebUI(t *testing.T) {
 		}
 	})
 }
+
+func TestLoad_Wave12FlagsAndValidation(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		cfg, err := config.Load(config.Sources{})
+		if err != nil {
+			t.Fatalf("Load() = %v", err)
+		}
+		if cfg.IntelBYOK.Enabled || cfg.IntelBYOK.Ack || cfg.IntelBYOK.ProviderURL != "" || len(cfg.IntelBYOK.ProviderAllowHosts) != 0 || cfg.IntelBYOK.ProviderAllowLoopback {
+			t.Fatalf("unexpected IntelBYOK defaults: %+v", cfg.IntelBYOK)
+		}
+		if cfg.IntelBYOK.Active() {
+			t.Fatal("IntelBYOK.Active() = true by default, want false")
+		}
+		if cfg.Media.FFmpegHWAccel != "none" {
+			t.Fatalf("FFmpegHWAccel = %q, want none", cfg.Media.FFmpegHWAccel)
+		}
+		if cfg.Analytics.PDFRenderer != "fpdf" || cfg.Analytics.TypstPath != "" {
+			t.Fatalf("Analytics defaults = %+v, want pdf_renderer=fpdf typst_path=\"\"", cfg.Analytics)
+		}
+	})
+
+	t.Run("yaml-env-flag-precedence", func(t *testing.T) {
+		yamlData := []byte(`
+intel_byok:
+  enabled: true
+  ack: true
+  provider_url: https://yaml.example.com
+  provider_allow_hosts:
+    - yaml.example.com
+  provider_allow_loopback: false
+media:
+  ffmpeg_hwaccel: auto
+analytics:
+  pdf_renderer: typst
+  typst_path: /yaml/bin/typst
+`)
+		cfg, err := config.Load(config.Sources{File: yamlData})
+		if err != nil {
+			t.Fatalf("Load(yaml) = %v", err)
+		}
+		if !cfg.IntelBYOK.Active() || cfg.IntelBYOK.ProviderURL != "https://yaml.example.com" || !reflect.DeepEqual(cfg.IntelBYOK.ProviderAllowHosts, []string{"yaml.example.com"}) {
+			t.Fatalf("yaml IntelBYOK = %+v", cfg.IntelBYOK)
+		}
+		if cfg.Media.FFmpegHWAccel != "auto" || cfg.Analytics.PDFRenderer != "typst" || cfg.Analytics.TypstPath != "/yaml/bin/typst" {
+			t.Fatalf("yaml media/analytics = %+v / %+v", cfg.Media, cfg.Analytics)
+		}
+
+		cfgEnv, err := config.Load(config.Sources{
+			File: yamlData,
+			Env: map[string]string{
+				"THREADS_INSTAGRAM_MCP_ENRICHMENT_PROVIDER_URL":            "https://env.example.com",
+				"THREADS_INSTAGRAM_MCP_ENRICHMENT_PROVIDER_ALLOW_HOSTS":    "env.example.com,cdn.example.com",
+				"THREADS_INSTAGRAM_MCP_ENRICHMENT_PROVIDER_ALLOW_LOOPBACK": "1",
+				"THREADS_INSTAGRAM_MCP_FFMPEG_HWACCEL":                     "none",
+				"THREADS_INSTAGRAM_MCP_PDF_RENDERER":                       "fpdf",
+				"THREADS_INSTAGRAM_MCP_TYPST_PATH":                         "/env/bin/typst",
+			},
+		})
+		if err != nil {
+			t.Fatalf("Load(env) = %v", err)
+		}
+		if cfgEnv.IntelBYOK.ProviderURL != "https://env.example.com" || !cfgEnv.IntelBYOK.ProviderAllowLoopback || len(cfgEnv.IntelBYOK.ProviderAllowHosts) != 2 {
+			t.Fatalf("env IntelBYOK = %+v", cfgEnv.IntelBYOK)
+		}
+		if cfgEnv.Media.FFmpegHWAccel != "none" || cfgEnv.Analytics.PDFRenderer != "fpdf" || cfgEnv.Analytics.TypstPath != "/env/bin/typst" {
+			t.Fatalf("env media/analytics = %+v / %+v", cfgEnv.Media, cfgEnv.Analytics)
+		}
+
+		cfgFlag, err := config.Load(config.Sources{
+			Args: []string{
+				"--enable-intel-byok",
+				"--intel-byok-ack",
+				"--enrichment-provider-url=http://127.0.0.1:8787",
+				"--enrichment-provider-allow-hosts=127.0.0.1,localhost",
+				"--enrichment-provider-allow-loopback",
+				"--ffmpeg-hwaccel=auto",
+				"--pdf-renderer=typst",
+				"--typst-path=/usr/local/bin/typst",
+			},
+		})
+		if err != nil {
+			t.Fatalf("Load(flags) = %v", err)
+		}
+		if !cfgFlag.IntelBYOK.Active() || !cfgFlag.IntelBYOK.ProviderAllowLoopback || cfgFlag.IntelBYOK.ProviderURL != "http://127.0.0.1:8787" {
+			t.Fatalf("flag IntelBYOK = %+v", cfgFlag.IntelBYOK)
+		}
+		if cfgFlag.Media.FFmpegHWAccel != "auto" || cfgFlag.Analytics.PDFRenderer != "typst" || cfgFlag.Analytics.TypstPath != "/usr/local/bin/typst" {
+			t.Fatalf("flag media/analytics = %+v / %+v", cfgFlag.Media, cfgFlag.Analytics)
+		}
+	})
+
+	t.Run("reject-remote-loopback-and-typst", func(t *testing.T) {
+		_, err := config.Load(config.Sources{
+			Args: []string{
+				"--mode=remote",
+				"--public-url=https://mcp.example.com",
+				"--enrichment-provider-allow-loopback",
+			},
+		})
+		var ke *config.KeyError
+		if !errors.As(err, &ke) || ke.Key != "intel_byok.provider_allow_loopback" {
+			t.Fatalf("remote loopback err = %v, want *config.KeyError(intel_byok.provider_allow_loopback)", err)
+		}
+
+		_, err = config.Load(config.Sources{
+			Args: []string{
+				"--mode=remote",
+				"--public-url=https://mcp.example.com",
+				"--pdf-renderer=typst",
+			},
+		})
+		ke = nil
+		if !errors.As(err, &ke) || ke.Key != "analytics.pdf_renderer" {
+			t.Fatalf("remote typst err = %v, want *config.KeyError(analytics.pdf_renderer)", err)
+		}
+	})
+
+	t.Run("reject-invalid-enums", func(t *testing.T) {
+		_, err := config.Load(config.Sources{Args: []string{"--ffmpeg-hwaccel=cuda"}})
+		var ke *config.KeyError
+		if !errors.As(err, &ke) || ke.Key != "media.ffmpeg_hwaccel" {
+			t.Fatalf("invalid hwaccel err = %v, want *config.KeyError(media.ffmpeg_hwaccel)", err)
+		}
+
+		_, err = config.Load(config.Sources{Args: []string{"--pdf-renderer=wkhtmltopdf"}})
+		ke = nil
+		if !errors.As(err, &ke) || ke.Key != "analytics.pdf_renderer" {
+			t.Fatalf("invalid pdf_renderer err = %v, want *config.KeyError(analytics.pdf_renderer)", err)
+		}
+	})
+}

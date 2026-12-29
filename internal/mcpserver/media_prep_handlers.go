@@ -52,9 +52,10 @@ func (s *Server) transcoder() transcode.Transcoder {
 		return tc
 	}
 	tc := transcode.NewTranscoder(transcode.Config{
-		Mode:        s.opts.Config.Mode,
-		FFmpegPath:  s.opts.Config.Media.FFmpegPath,
-		FFprobePath: s.opts.Config.Media.FFprobePath,
+		Mode:         s.opts.Config.Mode,
+		FFmpegPath:   s.opts.Config.Media.FFmpegPath,
+		FFprobePath:  s.opts.Config.Media.FFprobePath,
+		AllowHWAccel: strings.EqualFold(strings.TrimSpace(s.opts.Config.Media.FFmpegHWAccel), "auto"),
 	})
 	serverTranscoders[s] = tc
 	return tc
@@ -64,6 +65,7 @@ type mediaPrepareVideoOutput struct {
 	Phase             string               `json:"phase"`
 	Action            string               `json:"action,omitempty"`
 	EncoderUsed       string               `json:"encoder_used,omitempty"`
+	Warnings          []string             `json:"warnings,omitempty"`
 	OutputPath        string               `json:"output_path,omitempty"`
 	StagedMediaID     string               `json:"staged_media_id,omitempty"`
 	StagedURL         string               `json:"staged_url,omitempty"`
@@ -103,7 +105,11 @@ func (s *Server) handleMediaPrepareVideo(ctx context.Context, call Call) (Reply,
 		}, nil
 	}
 
-	res, err := tc.NormalizeReels(ctx, transcode.NormalizeOptions{
+	hwMode := transcode.HWAccelNone
+	if args.AllowHWAccel || strings.EqualFold(strings.TrimSpace(s.opts.Config.Media.FFmpegHWAccel), "auto") {
+		hwMode = transcode.HWAccelAuto
+	}
+	res, err := transcode.RunNormalizeWithHWFallback(ctx, tc, transcode.NormalizeOptions{
 		InputPath:      args.Path,
 		Target:         target,
 		AspectMode:     aspect,
@@ -111,7 +117,7 @@ func (s *Server) handleMediaPrepareVideo(ctx context.Context, call Call) (Reply,
 		AllowHWAccel:   args.AllowHWAccel,
 		MaxOutputBytes: args.MaxOutputBytes,
 		OnProgress:     publish.ReportProgress,
-	})
+	}, hwMode)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +131,7 @@ func (s *Server) handleMediaPrepareVideo(ctx context.Context, call Call) (Reply,
 		Phase:       "COMPLETED",
 		Action:      res.Action,
 		EncoderUsed: res.EncoderUsed,
+		Warnings:    res.Warnings,
 		SizeBytes:   res.SizeBytes,
 		ElapsedMS:   res.Elapsed.Milliseconds(),
 		InputProbe:  &res.InputProbe,
@@ -159,16 +166,20 @@ func (s *Server) handleMediaPrepareVideo(ctx context.Context, call Call) (Reply,
 }
 
 type mediaExtractCoverOutput struct {
-	Phase             string `json:"phase"`
-	OutputPath        string `json:"output_path,omitempty"`
-	StagedMediaID     string `json:"staged_media_id,omitempty"`
-	StagedURL         string `json:"staged_url,omitempty"`
-	Width             int    `json:"width,omitempty"`
-	Height            int    `json:"height,omitempty"`
-	SizeBytes         int64  `json:"size_bytes,omitempty"`
-	Quality           int    `json:"quality,omitempty"`
-	TimestampMS       int64  `json:"timestamp_ms,omitempty"`
-	FFmpegCommandHint string `json:"ffmpeg_command_hint,omitempty"`
+	Phase             string                       `json:"phase"`
+	OutputPath        string                       `json:"output_path,omitempty"`
+	StagedMediaID     string                       `json:"staged_media_id,omitempty"`
+	StagedURL         string                       `json:"staged_url,omitempty"`
+	Width             int                          `json:"width,omitempty"`
+	Height            int                          `json:"height,omitempty"`
+	SizeBytes         int64                        `json:"size_bytes,omitempty"`
+	Quality           int                          `json:"quality,omitempty"`
+	TimestampMS       int64                        `json:"timestamp_ms,omitempty"`
+	ContactSheetCount int                          `json:"contact_sheet_count,omitempty"`
+	Columns           int                          `json:"columns,omitempty"`
+	Rows              int                          `json:"rows,omitempty"`
+	Tiles             []transcode.ContactSheetTile `json:"tiles,omitempty"`
+	FFmpegCommandHint string                       `json:"ffmpeg_command_hint,omitempty"`
 }
 
 func (s *Server) handleMediaExtractCover(ctx context.Context, call Call) (Reply, error) {
@@ -179,6 +190,9 @@ func (s *Server) handleMediaExtractCover(ctx context.Context, call Call) (Reply,
 	}
 
 	tc := s.transcoder()
+	if args.ContactSheetCount > 0 {
+		return s.handleMediaExtractContactSheet(ctx, tc, args)
+	}
 	if args.DryRun || s.opts.DryRun {
 		probe, pErr := tc.Probe(ctx, args.Path)
 		if pErr != nil {
@@ -247,6 +261,67 @@ func (s *Server) handleMediaExtractCover(ctx context.Context, call Call) (Reply,
 
 	return Result{
 		Text:       fmt.Sprintf("Extracted %dx%d JPEG cover (%d bytes, q=%d, t=%dms).", res.Width, res.Height, res.SizeBytes, res.Quality, res.TimestampMS),
+		Structured: out,
+	}, nil
+}
+
+func (s *Server) handleMediaExtractContactSheet(ctx context.Context, tc transcode.Transcoder, args tools.MediaExtractCoverArgs) (Reply, error) {
+	if args.DryRun || s.opts.DryRun {
+		probe, pErr := tc.Probe(ctx, args.Path)
+		if pErr != nil {
+			return nil, pErr
+		}
+		hint := transcode.ContactSheetCommandHint(args.Path, args.ContactSheetCount)
+		out := mediaExtractCoverOutput{
+			Phase:             "DRY_RUN",
+			Width:             probe.DisplayWidth,
+			Height:            probe.DisplayHeight,
+			ContactSheetCount: args.ContactSheetCount,
+			FFmpegCommandHint: hint,
+		}
+		return Result{
+			Text:       fmt.Sprintf("Dry-run validated %d-frame contact sheet for %s (%dx%d). %s", args.ContactSheetCount, args.Path, probe.DisplayWidth, probe.DisplayHeight, hint),
+			Structured: out,
+		}, nil
+	}
+
+	res, err := transcode.ExtractContactSheet(ctx, tc, transcode.ContactSheetRequest{
+		InputPath:  args.Path,
+		Count:      args.ContactSheetCount,
+		Mode:       s.opts.Config.Mode,
+		OnProgress: publish.ReportProgress,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if res.Cleanup != nil {
+			_ = res.Cleanup()
+		}
+	}()
+
+	out := mediaExtractCoverOutput{
+		Phase:             "COMPLETED",
+		Width:             res.Width,
+		Height:            res.Height,
+		SizeBytes:         res.SizeBytes,
+		Quality:           res.Quality,
+		ContactSheetCount: res.Count,
+		Columns:           res.Columns,
+		Rows:              res.Rows,
+		Tiles:             res.Tiles,
+	}
+
+	if args.OutputPath != "" {
+		written, wErr := copyFileToConfinedExport(s.mediaKitExportDir(), args.OutputPath, ".jpg", res.OutputPath)
+		if wErr != nil {
+			return nil, wErr
+		}
+		out.OutputPath = written
+	}
+
+	return Result{
+		Text:       fmt.Sprintf("Extracted %d-frame (%dx%d) JPEG contact sheet (%dx%d px, %d bytes, q=%d).", res.Count, res.Columns, res.Rows, res.Width, res.Height, res.SizeBytes, res.Quality),
 		Structured: out,
 	}, nil
 }

@@ -33,10 +33,11 @@ var knownToolsets = map[string]bool{
 	ToolsetDrafts:        true,
 	ToolsetMediaPrep:     true,
 	ToolsetIntel:         true,
+	ToolsetIntelBYOK:     true,
 }
 
 const (
-	toolsetsHint     = "use one or more of: accounts, audit, drafts, ig.*, insights, intel, media, media.prep, ops, threads.delete, threads.moderation, threads.read, threads.write"
+	toolsetsHint     = "use one or more of: accounts, audit, drafts, ig.*, insights, intel, intel.byok, media, media.prep, ops, threads.delete, threads.moderation, threads.read, threads.write"
 	toolsProfileHint = "use one of: threads, instagram, read, creator, all"
 )
 
@@ -183,8 +184,20 @@ func Enabled(reg []Entry, cfg config.Config) ([]Entry, error) {
 		} else {
 			delete(want, "ig.dm")
 		}
-	} else if !cfg.IGDM.Enabled {
-		delete(want, "ig.dm")
+		if cfg.IntelBYOK.Active() {
+			want[ToolsetIntelBYOK] = true
+		} else {
+			delete(want, ToolsetIntelBYOK)
+		}
+	} else {
+		if !cfg.IGDM.Enabled {
+			delete(want, "ig.dm")
+		}
+		if profile == "all" && cfg.IntelBYOK.Active() {
+			want[ToolsetIntelBYOK] = true
+		} else {
+			delete(want, ToolsetIntelBYOK)
+		}
 	}
 
 	out := make([]Entry, 0, len(reg))
@@ -193,6 +206,9 @@ func Enabled(reg []Entry, cfg config.Config) ([]Entry, error) {
 			continue
 		}
 		if isDoubleOptInAutoDMTool(e.Name) && !cfg.IGDM.AutoDMActive() {
+			continue
+		}
+		if e.Toolset == ToolsetIntelBYOK && !cfg.IntelBYOK.Active() {
 			continue
 		}
 		if !want[e.Toolset] && (!wantIG || !strings.HasPrefix(e.Toolset, "ig.") || e.Toolset == "ig.dm") {

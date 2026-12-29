@@ -61,6 +61,11 @@
       "inb_0001"
     ]
   },
+  "intel_byok_enrich": {
+    "operation": "profile_lookup",
+    "platform": "instagram",
+    "handle": "example_creator"
+  },
   "intel_inspiration_list": {},
   "intel_inspiration_manage": {
     "action": "save",

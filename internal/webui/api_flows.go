@@ -42,6 +42,7 @@ type CRMFlow struct {
 	HourlyCap      int             `json:"hourly_cap"`
 	CurrentVersion int             `json:"current_version"`
 	EntryNodeID    string          `json:"entry_node_id"`
+	PendingOpID    string          `json:"pending_op_id,omitempty"`
 	DAG            json.RawMessage `json:"dag"`
 	StatsStarted   int64           `json:"stats_started"`
 	StatsCompleted int64           `json:"stats_completed"`
@@ -57,6 +58,7 @@ type CRMFlowUpsert struct {
 	TriggerConfig json.RawMessage `json:"trigger_config,omitempty"`
 	HourlyCap     int             `json:"hourly_cap"`
 	EntryNodeID   string          `json:"entry_node_id"`
+	PendingOpID   string          `json:"pending_op_id,omitempty"`
 	DAG           json.RawMessage `json:"dag"`
 }
 
@@ -566,6 +568,7 @@ func decodeFlowUpsert(w http.ResponseWriter, r *http.Request) (CRMFlowUpsert, st
 	in.Name = strings.TrimSpace(in.Name)
 	in.TriggerKind = strings.TrimSpace(in.TriggerKind)
 	in.EntryNodeID = strings.TrimSpace(in.EntryNodeID)
+	in.PendingOpID = strings.TrimSpace(in.PendingOpID)
 
 	if in.Name == "" {
 		return CRMFlowUpsert{}, "name is required"

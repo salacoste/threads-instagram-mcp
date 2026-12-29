@@ -486,8 +486,74 @@ func TestToolsets_DefaultCountAndTotals(t *testing.T) {
 	if got := len(tools.Registry()); got != 75 {
 		t.Fatalf("Registry() len = %d, want 75", got)
 	}
-	total := len(tools.Catalog()) + len(tools.IGDMCatalog()) + len(tools.IGAutoDMCatalog()) + len(tools.CRMCatalog())
-	if total != 88 {
-		t.Fatalf("total tool surface = %d, want 88", total)
+	total := len(tools.Catalog()) + len(tools.IGDMCatalog()) + len(tools.IGAutoDMCatalog()) + len(tools.CRMCatalog()) + len(tools.IntelBYOKTools())
+	if total != 89 {
+		t.Fatalf("total tool surface = %d, want 89", total)
+	}
+}
+
+func TestToolsets_IntelBYOKDoubleOptIn(t *testing.T) {
+	allWithBYOK := append(tools.Registry(), tools.IntelBYOKTools()...)
+
+	// Default startup, --tools=all, explicit --toolsets=intel.byok, and partial BYOK flags must ALL exclude intel_byok_enrich.
+	blockedCases := []config.Config{
+		{},
+		{Tools: "all"},
+		{Toolsets: []string{tools.ToolsetIntelBYOK}},
+		{IntelBYOK: config.IntelBYOKConfig{Enabled: true}},
+		{IntelBYOK: config.IntelBYOKConfig{Enabled: true, Ack: true}},
+		{IntelBYOK: config.IntelBYOKConfig{Enabled: true, Ack: true, ProviderURL: "https://enrich.example.com"}},
+		{IntelBYOK: config.IntelBYOKConfig{Enabled: true, Ack: true, ProviderAllowHosts: []string{"enrich.example.com"}}},
+		{Tools: "all", IntelBYOK: config.IntelBYOKConfig{Enabled: true, Ack: true, ProviderURL: "https://enrich.example.com"}},
+	}
+	for i, cfg := range blockedCases {
+		got, err := tools.Enabled(allWithBYOK, cfg)
+		if err != nil {
+			t.Fatalf("case %d Enabled: %v", i, err)
+		}
+		for _, e := range got {
+			if e.Toolset == tools.ToolsetIntelBYOK {
+				t.Errorf("case %d leaked BYOK tool %q", i, e.Name)
+			}
+		}
+	}
+
+	activeBYOK := config.IntelBYOKConfig{
+		Enabled:            true,
+		Ack:                true,
+		ProviderURL:        "https://enrich.example.com",
+		ProviderAllowHosts: []string{"enrich.example.com"},
+	}
+
+	// Active BYOK with --tools=all or --toolsets=intel.byok includes intel_byok_enrich.
+	for _, cfg := range []config.Config{
+		{Tools: "all", IntelBYOK: activeBYOK},
+		{Toolsets: []string{tools.ToolsetIntelBYOK}, IntelBYOK: activeBYOK},
+	} {
+		got, err := tools.Enabled(allWithBYOK, cfg)
+		if err != nil {
+			t.Fatalf("Enabled(active): %v", err)
+		}
+		found := false
+		for _, e := range got {
+			if e.Name == "intel_byok_enrich" {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("Enabled(%+v) missing intel_byok_enrich", cfg)
+		}
+	}
+
+	// Active BYOK with --tools=threads must NOT leak intel_byok_enrich.
+	gotThreads, err := tools.Enabled(allWithBYOK, config.Config{Tools: "threads", IntelBYOK: activeBYOK})
+	if err != nil {
+		t.Fatalf("Enabled(threads+byok): %v", err)
+	}
+	for _, e := range gotThreads {
+		if e.Toolset == tools.ToolsetIntelBYOK {
+			t.Errorf("threads profile leaked BYOK tool %q", e.Name)
+		}
 	}
 }

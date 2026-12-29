@@ -26,6 +26,8 @@ const (
 	maxPrecreateLeadMinutes           = 60
 	minAnalyticsSnapshotIntervalHours = 0
 	maxAnalyticsSnapshotIntervalHours = 168
+	defaultFFmpegHWAccel              = "none"
+	defaultPDFRenderer                = "fpdf"
 
 	hintMode                           = "use one of: local, daemon, remote"
 	hintLogLevel                       = "use one of: debug, info, warn, error"
@@ -36,6 +38,9 @@ const (
 	hintMissedGraceMinutes             = "use an integer between 1 and 1440"
 	hintPrecreateLeadMinutes           = "use an integer between 1 and 60"
 	hintAnalyticsSnapshotIntervalHours = "use 0 (manual-only) or an integer between 1 and 168"
+	hintFFmpegHWAccel                  = "use one of: none, auto"
+	hintPDFRenderer                    = "use one of: fpdf, typst"
+	hintBYOKAllowHosts                 = "use a comma-separated list or YAML sequence of non-empty hostnames"
 )
 
 // IGDM configures Instagram Direct Messaging (STORY-20-02, STORY-30-05).
@@ -67,16 +72,33 @@ type PolicyConfig struct {
 	DisabledActions []string `json:"disabled_actions,omitempty" yaml:"disabled_actions,omitempty"`
 }
 
-// Analytics configures periodic longitudinal analytics snapshots and PDF Media Kit export (EPIC-28, Wave 10).
+// Analytics configures periodic longitudinal analytics snapshots and PDF Media Kit export (EPIC-28, Wave 10, Wave 12).
 type Analytics struct {
 	SnapshotIntervalHours int    `json:"snapshot_interval_hours" yaml:"snapshot_interval_hours"`
 	MediaKitDir           string `json:"media_kit_dir,omitempty" yaml:"media_kit_dir,omitempty"`
+	PDFRenderer           string `json:"pdf_renderer,omitempty" yaml:"pdf_renderer,omitempty"`
+	TypstPath             string `json:"typst_path,omitempty" yaml:"typst_path,omitempty"`
 }
 
-// MediaConfig configures optional external ffmpeg/ffprobe discovery (Wave 10).
+// MediaConfig configures optional external ffmpeg/ffprobe discovery and HW acceleration (Wave 10, Wave 12).
 type MediaConfig struct {
-	FFmpegPath  string `json:"ffmpeg_path,omitempty" yaml:"ffmpeg_path,omitempty"`
-	FFprobePath string `json:"ffprobe_path,omitempty" yaml:"ffprobe_path,omitempty"`
+	FFmpegPath    string `json:"ffmpeg_path,omitempty" yaml:"ffmpeg_path,omitempty"`
+	FFprobePath   string `json:"ffprobe_path,omitempty" yaml:"ffprobe_path,omitempty"`
+	FFmpegHWAccel string `json:"ffmpeg_hwaccel,omitempty" yaml:"ffmpeg_hwaccel,omitempty"`
+}
+
+// IntelBYOKConfig configures the double-opt-in external BYOK enrichment adapter (Wave 12, EPIC-36).
+type IntelBYOKConfig struct {
+	Enabled               bool     `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	Ack                   bool     `json:"ack,omitempty" yaml:"ack,omitempty"`
+	ProviderURL           string   `json:"provider_url,omitempty" yaml:"provider_url,omitempty"`
+	ProviderAllowHosts    []string `json:"provider_allow_hosts,omitempty" yaml:"provider_allow_hosts,omitempty"`
+	ProviderAllowLoopback bool     `json:"provider_allow_loopback,omitempty" yaml:"provider_allow_loopback,omitempty"`
+}
+
+// Active reports whether the double-opt-in BYOK external enrichment adapter is fully configured and enabled.
+func (b IntelBYOKConfig) Active() bool {
+	return b.Enabled && b.Ack && strings.TrimSpace(b.ProviderURL) != "" && len(b.ProviderAllowHosts) > 0
 }
 
 // WebUIConfig configures the opt-in embedded Web Studio (Wave 10).
@@ -84,42 +106,54 @@ type WebUIConfig struct {
 	Enabled bool `json:"enabled,omitempty" yaml:"enabled,omitempty"`
 }
 
-// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler + Wave 8 Analytics/Context/Policy + Wave 9 Opt-In Flags + Wave 10 Media/WebUI).
+// Config is the effective configuration (Wave 0 keys + Wave 6 IG DM + Wave 7 Scheduler + Wave 8 Analytics/Context/Policy + Wave 9 Opt-In Flags + Wave 10 Media/WebUI + Wave 12 BYOK/Media/Typst).
 type Config struct {
-	Mode        string       `json:"mode"`                         // local | daemon | remote
-	LogLevel    string       `json:"log_level"`                    // debug | info | warn | error
-	Tools       string       `json:"tools,omitempty" yaml:"tools"` // threads | instagram | read | creator | all
-	Toolsets    []string     `json:"toolsets"`                     // enabled toolsets
-	ReadOnly    bool         `json:"readonly"`                     // refuse every write tool
-	DryRun      bool         `json:"dry_run,omitempty" yaml:"dry_run"`
-	EnableMCPUI bool         `json:"enable_mcp_ui,omitempty" yaml:"enable_mcp_ui,omitempty"`
-	PublicURL   string       `json:"public_url"` // required for mode remote
-	DBPath      string       `json:"db_path"`
-	Config      string       `json:"config"` // path of the config file, if any
-	IGDM        IGDM         `json:"ig_dm,omitempty"`
-	Remote      RemoteConfig `json:"remote,omitempty" yaml:"remote,omitempty"`
-	Scheduler   Scheduler    `json:"scheduler,omitempty"`
-	Analytics   Analytics    `json:"analytics,omitempty" yaml:"analytics,omitempty"`
-	Media       MediaConfig  `json:"media,omitempty" yaml:"media,omitempty"`
-	WebUI       WebUIConfig  `json:"web_ui,omitempty" yaml:"web_ui,omitempty"`
-	Policy      PolicyConfig `json:"policy,omitempty" yaml:"policy,omitempty"`
+	Mode        string          `json:"mode"`                         // local | daemon | remote
+	LogLevel    string          `json:"log_level"`                    // debug | info | warn | error
+	Tools       string          `json:"tools,omitempty" yaml:"tools"` // threads | instagram | read | creator | all
+	Toolsets    []string        `json:"toolsets"`                     // enabled toolsets
+	ReadOnly    bool            `json:"readonly"`                     // refuse every write tool
+	DryRun      bool            `json:"dry_run,omitempty" yaml:"dry_run"`
+	EnableMCPUI bool            `json:"enable_mcp_ui,omitempty" yaml:"enable_mcp_ui,omitempty"`
+	PublicURL   string          `json:"public_url"` // required for mode remote
+	DBPath      string          `json:"db_path"`
+	Config      string          `json:"config"` // path of the config file, if any
+	IGDM        IGDM            `json:"ig_dm,omitempty"`
+	Remote      RemoteConfig    `json:"remote,omitempty" yaml:"remote,omitempty"`
+	Scheduler   Scheduler       `json:"scheduler,omitempty"`
+	Analytics   Analytics       `json:"analytics,omitempty" yaml:"analytics,omitempty"`
+	Media       MediaConfig     `json:"media,omitempty" yaml:"media,omitempty"`
+	IntelBYOK   IntelBYOKConfig `json:"intel_byok,omitempty" yaml:"intel_byok,omitempty"`
+	WebUI       WebUIConfig     `json:"web_ui,omitempty" yaml:"web_ui,omitempty"`
+	Policy      PolicyConfig    `json:"policy,omitempty" yaml:"policy,omitempty"`
 }
 
 // Warnings returns non-fatal configuration warnings (for example requesting toolset ig.dm
-// or --enable-ig-autodm without --enable-ig-dm).
+// or --enable-ig-autodm without --enable-ig-dm, or incomplete BYOK opt-in).
 func (c Config) Warnings() []string {
-	if c.IGDM.Enabled {
-		return nil
-	}
 	var warnings []string
-	for _, ts := range c.Toolsets {
-		if strings.TrimSpace(ts) == "ig.dm" {
-			warnings = append(warnings, "ig.dm requires --enable-ig-dm")
-			break
+	if !c.IGDM.Enabled {
+		for _, ts := range c.Toolsets {
+			if strings.TrimSpace(ts) == "ig.dm" {
+				warnings = append(warnings, "ig.dm requires --enable-ig-dm")
+				break
+			}
+		}
+		if c.IGDM.AutoDMEnabled {
+			warnings = append(warnings, "ig_dm.autodm_enabled (--enable-ig-autodm) requires --enable-ig-dm (ig_dm.enabled=true); AutoDM remains disabled")
 		}
 	}
-	if c.IGDM.AutoDMEnabled {
-		warnings = append(warnings, "ig_dm.autodm_enabled (--enable-ig-autodm) requires --enable-ig-dm (ig_dm.enabled=true); AutoDM remains disabled")
+	if !c.IntelBYOK.Active() {
+		requestedBYOK := c.IntelBYOK.Enabled || c.IntelBYOK.Ack
+		for _, ts := range c.Toolsets {
+			if strings.TrimSpace(ts) == "intel.byok" {
+				requestedBYOK = true
+				break
+			}
+		}
+		if requestedBYOK {
+			warnings = append(warnings, "intel.byok requires --enable-intel-byok, --intel-byok-ack, --enrichment-provider-url, and --enrichment-provider-allow-hosts; BYOK enrichment remains disabled")
+		}
 	}
 	return warnings
 }
@@ -168,6 +202,12 @@ func Load(src Sources) (Config, error) {
 		Scheduler: Scheduler{
 			MissedGraceMinutes:   defaultMissedGraceMinutes,
 			PrecreateLeadMinutes: defaultPrecreateLeadMinutes,
+		},
+		Analytics: Analytics{
+			PDFRenderer: defaultPDFRenderer,
+		},
+		Media: MediaConfig{
+			FFmpegHWAccel: defaultFFmpegHWAccel,
 		},
 	}
 	var st loadState
@@ -314,6 +354,10 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 			if err := decodeYAMLMedia(&cfg.Media, valNode); err != nil {
 				return err
 			}
+		case "intel_byok":
+			if err := decodeYAMLIntelBYOK(&cfg.IntelBYOK, valNode); err != nil {
+				return err
+			}
 		case "web_ui":
 			if err := decodeYAMLWebUI(&cfg.WebUI, valNode); err != nil {
 				return err
@@ -326,7 +370,7 @@ func applyFile(cfg *Config, st *loadState, raw []byte) error {
 			return &KeyError{
 				Key:   key,
 				Value: valNode.Value,
-				Hint:  "unknown configuration key; allowed keys: mode, log_level, tools, toolsets, readonly, dry_run, enable_mcp_ui, public_url, db, db_path, config, ig_dm, remote, scheduler, analytics, media, web_ui, policy",
+				Hint:  "unknown configuration key; allowed keys: mode, log_level, tools, toolsets, readonly, dry_run, enable_mcp_ui, public_url, db, db_path, config, ig_dm, remote, scheduler, analytics, media, intel_byok, web_ui, policy",
 			}
 		}
 	}
@@ -498,13 +542,13 @@ func decodeYAMLDisabledActions(n *yaml.Node) ([]string, error) {
 
 func decodeYAMLAnalytics(dst *Analytics, n *yaml.Node) error {
 	if n.Kind != yaml.MappingNode {
-		return &KeyError{Key: "analytics", Hint: "analytics must be a YAML mapping with keys: snapshot_interval_hours, media_kit_dir"}
+		return &KeyError{Key: "analytics", Hint: "analytics must be a YAML mapping with keys: snapshot_interval_hours, media_kit_dir, pdf_renderer, typst_path"}
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		subKey := n.Content[i].Value
 		subVal := n.Content[i+1]
 		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
-			if subKey != "snapshot_interval_hours" && subKey != "media_kit_dir" {
+			if subKey != "snapshot_interval_hours" && subKey != "media_kit_dir" && subKey != "pdf_renderer" && subKey != "typst_path" {
 				return &KeyError{Key: "analytics." + subKey, Hint: "unknown configuration key"}
 			}
 			continue
@@ -522,11 +566,23 @@ func decodeYAMLAnalytics(dst *Analytics, n *yaml.Node) error {
 				return err
 			}
 			dst.MediaKitDir = strings.TrimSpace(s)
+		case "pdf_renderer":
+			s, err := decodeYAMLString("analytics.pdf_renderer", subVal)
+			if err != nil {
+				return err
+			}
+			dst.PDFRenderer = strings.ToLower(strings.TrimSpace(s))
+		case "typst_path":
+			s, err := decodeYAMLString("analytics.typst_path", subVal)
+			if err != nil {
+				return err
+			}
+			dst.TypstPath = strings.TrimSpace(s)
 		default:
 			return &KeyError{
 				Key:   "analytics." + subKey,
 				Value: subVal.Value,
-				Hint:  "unknown configuration key; allowed keys under analytics: snapshot_interval_hours, media_kit_dir",
+				Hint:  "unknown configuration key; allowed keys under analytics: snapshot_interval_hours, media_kit_dir, pdf_renderer, typst_path",
 			}
 		}
 	}
@@ -535,13 +591,13 @@ func decodeYAMLAnalytics(dst *Analytics, n *yaml.Node) error {
 
 func decodeYAMLMedia(dst *MediaConfig, n *yaml.Node) error {
 	if n.Kind != yaml.MappingNode {
-		return &KeyError{Key: "media", Hint: "media must be a YAML mapping with keys: ffmpeg_path, ffprobe_path"}
+		return &KeyError{Key: "media", Hint: "media must be a YAML mapping with keys: ffmpeg_path, ffprobe_path, ffmpeg_hwaccel"}
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		subKey := n.Content[i].Value
 		subVal := n.Content[i+1]
 		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
-			if subKey != "ffmpeg_path" && subKey != "ffprobe_path" {
+			if subKey != "ffmpeg_path" && subKey != "ffprobe_path" && subKey != "ffmpeg_hwaccel" {
 				return &KeyError{Key: "media." + subKey, Hint: "unknown configuration key"}
 			}
 			continue
@@ -559,15 +615,105 @@ func decodeYAMLMedia(dst *MediaConfig, n *yaml.Node) error {
 				return err
 			}
 			dst.FFprobePath = strings.TrimSpace(s)
+		case "ffmpeg_hwaccel":
+			s, err := decodeYAMLString("media.ffmpeg_hwaccel", subVal)
+			if err != nil {
+				return err
+			}
+			dst.FFmpegHWAccel = strings.ToLower(strings.TrimSpace(s))
 		default:
 			return &KeyError{
 				Key:   "media." + subKey,
 				Value: subVal.Value,
-				Hint:  "unknown configuration key; allowed keys under media: ffmpeg_path, ffprobe_path",
+				Hint:  "unknown configuration key; allowed keys under media: ffmpeg_path, ffprobe_path, ffmpeg_hwaccel",
 			}
 		}
 	}
 	return nil
+}
+
+func decodeYAMLIntelBYOK(dst *IntelBYOKConfig, n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return &KeyError{Key: "intel_byok", Hint: "intel_byok must be a YAML mapping with keys: enabled, ack, provider_url, provider_allow_hosts, provider_allow_loopback"}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		subKey := n.Content[i].Value
+		subVal := n.Content[i+1]
+		if subVal.Kind == yaml.ScalarNode && subVal.Tag == "!!null" {
+			switch subKey {
+			case "enabled", "ack", "provider_url", "provider_allow_hosts", "provider_allow_loopback":
+				continue
+			default:
+				return &KeyError{Key: "intel_byok." + subKey, Hint: "unknown configuration key"}
+			}
+		}
+		switch subKey {
+		case "enabled":
+			b, err := decodeYAMLBool("intel_byok.enabled", subVal)
+			if err != nil {
+				return err
+			}
+			dst.Enabled = b
+		case "ack":
+			b, err := decodeYAMLBool("intel_byok.ack", subVal)
+			if err != nil {
+				return err
+			}
+			dst.Ack = b
+		case "provider_url":
+			s, err := decodeYAMLString("intel_byok.provider_url", subVal)
+			if err != nil {
+				return err
+			}
+			dst.ProviderURL = strings.TrimSpace(s)
+		case "provider_allow_hosts":
+			hosts, err := decodeYAMLHostList("intel_byok.provider_allow_hosts", subVal)
+			if err != nil {
+				return err
+			}
+			dst.ProviderAllowHosts = hosts
+		case "provider_allow_loopback":
+			b, err := decodeYAMLBool("intel_byok.provider_allow_loopback", subVal)
+			if err != nil {
+				return err
+			}
+			dst.ProviderAllowLoopback = b
+		default:
+			return &KeyError{
+				Key:   "intel_byok." + subKey,
+				Value: subVal.Value,
+				Hint:  "unknown configuration key; allowed keys under intel_byok: enabled, ack, provider_url, provider_allow_hosts, provider_allow_loopback",
+			}
+		}
+	}
+	return nil
+}
+
+func decodeYAMLHostList(key string, n *yaml.Node) ([]string, error) {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		var s string
+		if err := n.Decode(&s); err != nil {
+			return nil, &KeyError{Key: key, Value: n.Value, Hint: hintBYOKAllowHosts}
+		}
+		return parseCommaList(s), nil
+	case yaml.SequenceNode:
+		var list []string
+		if err := n.Decode(&list); err != nil {
+			return nil, &KeyError{Key: key, Hint: hintBYOKAllowHosts}
+		}
+		out := make([]string, 0, len(list))
+		for _, item := range list {
+			if trimmed := strings.TrimSpace(item); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+		return out, nil
+	case yaml.DocumentNode, yaml.MappingNode, yaml.AliasNode:
+		return nil, &KeyError{Key: key, Hint: hintBYOKAllowHosts}
+	default:
+		return nil, &KeyError{Key: key, Hint: hintBYOKAllowHosts}
+	}
 }
 
 func decodeYAMLWebUI(dst *WebUIConfig, n *yaml.Node) error {
@@ -614,7 +760,7 @@ func decodeYAMLInt(key string, n *yaml.Node, hint string) (int, error) {
 
 func isKnownKey(key string) bool {
 	switch key {
-	case "mode", "log_level", "tools", "toolsets", "readonly", "dry_run", "enable_mcp_ui", "public_url", "db", "db_path", "config", "ig_dm", "remote", "scheduler", "analytics", "media", "web_ui", "policy":
+	case "mode", "log_level", "tools", "toolsets", "readonly", "dry_run", "enable_mcp_ui", "public_url", "db", "db_path", "config", "ig_dm", "remote", "scheduler", "analytics", "media", "intel_byok", "web_ui", "policy":
 		return true
 	default:
 		return false
@@ -748,8 +894,32 @@ func applyEnv(cfg *Config, st *loadState, env map[string]string) error {
 	if v := strings.TrimSpace(env[EnvPrefix+"FFPROBE_PATH"]); v != "" {
 		cfg.Media.FFprobePath = v
 	}
+	if v := strings.TrimSpace(env[EnvPrefix+"FFMPEG_HWACCEL"]); v != "" {
+		cfg.Media.FFmpegHWAccel = strings.ToLower(v)
+	}
 	if v := strings.TrimSpace(env[EnvPrefix+"MEDIA_KIT_DIR"]); v != "" {
 		cfg.Analytics.MediaKitDir = v
+	}
+	if v := strings.TrimSpace(env[EnvPrefix+"PDF_RENDERER"]); v != "" {
+		cfg.Analytics.PDFRenderer = strings.ToLower(v)
+	}
+	if v := strings.TrimSpace(env[EnvPrefix+"TYPST_PATH"]); v != "" {
+		cfg.Analytics.TypstPath = v
+	}
+	if err := applyBoolEnv(&cfg.IntelBYOK.Enabled, env, "ENABLE_INTEL_BYOK", "intel_byok.enabled"); err != nil {
+		return err
+	}
+	if err := applyBoolEnv(&cfg.IntelBYOK.Ack, env, "INTEL_BYOK_ACK", "intel_byok.ack"); err != nil {
+		return err
+	}
+	if v := strings.TrimSpace(env[EnvPrefix+"ENRICHMENT_PROVIDER_URL"]); v != "" {
+		cfg.IntelBYOK.ProviderURL = v
+	}
+	if v := strings.TrimSpace(env[EnvPrefix+"ENRICHMENT_PROVIDER_ALLOW_HOSTS"]); v != "" {
+		cfg.IntelBYOK.ProviderAllowHosts = parseCommaList(v)
+	}
+	if err := applyBoolEnv(&cfg.IntelBYOK.ProviderAllowLoopback, env, "ENRICHMENT_PROVIDER_ALLOW_LOOPBACK", "intel_byok.provider_allow_loopback"); err != nil {
+		return err
 	}
 	if v := env[EnvPrefix+"MISSED_GRACE_MINUTES"]; v != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(v))
@@ -868,6 +1038,24 @@ func applyArgs(cfg *Config, st *loadState, args []string) error {
 			}
 			continue
 		}
+		if key == "enable_intel_byok" {
+			if err := applyBoolFlag(&cfg.IntelBYOK.Enabled, "intel_byok.enabled", val, hasEq); err != nil {
+				return err
+			}
+			continue
+		}
+		if key == "intel_byok_ack" {
+			if err := applyBoolFlag(&cfg.IntelBYOK.Ack, "intel_byok.ack", val, hasEq); err != nil {
+				return err
+			}
+			continue
+		}
+		if key == "enrichment_provider_allow_loopback" {
+			if err := applyBoolFlag(&cfg.IntelBYOK.ProviderAllowLoopback, "intel_byok.provider_allow_loopback", val, hasEq); err != nil {
+				return err
+			}
+			continue
+		}
 		if key == "missed_grace_minutes" {
 			if !hasEq {
 				if i+1 >= len(args) {
@@ -949,8 +1137,18 @@ func applyArgs(cfg *Config, st *loadState, args []string) error {
 			cfg.Media.FFmpegPath = strings.TrimSpace(val)
 		case "ffprobe_path":
 			cfg.Media.FFprobePath = strings.TrimSpace(val)
+		case "ffmpeg_hwaccel":
+			cfg.Media.FFmpegHWAccel = strings.ToLower(strings.TrimSpace(val))
 		case "media_kit_dir":
 			cfg.Analytics.MediaKitDir = strings.TrimSpace(val)
+		case "pdf_renderer":
+			cfg.Analytics.PDFRenderer = strings.ToLower(strings.TrimSpace(val))
+		case "typst_path":
+			cfg.Analytics.TypstPath = strings.TrimSpace(val)
+		case "enrichment_provider_url":
+			cfg.IntelBYOK.ProviderURL = strings.TrimSpace(val)
+		case "enrichment_provider_allow_hosts":
+			cfg.IntelBYOK.ProviderAllowHosts = parseCommaList(val)
 		}
 	}
 	return nil
@@ -958,7 +1156,10 @@ func applyArgs(cfg *Config, st *loadState, args []string) error {
 
 func isKnownFlagKey(key string) bool {
 	switch key {
-	case "mode", "log_level", "tools", "toolsets", "public_url", "db", "db_path", "config", "ffmpeg_path", "ffprobe_path", "media_kit_dir":
+	case "mode", "log_level", "tools", "toolsets", "public_url", "db", "db_path", "config",
+		"ffmpeg_path", "ffprobe_path", "ffmpeg_hwaccel",
+		"media_kit_dir", "pdf_renderer", "typst_path",
+		"enrichment_provider_url", "enrichment_provider_allow_hosts":
 		return true
 	default:
 		return false
@@ -1023,6 +1224,38 @@ func validate(cfg Config) error {
 			Key:   "analytics.snapshot_interval_hours",
 			Value: strconv.Itoa(cfg.Analytics.SnapshotIntervalHours),
 			Hint:  hintAnalyticsSnapshotIntervalHours,
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.Media.FFmpegHWAccel)) {
+	case "", "none", "auto":
+	default:
+		return &KeyError{
+			Key:   "media.ffmpeg_hwaccel",
+			Value: cfg.Media.FFmpegHWAccel,
+			Hint:  hintFFmpegHWAccel,
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.Analytics.PDFRenderer)) {
+	case "", "fpdf", "typst":
+	default:
+		return &KeyError{
+			Key:   "analytics.pdf_renderer",
+			Value: cfg.Analytics.PDFRenderer,
+			Hint:  hintPDFRenderer,
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.Analytics.PDFRenderer), "typst") && cfg.Mode == "remote" {
+		return &KeyError{
+			Key:   "analytics.pdf_renderer",
+			Value: "typst",
+			Hint:  "--pdf-renderer=typst is not allowed in --mode=remote; use fpdf",
+		}
+	}
+	if cfg.IntelBYOK.ProviderAllowLoopback && cfg.Mode == "remote" {
+		return &KeyError{
+			Key:   "intel_byok.provider_allow_loopback",
+			Value: "true",
+			Hint:  "--enrichment-provider-allow-loopback is not allowed in --mode=remote",
 		}
 	}
 	return nil

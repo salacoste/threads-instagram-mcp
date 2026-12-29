@@ -3,6 +3,7 @@ import { useEffect, useState } from "../../vendor/preact-hooks.mjs";
 import htm from "../../vendor/htm.mjs";
 import { apiFetch, pushToast, sessionState } from "../api.mjs";
 import { formatDateTime, untrustedText } from "../sanitize.mjs";
+import { FLOW_TEMPLATES } from "../templates/flow_templates.mjs";
 
 const html = htm.bind(h);
 
@@ -77,6 +78,9 @@ function computeEdges(nodes) {
     push(n.next_node_id, "");
     if (Array.isArray(n.branches)) {
       n.branches.forEach((b) => push(b.next_node_id, b.title || b.payload || ""));
+    }
+    if (Array.isArray(n.buttons)) {
+      n.buttons.forEach((b) => push(b.next_node_id, b.title || b.payload || ""));
     }
     push(n.fallback_node_id, "fallback");
   });
@@ -156,6 +160,30 @@ export function FlowsView({ refreshToken }) {
     setSelectedNodeID(nodes[0].id);
     setValidation(null);
     setSimResult(null);
+  }
+
+  function applyTemplate(tpl) {
+    if (!tpl) return;
+    const nodes = JSON.parse(JSON.stringify(tpl.dag?.nodes || []));
+    const kw = Array.isArray(tpl.trigger_config?.keywords)
+      ? tpl.trigger_config.keywords.join(", ")
+      : "";
+    setForm({
+      id: "",
+      account_id: form.account_id || "",
+      name: tpl.title || "Flow Template",
+      trigger_kind: tpl.trigger_kind || "comment_keyword",
+      keywords: kw,
+      hourly_cap: tpl.hourly_cap || 200,
+      enabled: false,
+      current_version: 0,
+      entry_node_id: tpl.entry_node_id || nodes[0]?.id || "n_entry",
+      nodes: nodes.length > 0 ? nodes : [defaultNode("send", 1)],
+    });
+    setSelectedNodeID(tpl.entry_node_id || nodes[0]?.id || "n_entry");
+    setValidation(null);
+    setSimResult(null);
+    pushToast(`Loaded template: ${tpl.title}`);
   }
 
   function buildPayload() {
@@ -309,6 +337,26 @@ export function FlowsView({ refreshToken }) {
           >
             New Flow
           </button>
+        </div>
+
+        <div class="card stack" data-section="flow-templates">
+          <strong>1-Click Templates</strong>
+          <div class="stack">
+            ${FLOW_TEMPLATES.map(
+              (tpl) => html`
+                <button
+                  key=${tpl.id}
+                  type="button"
+                  class="btn"
+                  disabled=${readonly}
+                  title=${tpl.description}
+                  onClick=${() => applyTemplate(tpl)}
+                >
+                  ${tpl.title}
+                </button>
+              `
+            )}
+          </div>
         </div>
 
         ${loading

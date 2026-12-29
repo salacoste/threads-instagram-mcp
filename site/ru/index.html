@@ -47,7 +47,7 @@
       "inLanguage": "ru",
       "codeRepository": "https://github.com/salacoste/threads-instagram-mcp",
       "downloadUrl": "https://github.com/salacoste/threads-instagram-mcp/releases",
-      "softwareVersion": "1.5.0",
+      "softwareVersion": "1.6.0",
       "operatingSystem": "macOS, Linux, Windows",
       "applicationCategory": "DeveloperApplication",
       "programmingLanguage": "Go",
@@ -100,19 +100,20 @@
     <section class="hero">
       <div class="site-container hero__grid">
         <div>
-          <p class="hero__eyebrow">v1.5.0 · MIT · Go 1.27 · MCP 2026-07-28 и 2025-11-25</p>
+          <p class="hero__eyebrow">v1.6.0 · MIT · Go 1.27 · MCP 2026-07-28 и 2025-11-25</p>
           <h1 class="hero__title">Безопасная ИИ-публикация для Threads и Instagram.</h1>
           <p class="hero__sub">
             Локальный сервер Model Context Protocol для API Meta Threads и Instagram:
-            88 MCP-инструментов в 18 наборах, 6 промптов и 9 ресурсов (+ 2 opt-in превью <code>ui://</code>).
-            Включает многошаговые DM-сценарии и шифрованную CRM, официальный Meta Ad Library и бюджет-безопасные радары трендов,
-            подготовку видео через <code>ffmpeg</code> и PDF медиа-киты на чистом Go, встроенный Web Studio (<code>--enable-web-ui</code> с <code>Flows</code> и <code>Leads</code>),
-            конкурентную аналитику и oEmbed swipe-file (<code>intel</code>), аудио Reels и <code>first_comment</code>,
-            черновики с линтером, единый инбокс, профили <code>--tools</code>, <code>format: "compact"</code> и CLI <code>install</code> / <code>call</code>.
+            89 MCP-инструментов в 19 наборах, 6 промптов и 9 ресурсов (+ 2 opt-in превью <code>ui://</code>).
+            Включает нейтральное внешнее обогащение BYOK <code>/v1</code> (<code>intel.byok</code>), удалённые клиентские ссылки ревью,
+            автопривязку DM-сценариев к календарю + 3 комплаентных шаблона, многошаговые DM-сценарии и шифрованную CRM,
+            официальный Meta Ad Library и радары трендов, аппаратные кодеки <code>ffmpeg</code>, контакт-листы и <code>media-kit.yaml</code> / Typst PDF медиа-киты,
+            встроенный Web Studio (<code>--enable-web-ui</code>), конкурентную аналитику и oEmbed swipe-file (<code>intel</code>),
+            аудио Reels и <code>first_comment</code>, черновики с линтером, единый инбокс, профили <code>--tools</code>, <code>format: "compact"</code> и CLI <code>install</code> / <code>call</code>.
           </p>
           <div class="hero__ctas">
             <a class="tk-btn tk-btn--inverse" href="#install">Быстрый старт</a>
-            <a class="tk-btn tk-btn--light" href="#tools">Все 88 инструментов</a>
+            <a class="tk-btn tk-btn--light" href="#tools">Все 89 инструментов</a>
             <a class="hero__link" href="https://github.com/salacoste/threads-instagram-mcp" target="_blank" rel="noopener noreferrer">GitHub &rarr;</a>
           </div>
         </div>
@@ -151,7 +152,7 @@
             <pre class="hero-sim__pre"><code>{
   "op_id": "op_01J9X7M4K2P8Q",
   "account": "@acme_dev",
-  "text": "Выпуск v1.5.0 с FSM без дубликатов.",
+  "text": "Выпуск v1.6.0 с FSM без дубликатов.",
   "payload_digest": "sha256:9f4b...c81e",
   "meta_api_touched": false
 }</code></pre>
@@ -217,8 +218,8 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
     <div class="site-container">
       <dl class="stats">
         <div class="stat">
-          <dt class="stat__label">MCP-инструментов в 18 наборах</dt>
-          <dd class="stat__value">88</dd>
+          <dt class="stat__label">MCP-инструментов в 19 наборах</dt>
+          <dd class="stat__value">89</dd>
         </div>
         <div class="stat">
           <dt class="stat__label">MCP-промптов и 9 MCP-ресурсов</dt>
@@ -285,22 +286,22 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
           </a>
 
           <a class="family-card family-card--ops" href="#tools" data-jump-surface="ops">
-            <p class="family-card__tag">Черновики, медиа, intel и Ops · 34 инструмента</p>
+            <p class="family-card__tag">Черновики, медиа, intel и Ops · 35 инструментов</p>
             <h3 class="family-card__name">Черновики, медиа, Studio, Intel и Ops</h3>
             <p class="family-card__desc">
-              Черновики + линтер Жаккара, подготовка <code>ffmpeg</code> и PDF медиа-киты на чистом Go, opt-in Web Studio (<code>Flows</code> и <code>Leads</code>),
-              официальные вотчлисты, oEmbed swipe-file, радары трендов, Meta Ad Library, профили <code>--tools</code> и аудит.
+              Черновики + линтер Жаккара, HW-кодеки <code>ffmpeg</code> и контакт-листы 4–6 кадров, <code>media-kit.yaml</code> и Typst/fpdf медиа-киты,
+              удалённые клиентские ссылки ревью и автопривязка в календаре, вотчлисты, радары трендов, Meta Ad Library и <code>intel.byok</code>.
             </p>
-            <span class="family-card__go">Показать 34 инструмента &rarr;</span>
+            <span class="family-card__go">Показать 35 инструментов &rarr;</span>
           </a>
         </div>
       </div>
     </section>
 
-    <!-- 4 · Interactive 88-Tool Catalog Explorer -->
+    <!-- 4 · Interactive 89-Tool Catalog Explorer -->
     <section class="section section--muted" id="tools">
       <div class="site-container" data-tool-catalog>
-        <h2 class="section__title">Интерактивный каталог из 88 инструментов</h2>
+        <h2 class="section__title">Интерактивный каталог из 89 инструментов</h2>
         <p class="section__lead">
           Каждый MCP-инструмент имеет явный класс безопасности (<code>read</code>, <code>local</code>,
           <code>write</code> или <code>destructive</code>) и входит в отключаемый набор (или профиль <code>--tools</code>).
@@ -310,15 +311,15 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
         <div class="catalog-controls">
           <div class="catalog-row">
             <div class="pill-group" role="group" aria-label="Фильтр по платформе">
-              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Все (88)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="all" aria-pressed="true">Все (89)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="threads" aria-pressed="false">Threads (21)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="instagram" aria-pressed="false">Instagram (20)</button>
               <button type="button" class="tk-pill-btn" data-filter-surface="ig-dm" aria-pressed="false">IG DMs (13)</button>
-              <button type="button" class="tk-pill-btn" data-filter-surface="ops" aria-pressed="false">Черновики, медиа, intel и Ops (34)</button>
+              <button type="button" class="tk-pill-btn" data-filter-surface="ops" aria-pressed="false">Черновики, медиа, intel и Ops (35)</button>
             </div>
 
             <div class="catalog-search-wrap">
-              <input type="search" class="tk-input" data-tool-search placeholder="Поиск инструментов, наборов или действий..." aria-label="Поиск среди 88 MCP-инструментов">
+              <input type="search" class="tk-input" data-tool-search placeholder="Поиск инструментов, наборов или действий..." aria-label="Поиск среди 89 MCP-инструментов">
             </div>
           </div>
 
@@ -331,7 +332,7 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
               <button type="button" class="tk-pill-btn tk-pill-btn--subtle" data-filter-class="destructive" aria-pressed="false">destructive</button>
             </div>
 
-            <span class="catalog-count" data-tool-count data-count-template="Показано {shown} из {total} инструментов" aria-live="polite">Показано 88 из 88 инструментов</span>
+            <span class="catalog-count" data-tool-count data-count-template="Показано {shown} из {total} инструментов" aria-live="polite">Показано 89 из 89 инструментов</span>
           </div>
         </div>
 
@@ -1131,10 +1132,19 @@ $ threads-instagram-mcp audit verify -&gt; 148/148 intact</code></pre>
             <p class="tool-card__desc">Единый отчёт квот для бюджета хештегов IG 30/7д (резерв 5 слотов), IG BUC, 24ч бакетов Threads, Ad Library и oEmbed.</p>
             <span class="tool-card__set">intel</span>
           </article>
+
+          <article class="tool-card" data-tool-card data-surface="ops" data-class="read" data-search="intel_byok_enrich intel.byok read byok external enrichment v1 обогащение">
+            <div class="tool-card__top">
+              <span class="tool-card__name">intel_byok_enrich</span>
+              <span class="tk-badge tk-badge--read">read</span>
+            </div>
+            <p class="tool-card__desc">Запрос к внешнему провайдеру обогащения <code>/v1</code> (двойной opt-in) за файрволом учётных данных Meta и SSRF-защитой <code>netguard</code>.</p>
+            <span class="tool-card__set">intel.byok</span>
+          </article>
         </div>
 
         <p class="catalog-empty" data-tool-empty hidden>
-          Нет инструментов по заданным фильтрам. Очистите строку поиска или выберите «Все (88)».
+          Нет инструментов по заданным фильтрам. Очистите строку поиска или выберите «Все (89)».
         </p>
       </div>
     </section>
@@ -1372,7 +1382,7 @@ threads-instagram-mcp --version</code></pre>
                   <span>sh · Docker</span>
                   <button type="button" class="copy-btn" data-copy-label="Копировать" data-copied-label="Скопировано!">Копировать</button>
                 </div>
-                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.5.0 serve --mode=local</code></pre>
+                <pre><code>docker run -i ghcr.io/salacoste/threads-instagram-mcp:1.6.0 serve --mode=local</code></pre>
               </div>
             </div>
 
@@ -1660,19 +1670,19 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
 
           <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/media-prep-pdf.ru.md" target="_blank" rel="noopener noreferrer">
             <h3>Подготовка медиа и PDF медиа-кит</h3>
-            <p>Опциональный <code>ffmpeg</code>/<code>ffprobe</code>, конвертация <code>PNG/WebP -&gt; JPEG</code> на чистом Go и брендированные PDF медиа-киты с кириллицей.</p>
+            <p>HW-кодеки <code>--ffmpeg-hwaccel=auto</code> (с fallback на <code>libx264</code>), контакт-листы 4–6 кадров, <code>media-kit.yaml</code>, свой TTF и опциональный Typst PDF.</p>
             <span class="doc-card__meta">docs/media-prep-pdf.ru.md &rarr;</span>
           </a>
 
           <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/web-studio.ru.md" target="_blank" rel="noopener noreferrer">
             <h3>Встроенный Web Studio</h3>
-            <p>Opt-in SPA <code>--enable-web-ui</code>, запуск <code>studio open</code>, очередь одобрений R5, конструктор сценариев (<code>Flows</code>), лиды и DLQ (<code>Leads</code>) и строгая CSP.</p>
+            <p>Opt-in SPA <code>--enable-web-ui</code>, удалённые клиентские ссылки ревью, автопривязка в календаре + 3 шаблона DM, R5, <code>Flows</code>, <code>Leads</code> и CSP.</p>
             <span class="doc-card__meta">docs/web-studio.ru.md &rarr;</span>
           </a>
 
           <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/dm-flows-crm.ru.md" target="_blank" rel="noopener noreferrer">
             <h3>DM-сценарии, CRM и Outbox вебхуков</h3>
-            <p>Двойной opt-in FSM с 7 DAG-примитивами, структурный запрет <code>HUMAN_AGENT</code> для ботов, AES-256-GCM PII + GDPR-удаление, CSV и подписанные вебхуки.</p>
+            <p>Двойной opt-in FSM с 7 DAG-узлами, автопривязка <code>pending_op_id</code>, 3 готовых шаблона, AES-256-GCM PII + GDPR, CSV и подписанные вебхуки.</p>
             <span class="doc-card__meta">docs/dm-flows-crm.ru.md &rarr;</span>
           </a>
 
@@ -1686,6 +1696,12 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
             <h3>Радары трендов и Meta Ad Library</h3>
             <p>Резерв 5 слотов хештегов IG, порог 70% Threads, <code>meta_ad_library_search</code> (EU/UK DSA + <code>days_active</code>), <code>intel_quota_status</code> и <code>--check=intel</code>.</p>
             <span class="doc-card__meta">docs/trend-radar-ad-library.ru.md &rarr;</span>
+          </a>
+
+          <a class="doc-card" href="https://github.com/salacoste/threads-instagram-mcp/blob/main/docs/byok-enrichment.ru.md" target="_blank" rel="noopener noreferrer">
+            <h3>Контракт внешнего обогащения BYOK (<code>/v1</code>)</h3>
+            <p>Двойной opt-in <code>intel_byok_enrich</code>, спецификация OpenAPI 3.1, файрвол учётных данных Meta, SSRF-защита <code>netguard</code> и режимы компаньона.</p>
+            <span class="doc-card__meta">docs/byok-enrichment.ru.md &rarr;</span>
           </a>
         </div>
       </div>
@@ -1701,7 +1717,7 @@ args = ["-y", "threads-instagram-mcp", "serve", "--mode=local"]</code></pre>
         </p>
         <div class="cta-band__actions">
           <a class="tk-btn tk-btn--inverse" href="#install">Начать с npx или Homebrew</a>
-          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Скачать релиз v1.5.0 &rarr;</a>
+          <a class="cta-band__link" href="https://github.com/salacoste/threads-instagram-mcp/releases" target="_blank" rel="noopener noreferrer">Скачать релиз v1.6.0 &rarr;</a>
         </div>
       </div>
     </section>

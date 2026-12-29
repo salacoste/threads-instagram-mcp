@@ -568,22 +568,60 @@ func (s *Server) mediaKitExportDir() string {
 	if dir := strings.TrimSpace(s.opts.Config.Analytics.MediaKitDir); dir != "" {
 		return dir
 	}
+	if s.opts.ConfigDir != "" {
+		return filepath.Join(s.opts.ConfigDir, "exports")
+	}
 	if s.opts.VoicesDir != "" {
 		return filepath.Join(filepath.Dir(s.opts.VoicesDir), "exports")
 	}
 	return filepath.Join(os.TempDir(), "threads-instagram-mcp-exports")
 }
 
+func (s *Server) brandConfigDir() string {
+	if dir := strings.TrimSpace(s.opts.ConfigDir); dir != "" {
+		return dir
+	}
+	if s.opts.VoicesDir != "" {
+		return filepath.Dir(s.opts.VoicesDir)
+	}
+	return ""
+}
+
+func (s *Server) mediaKitPDFRenderer() pdf.Renderer {
+	if s.opts.PDFRenderer != nil {
+		return s.opts.PDFRenderer
+	}
+	if strings.EqualFold(strings.TrimSpace(s.opts.Config.Analytics.PDFRenderer), "typst") {
+		return pdf.NewTypstRenderer(pdf.TypstConfig{
+			TypstPath: s.opts.Config.Analytics.TypstPath,
+			Mode:      s.opts.Config.Mode,
+		})
+	}
+	return pdf.NewFPDFRenderer()
+}
+
+type analyticsMediaKitBrandArgs struct {
+	AccentHex        string         `json:"accent_hex,omitempty"`
+	Tagline          string         `json:"tagline,omitempty"`
+	ContactEmail     string         `json:"contact_email,omitempty"`
+	WebsiteURL       string         `json:"website_url,omitempty"`
+	LogoPath         string         `json:"logo_path,omitempty"`
+	RateCard         []pdf.RateItem `json:"rate_card,omitempty"`
+	PageSize         string         `json:"page_size,omitempty"`
+	FontPath         string         `json:"font_path,omitempty"`
+	FontOverridePath string         `json:"font_override_path,omitempty"`
+}
+
 type analyticsMediaKitArgs struct {
-	CreatorName         string            `json:"creator_name"`
-	Accounts            []string          `json:"accounts"`
-	IncludeMarkdown     *bool             `json:"include_markdown"`
-	IncludeDemographics *bool             `json:"include_demographics"`
-	Format              string            `json:"format"` // "markdown" (default) | "pdf" | "both"
-	OutputPath          string            `json:"output_path"`
-	Brand               *pdf.BrandOptions `json:"brand"`
-	IncludeThumbnails   bool              `json:"include_thumbnails"`
-	IncludePDFBase64    bool              `json:"include_pdf_base64"`
+	CreatorName         string                      `json:"creator_name"`
+	Accounts            []string                    `json:"accounts"`
+	IncludeMarkdown     *bool                       `json:"include_markdown"`
+	IncludeDemographics *bool                       `json:"include_demographics"`
+	Format              string                      `json:"format"` // "markdown" (default) | "pdf" | "both"
+	OutputPath          string                      `json:"output_path"`
+	Brand               *analyticsMediaKitBrandArgs `json:"brand"`
+	IncludeThumbnails   bool                        `json:"include_thumbnails"`
+	IncludePDFBase64    bool                        `json:"include_pdf_base64"`
 }
 
 type analyticsMediaKitOutput struct {
@@ -613,10 +651,11 @@ func (s *Server) handleAnalyticsMediaKit(ctx context.Context, call Call) (Reply,
 		return nil, errs.InvalidArgument("format", fmt.Sprintf("unsupported format %q; allowed: markdown, pdf, both", args.Format))
 	}
 
-	// NFR-29-2: hard-block local output_path and brand.logo_path/font_path in --mode=remote
+	// NFR-29-2: hard-block local output_path and brand.logo_path/font_path/font_override_path in --mode=remote
 	// BEFORE any filesystem access or Meta API calls.
+	remoteMode := s.opts.Config.Mode == "remote"
 	outputPath := strings.TrimSpace(args.OutputPath)
-	if s.opts.Config.Mode == "remote" {
+	if remoteMode {
 		if outputPath != "" {
 			return nil, errs.InvalidArgument("output_path", "local output paths are not allowed in remote mode")
 		}
@@ -624,33 +663,64 @@ func (s *Server) handleAnalyticsMediaKit(ctx context.Context, call Call) (Reply,
 			return nil, errs.InvalidArgument("brand.logo_path", "local logo paths are not allowed in remote mode")
 		}
 		if args.Brand != nil && strings.TrimSpace(args.Brand.FontOverridePath) != "" {
+			return nil, errs.InvalidArgument("brand.font_override_path", "local font override paths are not allowed in remote mode")
+		}
+		if args.Brand != nil && strings.TrimSpace(args.Brand.FontPath) != "" {
 			return nil, errs.InvalidArgument("brand.font_path", "local font paths are not allowed in remote mode")
 		}
 	}
 
-	var brand pdf.BrandOptions
+	var defaultBrand pdf.BrandOptions
+	if cfgDir := s.brandConfigDir(); cfgDir != "" {
+		var cfgErr error
+		defaultBrand, cfgErr = pdf.LoadBrandConfig(cfgDir, remoteMode)
+		if cfgErr != nil {
+			return nil, cfgErr
+		}
+	}
+
+	var callBrand pdf.BrandOptions
 	if args.Brand != nil {
-		brand = *args.Brand
-		if len(brand.RateCard) > pdf.MaxRateCardItems {
-			return nil, errs.InvalidArgument("brand.rate_card", fmt.Sprintf("rate_card supports at most %d items", pdf.MaxRateCardItems))
+		fontOverride := strings.TrimSpace(args.Brand.FontOverridePath)
+		fontAlias := strings.TrimSpace(args.Brand.FontPath)
+		if fontOverride != "" && fontAlias != "" && fontOverride != fontAlias {
+			return nil, errs.InvalidArgument("brand.font_override_path", "specify either font_override_path or font_path, not conflicting values")
 		}
-		if strings.TrimSpace(brand.AccentHex) != "" {
-			if _, _, _, ok := pdf.ParseAccentHex(brand.AccentHex); !ok {
-				return nil, errs.InvalidArgument("brand.accent_hex", "accent_hex must be a #RRGGBB hex color")
-			}
+		if fontOverride == "" {
+			fontOverride = fontAlias
 		}
-		if strings.TrimSpace(brand.WebsiteURL) != "" {
-			if _, ok := pdf.ValidateHTTPSURL(brand.WebsiteURL); !ok {
-				return nil, errs.InvalidArgument("brand.website_url", "website_url must be a valid https:// URL")
-			}
+		callBrand = pdf.BrandOptions{
+			AccentHex:        args.Brand.AccentHex,
+			Tagline:          args.Brand.Tagline,
+			ContactEmail:     args.Brand.ContactEmail,
+			WebsiteURL:       args.Brand.WebsiteURL,
+			LogoPath:         args.Brand.LogoPath,
+			RateCard:         args.Brand.RateCard,
+			PageSize:         args.Brand.PageSize,
+			FontOverridePath: fontOverride,
 		}
-		if logoPath := strings.TrimSpace(brand.LogoPath); logoPath != "" {
-			logoBytes, lErr := readLocalLogoJPEG(logoPath)
-			if lErr != nil {
-				return nil, lErr
-			}
-			brand.LogoJPEG = logoBytes
+	}
+
+	brand := pdf.MergeBrandOptions(defaultBrand, callBrand)
+	if len(brand.RateCard) > pdf.MaxRateCardItems {
+		return nil, errs.InvalidArgument("brand.rate_card", fmt.Sprintf("rate_card supports at most %d items", pdf.MaxRateCardItems))
+	}
+	if strings.TrimSpace(brand.AccentHex) != "" {
+		if _, _, _, ok := pdf.ParseAccentHex(brand.AccentHex); !ok {
+			return nil, errs.InvalidArgument("brand.accent_hex", "accent_hex must be a #RRGGBB hex color")
 		}
+	}
+	if strings.TrimSpace(brand.WebsiteURL) != "" {
+		if _, ok := pdf.ValidateHTTPSURL(brand.WebsiteURL); !ok {
+			return nil, errs.InvalidArgument("brand.website_url", "website_url must be a valid https:// URL")
+		}
+	}
+	if logoPath := strings.TrimSpace(brand.LogoPath); logoPath != "" {
+		logoBytes, lErr := readLocalLogoJPEG(logoPath)
+		if lErr != nil {
+			return nil, lErr
+		}
+		brand.LogoJPEG = logoBytes
 	}
 
 	includeMarkdown := format == "markdown" || format == "both"
@@ -755,7 +825,7 @@ func (s *Server) handleAnalyticsMediaKit(ctx context.Context, call Call) (Reply,
 		}
 
 		var pdfBuf bytes.Buffer
-		renderer := pdf.NewFPDFRenderer()
+		renderer := s.mediaKitPDFRenderer()
 		meta, rErr := renderer.Render(ctx, pdf.RenderInput{
 			Kit:        kit,
 			Brand:      brand,

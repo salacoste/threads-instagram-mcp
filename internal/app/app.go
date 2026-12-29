@@ -194,7 +194,7 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  breaker reset    Reset a tripped per-account write circuit breaker")
 	_, _ = fmt.Fprintln(w, "  daemon token     Print or rotate the local-daemon bearer token")
 	_, _ = fmt.Fprintln(w, "  doctor           Run diagnostic checks")
-	_, _ = fmt.Fprintln(w, "  intel            Configure Meta Ad Library credentials and intelligence utilities")
+	_, _ = fmt.Fprintln(w, "  intel            Configure Meta Ad Library (--token-stdin|--token-env) & BYOK enrichment (--key-stdin|--key-env)")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "Global / Config Flags:")
 	_, _ = fmt.Fprintln(w, "  --mode=local|daemon|remote   Server mode (default: local)")
@@ -213,7 +213,15 @@ func writeRootHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --enable-web-ui              Enable opt-in embedded Web Studio (daemon or remote mode only)")
 	_, _ = fmt.Fprintln(w, "  --ffmpeg-path=PATH           Optional ffmpeg binary path (or 'disabled' for pure-Go fallback)")
 	_, _ = fmt.Fprintln(w, "  --ffprobe-path=PATH          Optional ffprobe binary path")
+	_, _ = fmt.Fprintln(w, "  --ffmpeg-hwaccel=none|auto   Optional hardware H.264 encoder mode with libx264 fallback (default: none)")
 	_, _ = fmt.Fprintln(w, "  --media-kit-dir=PATH         Confined local export directory for PDF Media Kits and prepared media")
+	_, _ = fmt.Fprintln(w, "  --pdf-renderer=fpdf|typst    PDF Media Kit renderer (default: fpdf; typst forbidden in remote mode)")
+	_, _ = fmt.Fprintln(w, "  --typst-path=PATH            Optional explicit path to typst binary for --pdf-renderer=typst")
+	_, _ = fmt.Fprintln(w, "  --enable-intel-byok          Enable opt-in BYOK external enrichment adapter (requires --intel-byok-ack)")
+	_, _ = fmt.Fprintln(w, "  --intel-byok-ack             Acknowledge commercial licensing & compliance for BYOK enrichment")
+	_, _ = fmt.Fprintln(w, "  --enrichment-provider-url=URL          External BYOK enrichment /v1 provider base URL")
+	_, _ = fmt.Fprintln(w, "  --enrichment-provider-allow-hosts=LIST Comma-separated host allowlist for BYOK enrichment provider")
+	_, _ = fmt.Fprintln(w, "  --enrichment-provider-allow-loopback   Allow local loopback BYOK sidecars (forbidden in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
 	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
@@ -224,7 +232,7 @@ func writeRootHelp(w io.Writer) {
 }
 
 func writeConfigHelp(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--tools=PROFILE] [--toolsets=LIST] [--readonly] [--dry-run] [--disabled-actions=LIST] [--precreate-lead-minutes=N] [--enable-ig-dm] [--ig-dm-human-agent] [--enable-ig-autodm] [--remote-stateless-dcr] [--enable-mcp-ui] [--enable-web-ui] [--ffmpeg-path=PATH] [--ffprobe-path=PATH] [--media-kit-dir=PATH] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp config show [--format=json] [--mode=local|daemon|remote] [--log-level=debug|info|warn|error] [--tools=PROFILE] [--toolsets=LIST] [--readonly] [--dry-run] [--disabled-actions=LIST] [--precreate-lead-minutes=N] [--enable-ig-dm] [--ig-dm-human-agent] [--enable-ig-autodm] [--remote-stateless-dcr] [--enable-mcp-ui] [--enable-web-ui] [--ffmpeg-path=PATH] [--ffprobe-path=PATH] [--ffmpeg-hwaccel=none|auto] [--media-kit-dir=PATH] [--pdf-renderer=fpdf|typst] [--typst-path=PATH] [--enable-intel-byok] [--intel-byok-ack] [--enrichment-provider-url=URL] [--enrichment-provider-allow-hosts=LIST] [--enrichment-provider-allow-loopback] [--analytics-snapshot-interval-hours=N] [--public-url=URL] [--db=URL] [--db-path=PATH] [--config=PATH] [--help|-h]")
 }
 
 func writeServeHelp(w io.Writer) {
@@ -247,7 +255,15 @@ func writeServeHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  --enable-web-ui              Enable opt-in embedded Web Studio (daemon or remote mode only)")
 	_, _ = fmt.Fprintln(w, "  --ffmpeg-path=PATH           Optional ffmpeg binary path (or 'disabled' for pure-Go fallback)")
 	_, _ = fmt.Fprintln(w, "  --ffprobe-path=PATH          Optional ffprobe binary path")
+	_, _ = fmt.Fprintln(w, "  --ffmpeg-hwaccel=none|auto   Optional hardware H.264 encoder mode with libx264 fallback (default: none)")
 	_, _ = fmt.Fprintln(w, "  --media-kit-dir=PATH         Confined local export directory for PDF Media Kits and prepared media")
+	_, _ = fmt.Fprintln(w, "  --pdf-renderer=fpdf|typst    PDF Media Kit renderer (default: fpdf; typst forbidden in remote mode)")
+	_, _ = fmt.Fprintln(w, "  --typst-path=PATH            Optional explicit path to typst binary for --pdf-renderer=typst")
+	_, _ = fmt.Fprintln(w, "  --enable-intel-byok          Enable opt-in BYOK external enrichment adapter (requires --intel-byok-ack)")
+	_, _ = fmt.Fprintln(w, "  --intel-byok-ack             Acknowledge commercial licensing & compliance for BYOK enrichment")
+	_, _ = fmt.Fprintln(w, "  --enrichment-provider-url=URL          External BYOK enrichment /v1 provider base URL")
+	_, _ = fmt.Fprintln(w, "  --enrichment-provider-allow-hosts=LIST Comma-separated host allowlist for BYOK enrichment provider")
+	_, _ = fmt.Fprintln(w, "  --enrichment-provider-allow-loopback   Allow local loopback BYOK sidecars (forbidden in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --analytics-snapshot-interval-hours=N  Periodic analytics snapshot interval in hours (0=manual, 1..168)")
 	_, _ = fmt.Fprintln(w, "  --public-url=URL             Public HTTPS base URL (required in remote mode)")
 	_, _ = fmt.Fprintln(w, "  --db=URL                     Database URL (sqlite:///path or postgres://host/db)")
@@ -624,13 +640,22 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 			}),
 		)
 		tc := transcode.NewTranscoder(transcode.Config{
-			Mode:        cfg.Mode,
-			FFmpegPath:  cfg.Media.FFmpegPath,
-			FFprobePath: cfg.Media.FFprobePath,
+			Mode:         cfg.Mode,
+			FFmpegPath:   cfg.Media.FFmpegPath,
+			FFprobePath:  cfg.Media.FFprobePath,
+			AllowHWAccel: strings.EqualFold(strings.TrimSpace(cfg.Media.FFmpegHWAccel), "auto"),
 		})
 		oembedClient := newOEmbedClient(igBaseURL, clk)
 		adLibraryClient := newAdLibraryClient(igBaseURL, clk)
 		intelUsage := intel.NewUsageTracker(0)
+		byokProvider, byokErr := buildBYOKProvider(cfg, vault)
+		if byokErr != nil {
+			_ = db.Close()
+			_, _ = fmt.Fprintf(stderr, "config error: intel_byok: %v\n", byokErr)
+			return 2
+		}
+		configDir := resolveConfigDir(cfg, env)
+		pdfRenderer := buildPDFRenderer(cfg)
 		srv, initErr := mcpserver.New(mcpserver.Options{
 			Version:         ver,
 			Commit:          com,
@@ -652,6 +677,9 @@ func runServe(ctx context.Context, ver, com string, args []string, env map[strin
 			AdLibrary:       adLibraryClient,
 			Vault:           vault,
 			IntelUsage:      intelUsage,
+			IntelBYOK:       byokProvider,
+			ConfigDir:       configDir,
+			PDFRenderer:     pdfRenderer,
 		})
 		if initErr != nil {
 			_ = db.Close()
@@ -949,13 +977,21 @@ func serveHTTPMode(
 	}
 
 	tc := transcode.NewTranscoder(transcode.Config{
-		Mode:        cfg.Mode,
-		FFmpegPath:  cfg.Media.FFmpegPath,
-		FFprobePath: cfg.Media.FFprobePath,
+		Mode:         cfg.Mode,
+		FFmpegPath:   cfg.Media.FFmpegPath,
+		FFprobePath:  cfg.Media.FFprobePath,
+		AllowHWAccel: strings.EqualFold(strings.TrimSpace(cfg.Media.FFmpegHWAccel), "auto"),
 	})
 	oembedClient := newOEmbedClient(metaBaseURL, clk)
 	adLibraryClient := newAdLibraryClient(metaBaseURL, clk)
 	intelUsage := intel.NewUsageTracker(0)
+	byokProvider, byokErr := buildBYOKProvider(cfg, vault)
+	if byokErr != nil {
+		_, _ = fmt.Fprintf(stderr, "config error: intel_byok: %v\n", byokErr)
+		return 2, byokErr
+	}
+	configDir := resolveConfigDir(cfg, procEnv)
+	pdfRenderer := buildPDFRenderer(cfg)
 	crmStore := crm.NewStore(db,
 		crm.WithClock(clk),
 		crm.WithIDGen(ids),
@@ -1003,6 +1039,9 @@ func serveHTTPMode(
 		AdLibrary:        adLibraryClient,
 		Vault:            vault,
 		IntelUsage:       intelUsage,
+		IntelBYOK:        byokProvider,
+		ConfigDir:        configDir,
+		PDFRenderer:      pdfRenderer,
 	})
 	if err != nil {
 		var ke *config.KeyError
@@ -1014,6 +1053,21 @@ func serveHTTPMode(
 	}
 	proxyNotif = srv.Notify
 	proxyAudit = srv.OpsAuditHook().RecordOpEvent
+
+	var studioSSE *webui.SSEBroker
+	if cfg.WebUI.Enabled {
+		studioSSE = webui.NewSSEBroker(clk)
+	}
+	crmAutoBinder := crm.NewAutoBinder(crmStore, crm.AutoBindConfig{
+		ReadOnly:       cfg.ReadOnly,
+		EnableIGDM:     cfg.IGDM.Enabled,
+		EnableIGAutoDM: cfg.IGDM.AutoDMEnabled,
+		OnBound: func(principalID, eventType string, data any) {
+			if studioSSE != nil {
+				studioSSE.Publish(principalID, eventType, data)
+			}
+		},
+	})
 
 	sched.Register(jobs.KindPublishScheduled, publish.NewScheduledHandler(publish.ScheduledDeps{
 		DB:            db,
@@ -1028,6 +1082,8 @@ func serveHTTPMode(
 		MissedGrace:   time.Duration(cfg.Scheduler.MissedGraceMinutes) * time.Minute,
 		PrecreateLead: time.Duration(cfg.Scheduler.PrecreateLeadMinutes) * time.Minute,
 		Clock:         clk,
+		OnPublished:   crmAutoBinder,
+		Logger:        logger,
 	}))
 	sched.Register(jobs.KindExecuteApproved, publish.NewApprovedHandler(publish.ApprovedDeps{
 		DB:        db,
@@ -1040,10 +1096,6 @@ func serveHTTPMode(
 		Clock:     clk,
 	}))
 	sched.Register(jobs.KindReconcile, publish.NewReconcileHandler(reconciler))
-	var studioSSE *webui.SSEBroker
-	if cfg.WebUI.Enabled {
-		studioSSE = webui.NewSSEBroker(clk)
-	}
 	crmPolicy := crm.NewPolicyGate(crm.PolicyGateConfig{
 		Store:       crmStore,
 		Breaker:     breaker,
@@ -1137,10 +1189,15 @@ func serveHTTPMode(
 	sched.Register(jobs.KindIntelTrendRadar, trendRadarPoller.NewJobHandler())
 
 	draftsStore := drafts.NewStore(db, drafts.WithClock(clk))
-	pdfRenderer := pdf.NewFPDFRenderer()
 	studioPDFRenderer := webui.PDFMediaKitRendererFunc(func(rCtx context.Context, kit analytics.MediaKit) ([]byte, error) {
+		var brand pdf.BrandOptions
+		if configDir != "" {
+			if loaded, lErr := pdf.LoadBrandConfig(configDir, cfg.Mode == "remote"); lErr == nil {
+				brand = loaded
+			}
+		}
 		var buf bytes.Buffer
-		if _, rErr := pdfRenderer.Render(rCtx, pdf.RenderInput{Kit: kit}, &buf); rErr != nil {
+		if _, rErr := pdfRenderer.Render(rCtx, pdf.RenderInput{Kit: kit, Brand: brand}, &buf); rErr != nil {
 			return nil, rErr
 		}
 		return buf.Bytes(), nil
@@ -1153,6 +1210,8 @@ func serveHTTPMode(
 		Clock:      clk,
 		GrantCodec: &stateCodec,
 	}
+	reviewLinkStore := webui.NewReviewLinkStore(db, clk, ids, secReg)
+	reviewOpSvc := webui.NewDBReviewOpService(db, studioDecider, clk)
 
 	// Build the underlying MCP HTTP handler via an internal mux so we can wrap /mcp with
 	// DaemonGuard (daemon mode) or RSMiddleware (remote mode).
@@ -1226,6 +1285,8 @@ func serveHTTPMode(
 				CRMLeads:       appWebUICRMLeadService{store: crmStore},
 				EnableIGDM:     cfg.IGDM.Enabled,
 				EnableIGAutoDM: cfg.IGDM.AutoDMEnabled,
+				ReviewLinks:    reviewLinkStore,
+				ReviewOps:      reviewOpSvc,
 			})
 		}
 
@@ -1324,6 +1385,8 @@ func serveHTTPMode(
 				CRMLeads:       appWebUICRMLeadService{store: crmStore},
 				EnableIGDM:     cfg.IGDM.Enabled,
 				EnableIGAutoDM: cfg.IGDM.AutoDMEnabled,
+				ReviewLinks:    reviewLinkStore,
+				ReviewOps:      reviewOpSvc,
 			})
 		}
 	}
@@ -1466,6 +1529,40 @@ func resolveEffectiveToolsets(cfg config.Config) ([]string, error) {
 		return tools.ResolveToolsProfile(profile, cfg.IGDM.Enabled)
 	}
 	return cfg.Toolsets, nil
+}
+
+func resolveConfigDir(cfg config.Config, env map[string]string) string {
+	if p := strings.TrimSpace(cfg.Config); p != "" {
+		return filepath.Dir(p)
+	}
+	if home := strings.TrimSpace(env["HOME"]); home != "" {
+		return filepath.Join(home, ".threads-instagram-mcp")
+	}
+	return ""
+}
+
+func buildPDFRenderer(cfg config.Config) pdf.Renderer {
+	if strings.EqualFold(strings.TrimSpace(cfg.Analytics.PDFRenderer), "typst") && cfg.Mode != "remote" {
+		return pdf.NewTypstRenderer(pdf.TypstConfig{
+			TypstPath: cfg.Analytics.TypstPath,
+			Mode:      cfg.Mode,
+		})
+	}
+	return pdf.NewFPDFRenderer()
+}
+
+func buildBYOKProvider(cfg config.Config, vault *secrets.Vault) (intel.EnrichmentProvider, error) {
+	if !cfg.IntelBYOK.Active() {
+		return nil, nil
+	}
+	return intel.NewHTTPBYOKProvider(intel.BYOKConfig{
+		Enabled:       cfg.IntelBYOK.Enabled,
+		Ack:           cfg.IntelBYOK.Ack,
+		BaseURL:       cfg.IntelBYOK.ProviderURL,
+		AllowHosts:    cfg.IntelBYOK.ProviderAllowHosts,
+		AllowLoopback: cfg.IntelBYOK.ProviderAllowLoopback,
+		Mode:          cfg.Mode,
+	}, intel.NewVaultBYOKKeyProvider(vault))
 }
 
 func newRuploadClient(env map[string]string) *instagram.RuploadClient {

@@ -23,13 +23,14 @@ type MediaPrepareVideoArgs struct {
 
 // MediaExtractCoverArgs holds strictly validated arguments for media_extract_cover.
 type MediaExtractCoverArgs struct {
-	Path        string
-	Strategy    string // "offset" | "start" | "middle" | "thumbnail"
-	TimestampMS int64
-	MaxWidth    int
-	OutputPath  string
-	AutoStage   bool
-	DryRun      bool
+	Path              string
+	Strategy          string // "offset" | "start" | "middle" | "thumbnail"
+	TimestampMS       int64
+	MaxWidth          int
+	ContactSheetCount int // 0 (single cover) or 4..6 (mutually exclusive with AutoStage)
+	OutputPath        string
+	AutoStage         bool
+	DryRun            bool
 }
 
 type rawMediaPrepareVideoArgs struct {
@@ -45,13 +46,14 @@ type rawMediaPrepareVideoArgs struct {
 }
 
 type rawMediaExtractCoverArgs struct {
-	Path        string `json:"path"`
-	Strategy    string `json:"strategy"`
-	TimestampMS *int64 `json:"timestamp_ms"`
-	MaxWidth    *int   `json:"max_width"`
-	OutputPath  string `json:"output_path"`
-	AutoStage   bool   `json:"auto_stage"`
-	DryRun      bool   `json:"dry_run"`
+	Path              string `json:"path"`
+	Strategy          string `json:"strategy"`
+	TimestampMS       *int64 `json:"timestamp_ms"`
+	MaxWidth          *int   `json:"max_width"`
+	ContactSheetCount *int   `json:"contact_sheet_count"`
+	OutputPath        string `json:"output_path"`
+	AutoStage         bool   `json:"auto_stage"`
+	DryRun            bool   `json:"dry_run"`
 }
 
 // ParseMediaPrepareVideoArgs strictly decodes and validates media_prepare_video arguments.
@@ -181,14 +183,26 @@ func ParseMediaExtractCoverArgs(raw json.RawMessage, remoteMode bool) (MediaExtr
 		maxW = *in.MaxWidth
 	}
 
+	var contactSheetCount int
+	if in.ContactSheetCount != nil {
+		if *in.ContactSheetCount < 4 || *in.ContactSheetCount > 6 {
+			return MediaExtractCoverArgs{}, errs.InvalidArgument("contact_sheet_count", "contact_sheet_count must be between 4 and 6")
+		}
+		if in.AutoStage {
+			return MediaExtractCoverArgs{}, errs.InvalidArgument("contact_sheet_count", "contact_sheet_count is mutually exclusive with auto_stage: true")
+		}
+		contactSheetCount = *in.ContactSheetCount
+	}
+
 	return MediaExtractCoverArgs{
-		Path:        pathVal,
-		Strategy:    strategy,
-		TimestampMS: tsMS,
-		MaxWidth:    maxW,
-		OutputPath:  outVal,
-		AutoStage:   in.AutoStage,
-		DryRun:      in.DryRun,
+		Path:              pathVal,
+		Strategy:          strategy,
+		TimestampMS:       tsMS,
+		MaxWidth:          maxW,
+		ContactSheetCount: contactSheetCount,
+		OutputPath:        outVal,
+		AutoStage:         in.AutoStage,
+		DryRun:            in.DryRun,
 	}, nil
 }
 

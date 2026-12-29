@@ -4,6 +4,10 @@ import htm from "../../vendor/htm.mjs";
 import Sortable from "../../vendor/sortable.mjs";
 import { apiFetch, pushToast, sessionState } from "../api.mjs";
 import { formatDateTime, untrustedText } from "../sanitize.mjs";
+import {
+  FLOW_TEMPLATES,
+  buildCalendarFlowAttachPayload,
+} from "../templates/flow_templates.mjs";
 
 const html = htm.bind(h);
 
@@ -48,11 +52,17 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
     best_times: { slots: [] },
   });
   const [loading, setLoading] = useState(true);
+  const [attachItem, setAttachItem] = useState(null);
+  const [attachTplID, setAttachTplID] = useState(
+    FLOW_TEMPLATES[0]?.id || "lead_magnet"
+  );
+  const [attaching, setAttaching] = useState(false);
   const gridRef = useRef(null);
   const sortablesRef = useRef([]);
 
   const sess = sessionState.value;
   const readonly = Boolean(sess.readonly);
+  const crmFlowsEnabled = Boolean(sess.features?.crm_flows);
   const columns = buildDayColumns(new Date(), 14);
 
   async function loadCalendar() {
@@ -83,6 +93,28 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
   useEffect(() => {
     loadCalendar();
   }, [platform, account, refreshToken]);
+
+  async function handleAttachFlow(e) {
+    e.preventDefault();
+    if (!attachItem || readonly) return;
+    setAttaching(true);
+    try {
+      const payload = buildCalendarFlowAttachPayload(attachTplID, {
+        accountId: attachItem.account || "",
+        pendingOpId: attachItem.id,
+      });
+      await apiFetch("/api/v1/flows", { method: "POST", body: payload });
+      pushToast(
+        `Attached DM flow (${payload.name}) to ${attachItem.id} — auto-binds on publish`
+      );
+      setAttachItem(null);
+      await loadCalendar();
+    } catch (err) {
+      pushToast(err.message || "Failed to attach DM flow", true);
+    } finally {
+      setAttaching(false);
+    }
+  }
 
   async function handleDrop(itemId, itemKind, digest, targetDayKey) {
     if (readonly) {
@@ -231,6 +263,21 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
               </button>
             `
           : null}
+        ${crmFlowsEnabled &&
+        !readonly &&
+        item.kind === "operation" &&
+        item.platform === "instagram" &&
+        item.phase === "SCHEDULED"
+          ? html`
+              <button
+                type="button"
+                class="btn"
+                onClick=${() => setAttachItem(item)}
+              >
+                Attach DM Flow
+              </button>
+            `
+          : null}
       </div>
     `;
   }
@@ -269,6 +316,52 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
           </button>
         </div>
       </div>
+
+      ${attachItem
+        ? html`
+            <form class="card stack" onSubmit=${handleAttachFlow}>
+              <div class="row-between">
+                <strong>
+                  Attach Auto-Bind DM Flow to ${attachItem.id}
+                </strong>
+                <button
+                  type="button"
+                  class="btn"
+                  onClick=${() => setAttachItem(null)}
+                >
+                  Close
+                </button>
+              </div>
+              <p class="muted">
+                The selected DM flow template will bind to the minted Instagram
+                media ID and activate automatically once this scheduled post
+                publishes.
+              </p>
+              <div class="row">
+                <select
+                  class="select"
+                  aria-label="DM Flow Template"
+                  value=${attachTplID}
+                  onChange=${(e) => setAttachTplID(e.target.value)}
+                >
+                  ${FLOW_TEMPLATES.map(
+                    (tpl) =>
+                      html`<option key=${tpl.id} value=${tpl.id}>
+                        ${tpl.title}
+                      </option>`
+                  )}
+                </select>
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  disabled=${attaching}
+                >
+                  ${attaching ? "Attaching…" : "Attach & Auto-Bind"}
+                </button>
+              </div>
+            </form>
+          `
+        : null}
 
       ${loading
         ? html`<div class="card muted">Loading content calendar…</div>`

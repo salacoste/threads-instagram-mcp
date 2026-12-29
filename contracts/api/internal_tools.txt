@@ -61,6 +61,7 @@ const ToolsetIGDM untyped string = "ig.dm"
 const ToolsetIGModeration untyped string = "ig.moderation"
 const ToolsetInsights untyped string = "insights"
 const ToolsetIntel untyped string = "intel"
+const ToolsetIntelBYOK untyped string = "intel.byok"
 const ToolsetMediaPrep untyped string = "media.prep"
 const ToolsetThreadsModeration untyped string = "threads.moderation"
 field Annotations.DestructiveHint bool
@@ -208,6 +209,13 @@ field IGToggleCommentsArgs.Account string
 field IGToggleCommentsArgs.CommentEnabled bool
 field IGToggleCommentsArgs.DryRun bool
 field IGToggleCommentsArgs.MediaID string
+field IntelBYOKEnrichArgs.Cursor string
+field IntelBYOKEnrichArgs.Handle string
+field IntelBYOKEnrichArgs.Limit int
+field IntelBYOKEnrichArgs.Operation string
+field IntelBYOKEnrichArgs.Platform string
+field IntelBYOKEnrichArgs.Query string
+field IntelBYOKEnrichArgs.SaveSnapshotWatchlistID string
 field IntelInspirationListArgs.Cursor string
 field IntelInspirationListArgs.Format string
 field IntelInspirationListArgs.Limit int
@@ -264,6 +272,7 @@ field MediaDTO.SHA256 string "json:\"sha256,omitempty\""
 field MediaDTO.StagedID string "json:\"staged_id,omitempty\""
 field MediaDTO.URL string "json:\"url,omitempty\""
 field MediaExtractCoverArgs.AutoStage bool
+field MediaExtractCoverArgs.ContactSheetCount int
 field MediaExtractCoverArgs.DryRun bool
 field MediaExtractCoverArgs.MaxWidth int
 field MediaExtractCoverArgs.OutputPath string
@@ -368,6 +377,7 @@ func IGAutoDMCatalog() []Entry
 func IGAvailability(p github.com/salacoste/threads-instagram-mcp/internal/domain.AuthProfile, scopes []string) map[string]Availability
 func IGAvailabilityForProfile(prof github.com/salacoste/threads-instagram-mcp/internal/meta/instagram.Profile, toolNames []string, scopes []string) map[string]Availability
 func IGDMCatalog() []Entry
+func IntelBYOKTools() []Entry
 func IntelCatalog() []Entry
 func IntelV15Tools() []Entry
 func MediaPrepCatalog() []Entry
@@ -405,6 +415,7 @@ func ParseIGRespondCollabInviteArgs(raw encoding/json.RawMessage) (IGRespondColl
 func ParseIGSearchAudio(raw map[string]any) (IGSearchAudioArgs, error)
 func ParseIGSearchHashtagArgs(raw encoding/json.RawMessage) (IGSearchHashtagArgs, error)
 func ParseIGToggleCommentsArgs(raw encoding/json.RawMessage) (IGToggleCommentsArgs, error)
+func ParseIntelBYOKEnrichArgs(raw encoding/json.RawMessage) (IntelBYOKEnrichArgs, error)
 func ParseIntelInspirationListArgs(raw encoding/json.RawMessage) (IntelInspirationListArgs, error)
 func ParseIntelInspirationManageArgs(raw encoding/json.RawMessage) (IntelInspirationManageArgs, error)
 func ParseIntelOEmbedLookupArgs(raw encoding/json.RawMessage) (IntelOEmbedLookupArgs, error)
@@ -463,6 +474,7 @@ type IGRespondCollabInviteArgs struct
 type IGSearchAudioArgs struct
 type IGSearchHashtagArgs struct
 type IGToggleCommentsArgs struct
+type IntelBYOKEnrichArgs struct
 type IntelInspirationListArgs struct
 type IntelInspirationManageArgs struct
 type IntelOEmbedLookupArgs struct

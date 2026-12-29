@@ -16,11 +16,14 @@ import (
 )
 
 func writeIntelCLIHelp(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: threads-instagram-mcp intel ad-library set-token [--token-stdin | --token-env=VAR] [--db=URL|--db-path=PATH] [--kek-file=PATH] [--help|-h]")
-	_, _ = fmt.Fprintln(w, "  Seals the Meta Ad Library access token into vault:meta.ad_library_token (never pass raw tokens in argv).")
+	_, _ = fmt.Fprintln(w, "usage:")
+	_, _ = fmt.Fprintln(w, "  threads-instagram-mcp intel ad-library set-token [--token-stdin | --token-env=VAR] [--db=URL|--db-path=PATH] [--kek-file=PATH] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "    Seals the Meta Ad Library access token into vault:meta.ad_library_token (never pass raw tokens in argv).")
+	_, _ = fmt.Fprintln(w, "  threads-instagram-mcp intel byok set-key [--key-stdin | --key-env=VAR] [--principal=default] [--db=URL|--db-path=PATH] [--kek-file=PATH] [--help|-h]")
+	_, _ = fmt.Fprintln(w, "    Seals the external BYOK enrichment API key into vault:intel.byok.<principal> (never pass raw keys in argv).")
 }
 
-// RunIntelCLI dispatches `threads-instagram-mcp intel ...` subcommands for Gate 11 wiring.
+// RunIntelCLI dispatches `threads-instagram-mcp intel ...` subcommands for Gate 11/12 wiring.
 func RunIntelCLI(ctx context.Context, args []string, env map[string]string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return runIntelCLI(ctx, args, env, stdin, stdout, stderr)
 }
@@ -30,12 +33,27 @@ func runIntelCLI(ctx context.Context, args []string, env map[string]string, stdi
 		writeIntelCLIHelp(stdout)
 		return 0
 	}
+	if len(args) == 0 {
+		writeIntelCLIHelp(stderr)
+		return 2
+	}
+	if args[0] == "byok" {
+		if len(args) == 1 {
+			writeIntelBYOKCLIHelp(stderr)
+			return 2
+		}
+		if isHelpFlag(args[1]) {
+			writeIntelBYOKCLIHelp(stdout)
+			return 0
+		}
+		return RunIntelBYOKCLI(ctx, args, env, stdin, stdout, stderr)
+	}
 	if len(args) < 2 {
 		writeIntelCLIHelp(stderr)
 		return 2
 	}
 	if args[0] != "ad-library" || args[1] != "set-token" {
-		_, _ = fmt.Fprintf(stderr, "error: unknown intel subcommand %q; expected: intel ad-library set-token\n", strings.Join(args[:2], " "))
+		_, _ = fmt.Fprintf(stderr, "error: unknown intel subcommand %q; expected: intel ad-library set-token | intel byok set-key\n", strings.Join(args[:2], " "))
 		return 2
 	}
 	return runIntelAdLibrarySetToken(ctx, args[2:], env, stdin, stdout, stderr)

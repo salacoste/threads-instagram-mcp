@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -55,6 +56,8 @@ type ScheduledDeps struct {
 	MissedGrace   time.Duration
 	PrecreateLead time.Duration
 	Clock         clock.Clock
+	OnPublished   OnPublishedHook
+	Logger        *slog.Logger
 }
 
 // NeedsPrecreate reports whether op should use 3-phase scheduled container
@@ -653,6 +656,18 @@ func runResumeAndFinalize(
 			return jobs.Done()
 		}
 		return jobs.Retry(execErr)
+	}
+	if resOp.Phase == domain.PUBLISHED &&
+		domain.Kind(resOp.Kind) == domain.KindIGPublish &&
+		strings.TrimSpace(resOp.MediaID) != "" &&
+		deps.OnPublished != nil {
+		if hookErr := deps.OnPublished.OnOperationPublished(ctx, resOp.PrincipalID, resOp.ID, resOp.MediaID); hookErr != nil {
+			logger := deps.Logger
+			if logger == nil {
+				logger = slog.Default()
+			}
+			logger.Warn("scheduled publish on-published hook failed", "op_id", resOp.ID, "media_id", resOp.MediaID, "err", hookErr)
+		}
 	}
 	return jobs.Done()
 }

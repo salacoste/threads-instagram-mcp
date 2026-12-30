@@ -1,7 +1,7 @@
 ---
 id: story-nightly-netguard-timeout
 title: Isolate the nil result at the netguard deadline
-status: open
+status: done
 ready: true
 complexity: M
 depends: []

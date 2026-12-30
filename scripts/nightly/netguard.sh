@@ -32,6 +32,9 @@ if [ ! -s "$events" ]; then
     echo "completed 0"
     echo "go_exit $go_status"
     echo "classification missing"
+    if [ "$go_status" -ne 0 ]; then
+        exit "$go_status"
+    fi
     exit 1
 fi
 
@@ -41,7 +44,9 @@ import sys
 
 events_path = sys.argv[1]
 go_status = int(sys.argv[2])
-target = "TestNetguard_SizeAndTimeoutLimits/timeout"
+expected_pkg = "github.com/salacoste/threads-instagram-mcp/internal/netguard"
+parent_target = "TestNetguard_SizeAndTimeoutLimits"
+target = f"{parent_target}/timeout"
 expected = 100
 
 starts = 0
@@ -49,12 +54,20 @@ passes = 0
 skips = 0
 nil_failures = 0
 other_failures = 0
+parent_starts = 0
+parent_completed = 0
 
-in_flight = False
-current_output = []
-malformed = False
+pkg_started = False
+pkg_ended = False
+pkg_terminal = None
 pkg_failed = False
 pkg_skipped = False
+parent_in_flight = False
+parent_failed = False
+parent_skipped = False
+child_state = None
+current_output = []
+malformed = False
 
 try:
     with open(events_path, "r", encoding="utf-8", errors="replace") as fh:
@@ -70,50 +83,138 @@ try:
             if not isinstance(ev, dict):
                 malformed = True
                 break
+            pkg = ev.get("Package")
             action = ev.get("Action")
+            if not isinstance(pkg, str) or pkg != expected_pkg:
+                malformed = True
+                break
+            if not isinstance(action, str):
+                malformed = True
+                break
+            if "Test" in ev and not isinstance(ev["Test"], str):
+                malformed = True
+                break
             test_name = ev.get("Test")
-            if test_name == target:
-                if action == "run":
-                    if in_flight:
+
+            if test_name is None:
+                if action == "start":
+                    if pkg_started or pkg_ended:
                         malformed = True
                         break
-                    in_flight = True
+                    pkg_started = True
+                elif action == "output":
+                    if not pkg_started or pkg_ended:
+                        malformed = True
+                        break
+                elif action in ("pass", "fail", "skip"):
+                    if (
+                        not pkg_started
+                        or pkg_ended
+                        or parent_in_flight
+                        or child_state == "in_flight"
+                    ):
+                        malformed = True
+                        break
+                    pkg_ended = True
+                    pkg_terminal = action
+                    if action == "fail":
+                        pkg_failed = True
+                    elif action == "skip":
+                        pkg_skipped = True
+                else:
+                    malformed = True
+                    break
+            elif test_name == parent_target:
+                if not pkg_started or pkg_ended:
+                    malformed = True
+                    break
+                if action == "run":
+                    if parent_in_flight:
+                        malformed = True
+                        break
+                    parent_in_flight = True
+                    parent_starts += 1
+                    child_state = None
+                    current_output = []
+                elif action == "output":
+                    if not parent_in_flight:
+                        malformed = True
+                        break
+                elif action == "pass":
+                    if not parent_in_flight or child_state != "pass":
+                        malformed = True
+                        break
+                    parent_in_flight = False
+                    parent_completed += 1
+                    child_state = None
+                elif action == "skip":
+                    if not parent_in_flight or child_state not in ("skip", None):
+                        malformed = True
+                        break
+                    parent_in_flight = False
+                    parent_completed += 1
+                    parent_skipped = True
+                    child_state = None
+                elif action == "fail":
+                    if not parent_in_flight or child_state == "in_flight":
+                        malformed = True
+                        break
+                    parent_in_flight = False
+                    parent_completed += 1
+                    parent_failed = True
+                    child_state = None
+                else:
+                    malformed = True
+                    break
+            elif test_name == target:
+                if not pkg_started or pkg_ended or not parent_in_flight:
+                    malformed = True
+                    break
+                if action == "run":
+                    if child_state is not None:
+                        malformed = True
+                        break
+                    child_state = "in_flight"
                     starts += 1
                     current_output = []
                 elif action == "output":
+                    if child_state != "in_flight":
+                        malformed = True
+                        break
                     out = ev.get("Output")
                     if isinstance(out, str):
                         current_output.append(out)
                 elif action == "pass":
-                    if not in_flight:
+                    if child_state != "in_flight":
                         malformed = True
                         break
-                    in_flight = False
+                    child_state = "pass"
                     passes += 1
                     current_output = []
                 elif action == "skip":
-                    if not in_flight:
+                    if child_state != "in_flight":
                         malformed = True
                         break
-                    in_flight = False
+                    child_state = "skip"
                     skips += 1
                     current_output = []
                 elif action == "fail":
-                    if not in_flight:
+                    if child_state != "in_flight":
                         malformed = True
                         break
-                    in_flight = False
+                    child_state = "fail"
                     joined = "".join(current_output)
                     if "got err=<nil>" in joined:
                         nil_failures += 1
                     else:
                         other_failures += 1
                     current_output = []
-            elif test_name is None:
-                if action == "fail":
-                    pkg_failed = True
-                elif action == "skip":
-                    pkg_skipped = True
+                else:
+                    malformed = True
+                    break
+            else:
+                malformed = True
+                break
 except OSError:
     malformed = True
 
@@ -121,28 +222,37 @@ completed = passes + nil_failures + other_failures
 
 if malformed:
     classification = "malformed_stream"
-    exit_code = 1
-elif skips > 0 or pkg_skipped:
+elif skips > 0 or pkg_skipped or parent_skipped:
     classification = "skipped"
-    exit_code = 1
 elif starts == 0:
     classification = "missing"
-    exit_code = 1
-elif in_flight or starts != expected or completed != expected:
+elif (
+    not pkg_started
+    or not pkg_ended
+    or parent_in_flight
+    or child_state == "in_flight"
+    or parent_starts != expected
+    or parent_completed != expected
+    or starts != expected
+    or completed != expected
+):
     classification = "truncated"
-    exit_code = 1
 elif nil_failures > 0 and other_failures == 0:
     classification = "reproduced_nil_error"
-    exit_code = go_status if go_status != 0 else 1
 elif other_failures > 0:
     classification = "other_failure"
-    exit_code = go_status if go_status != 0 else 1
-elif passes == expected and go_status == 0 and not pkg_failed:
+elif (
+    passes == expected
+    and go_status == 0
+    and pkg_terminal == "pass"
+    and not pkg_failed
+    and not parent_failed
+):
     classification = "clean_inconclusive"
-    exit_code = 0
 else:
     classification = "go_failed_after_passes"
-    exit_code = go_status if go_status != 0 else 1
+
+exit_code = 0 if classification == "clean_inconclusive" else (go_status if go_status != 0 else 1)
 
 print(f"starts {starts}")
 print(f"passes {passes}")

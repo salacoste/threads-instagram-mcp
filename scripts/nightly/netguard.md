@@ -44,10 +44,18 @@ present in Nightly.
 | `go_exit` | `0` |
 | `classification` | `clean_inconclusive` |
 
-The parser validates the JSON event stream for the target subtest, requires
-100 started and 100 completed invocations, rejects missing, skipped,
-truncated, or malformed streams with a non-zero exit code, and preserves the
-underlying `go test` failure status when failures occur.
+The parser validates the JSON event stream for package
+`github.com/salacoste/threads-instagram-mcp/internal/netguard`, requires an
+outer package `start` and a single terminal package event (`pass` for
+`clean_inconclusive`), and enforces 100 properly paired, complete
+`TestNetguard_SizeAndTimeoutLimits` /
+`TestNetguard_SizeAndTimeoutLimits/timeout` iterations. It rejects missing,
+skipped, truncated, malformed, duplicate, out-of-order, trailing, or
+wrong-package streams, preserves every non-zero `go test` exit status
+(including empty, malformed, skipped, truncated, and interrupted runs), and
+exits `1` only when `go test` returns `0` with an invalid stream. The parser
+hardening was reviewed with synthetic `go test -json` event streams only; no
+new Go probe execution was performed for this update.
 
 ## Control-flow trace
 

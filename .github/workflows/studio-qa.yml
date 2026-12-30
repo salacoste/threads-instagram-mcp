@@ -1,0 +1,71 @@
+name: studio-qa
+
+on:
+  pull_request:
+    paths:
+      - 'internal/webui/**'
+      - 'internal/app/app.go'
+      - 'internal/app/studio.go'
+      - 'scripts/studio_qa.mjs'
+      - '.github/workflows/studio-qa.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'internal/webui/**'
+      - 'internal/app/app.go'
+      - 'internal/app/studio.go'
+      - 'scripts/studio_qa.mjs'
+      - '.github/workflows/studio-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  headless-chrome-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build threads-instagram-mcp binary
+        run: go build -o "${{ runner.temp }}/threads-instagram-mcp" ./cmd/threads-instagram-mcp
+
+      - name: Run headless Chrome Web Studio E2E & visual overflow QA
+        env:
+          STUDIO_QA_OUT_DIR: ${{ runner.temp }}/studio-qa-screenshots
+        run: |
+          set -euo pipefail
+          "${{ runner.temp }}/threads-instagram-mcp" serve --mode=daemon --enable-web-ui --demo --port=8765 >"${{ runner.temp }}/studio-demo.log" 2>&1 &
+          DAEMON_PID=$!
+          trap 'kill "$DAEMON_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/studio/auth/mode | grep -q '"demo_mode":true'; then
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              cat "${{ runner.temp }}/studio-demo.log"
+              exit 1
+            fi
+            sleep 0.5
+          done
+
+          node scripts/studio_qa.mjs
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-qa-screenshots
+          path: |
+            ${{ runner.temp }}/studio-qa-screenshots
+            ${{ runner.temp }}/studio-demo.log
+          if-no-files-found: ignore

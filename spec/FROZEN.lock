@@ -6,6 +6,7 @@ files:
   sha256:0c26c6e9fc737a54dd45d3a0049e84570aa9b804173c4b2bd3fc004080802123  .github/workflows/nightly.yml
   sha256:4e9f5bcbab799777122927e8d8e0e78e886a01b89f2ad5208053a6e20e288a9d  .github/workflows/pages.yml
   sha256:521638b0c7811d8525ebc69b1efa34a5c625d614551e8f77c17714b276380138  .github/workflows/release.yml
+  sha256:7cb21e68f61172664c5900a44e9ca706e565acaaddef78b3a31526f73c294526  .github/workflows/studio-qa.yml
   sha256:fcb00a90b6d27df03f0d64804f94059d71ec85e31e8aa8e1b4bc17f677c7fb80  .golangci.yml
   sha256:5eb29d1920e3f7bc9ffae2315618ff27fd8e3c3dbe555fd66e1018d9d34623db  CODEOWNERS
   sha256:c0bf0c11e2ec806edd4c67d24de63889eed7a811cde8b6b4db45e91d049a7c29  contracts/api/internal_clock.txt

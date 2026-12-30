@@ -451,11 +451,19 @@ func (g *guardedRoundTripper) RoundTrip(req *http.Request) (*http.Response, erro
 
 	resp, err := g.base.RoundTrip(req)
 	if err != nil {
+		timedOut := isTimeoutErr(req.Context(), err)
 		cancelIfNeeded()
-		if _, ok := errs.As(err); ok {
+		if de, ok := errs.As(err); ok {
+			if timedOut && de.Code != errs.CodeURLBlocked {
+				return nil, errs.New(
+					errs.CodeMediaUnreachable,
+					"request timed out",
+					errs.WithDetails{"reason": "timeout"},
+				)
+			}
 			return nil, err
 		}
-		if isTimeoutErr(req.Context(), err) {
+		if timedOut {
 			return nil, errs.New(
 				errs.CodeMediaUnreachable,
 				"request timed out",

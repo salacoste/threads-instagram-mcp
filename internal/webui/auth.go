@@ -561,6 +561,64 @@ func (s *Server) verifyCSRF(ctx context.Context, r *http.Request, auth authConte
 	return nil
 }
 
+func (s *Server) isDemoMode() bool {
+	return s != nil && s.isDaemonMode() && s.deps.Features != nil && s.deps.Features["demo_mode"]
+}
+
+func (s *Server) handleAuthMode(w http.ResponseWriter, r *http.Request) {
+	if s.isDaemonMode() {
+		if ok, reason := s.checkDaemonHostAndOrigin(r); !ok {
+			writeJSONError(w, http.StatusForbidden, "forbidden", "blocked by daemon "+reason+" guard")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mode":      s.normalizedMode(),
+		"demo_mode": s.isDemoMode(),
+	})
+}
+
+func (s *Server) handleDemoSession(w http.ResponseWriter, r *http.Request) {
+	if !s.isDemoMode() {
+		writeJSONError(w, http.StatusNotFound, "not_found", "demo session endpoint is only available in daemon --demo mode")
+		return
+	}
+	if ok, reason := s.checkDaemonHostAndOrigin(r); !ok {
+		writeJSONError(w, http.StatusForbidden, "forbidden", "blocked by daemon "+reason+" guard")
+		return
+	}
+
+	rawSess, sessHash, expiresAt, err := s.daemonAuth.CreateSession(localPrincipalID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal", "failed to create demo studio session")
+		return
+	}
+	csrfKey, err := s.resolveCSRFKey(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal", "csrf signing key unavailable")
+		return
+	}
+
+	maxAge := int(s.daemonAuth.sessionTTL.Seconds())
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- loopback-only daemon HTTP cookie; Strict SameSite + HttpOnly
+		Name:     StudioSessionCookieName,
+		Value:    rawSess,
+		Path:     "/",
+		Expires:  expiresAt.UTC(),
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   false,
+		SameSite: http.SameSiteStrictMode,
+	})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"principal_id": localPrincipalID,
+		"csrf_token":   ComputeCSRFToken(csrfKey, sessHash),
+		"expires_at":   expiresAt.UTC().Format(time.RFC3339),
+		"demo_mode":    true,
+	})
+}
+
 func (s *Server) handleDaemonBootstrap(w http.ResponseWriter, r *http.Request) {
 	if !s.isDaemonMode() {
 		writeJSONError(w, http.StatusNotFound, "not_found", "bootstrap endpoint is only available in daemon mode")

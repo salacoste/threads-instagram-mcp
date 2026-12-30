@@ -1579,7 +1579,11 @@ func serveDemoDaemon(
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("demo server listening", "mode", cfg.Mode, "addr", ln.Addr().String(), "demo", true)
+		addr := ln.Addr().String()
+		logger.Info("demo server listening", "mode", cfg.Mode, "addr", addr, "demo", true)
+		if cfg.WebUI.Enabled && stderr != nil {
+			_, _ = fmt.Fprintf(stderr, "Web Studio Demo ready: http://%s/studio (zero credentials required)\n", addr)
+		}
 		if sErr := httpSrv.Serve(ln); sErr != nil && !errors.Is(sErr, http.ErrServerClosed) {
 			errCh <- sErr
 			return

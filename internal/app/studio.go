@@ -142,6 +142,17 @@ func RunStudioOpen(ctx context.Context, args []string, env map[string]string, st
 		return 2
 	}
 
+	studioBase := "http://" + bindAddr
+	studioURL := studioBase + "/studio"
+	if probeStudioDemoMode(ctx, studioBase) {
+		_, _ = fmt.Fprintf(stdout, "Web Studio Demo URL: %s\n", studioURL)
+		_, _ = fmt.Fprintln(stdout, "Demo mode active: zero credentials required (local synthetic fixtures).")
+		if !noOpen {
+			_ = launchStudioBrowser(ctx, studioURL)
+		}
+		return 0
+	}
+
 	kek, err := resolveKEKProvider(kekFile, secrets.EnvKEKVar, env, true)
 	if err != nil {
 		writeKEKError(stderr, "KEK", err)
@@ -166,7 +177,6 @@ func RunStudioOpen(ctx context.Context, args []string, env map[string]string, st
 		return 1
 	}
 
-	studioBase := "http://" + bindAddr
 	code, expiresAt, err := requestStudioBootstrapCode(ctx, studioBase, daemonTok)
 	if err != nil {
 		// Fall back to minting a vault-backed 60s code when the daemon isn't queried over HTTP yet.
@@ -178,7 +188,6 @@ func RunStudioOpen(ctx context.Context, args []string, env map[string]string, st
 		}
 	}
 
-	studioURL := studioBase + "/studio"
 	_, _ = fmt.Fprintf(stdout, "Web Studio URL: %s\n", studioURL)
 	_, _ = fmt.Fprintf(stdout, "One-time bootstrap code (expires %s, single-use 60s): %s\n", expiresAt.UTC().Format(time.RFC3339), code)
 
@@ -186,6 +195,32 @@ func RunStudioOpen(ctx context.Context, args []string, env map[string]string, st
 		_ = launchStudioBrowser(ctx, studioURL)
 	}
 	return 0
+}
+
+func probeStudioDemoMode(ctx context.Context, studioBase string) bool {
+	probeCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, studioBase+"/studio/auth/mode", nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Accept", "application/json")
+	client := &http.Client{Timeout: 1500 * time.Millisecond}
+	resp, err := client.Do(req) // #nosec G704 -- validated loopback-only daemon address
+	if err != nil {
+		return false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var out struct {
+		DemoMode bool `json:"demo_mode"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return false
+	}
+	return out.DemoMode
 }
 
 func requestStudioBootstrapCode(ctx context.Context, studioBase, daemonBearer string) (string, time.Time, error) {

@@ -207,6 +207,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /studio/assets/", s.withSecurityHeaders(http.HandlerFunc(s.handleAssets)))
 
 	// Daemon loopback bootstrap / cookie exchange endpoints (no prior cookie required).
+	mux.Handle("GET /studio/auth/mode", s.withSecurityHeaders(http.HandlerFunc(s.handleAuthMode)))
+	mux.Handle("POST /studio/auth/demo", s.withSecurityHeaders(http.HandlerFunc(s.handleDemoSession)))
 	mux.Handle("POST /studio/auth/bootstrap", s.withSecurityHeaders(http.HandlerFunc(s.handleDaemonBootstrap)))
 	mux.Handle("POST /studio/auth/exchange", s.withSecurityHeaders(http.HandlerFunc(s.handleDaemonExchange)))
 	mux.Handle("POST /studio/auth/logout", s.withSecurityHeaders(s.withAPIAuth(http.HandlerFunc(s.handleLogout))))

@@ -447,7 +447,7 @@ func (s *Server) isAllowedDaemonOrigin(origin, reqHost string) bool {
 		return false
 	}
 	if s.deps.DaemonPort == 0 && reqHost != "" {
-		return origHost == reqHost || strings.HasPrefix(origHost, "127.0.0.1") || strings.HasPrefix(origHost, "localhost")
+		return origHost == reqHost || strings.HasPrefix(origHost, "127.0.0.1") || strings.HasPrefix(origHost, "localhost") || strings.HasPrefix(origHost, "[::1]")
 	}
 	return true
 }
@@ -747,6 +747,26 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.deps.Sessions.ClearCookie(w)
+	} else if s.deps.DB != nil {
+		sessStore := authserver.NewSessionStore(s.deps.DB, s.clk, s.deps.PublicURL, s.deps.Secrets)
+		for _, name := range []string{authserver.SessionCookieNameHTTPS, authserver.SessionCookieNameHTTP} {
+			if c, err := r.Cookie(name); err == nil && strings.TrimSpace(c.Value) != "" {
+				_ = sessStore.Revoke(r.Context(), c.Value)
+				if s.sse != nil {
+					s.sse.RevokeSession(hashStudioToken(c.Value))
+				}
+				http.SetCookie(w, &http.Cookie{ // #nosec G124 -- clearing remote AS session cookie
+					Name:     name,
+					Value:    "",
+					Path:     "/",
+					MaxAge:   -1,
+					HttpOnly: true,
+					Secure:   name == authserver.SessionCookieNameHTTPS,
+					SameSite: http.SameSiteLaxMode,
+				})
+			}
+		}
+		sessStore.ClearCookie(w)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"signed_out": true})

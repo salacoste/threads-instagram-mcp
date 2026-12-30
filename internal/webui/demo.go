@@ -289,7 +289,7 @@ func seedDemoFixtures(
 			Account:          demoAccountIG,
 			Status:           drafts.StatusReady,
 			Title:            "Reel: 60-Second Lighting Setup",
-			Payload:          json.RawMessage(`{"kind":"reel","caption":"Minimal two-light desk setup for crisp vertical video without a studio budget.","first_comment":"Drop QUIZ to get our gear picker DM flow!","items":[{"kind":"video","url":"https://media.example.test/demo/lighting-setup.mp4"}]}`),
+			Payload:          json.RawMessage(`{"kind":"reel","caption":"Minimal two-light desk setup for crisp vertical video without a studio budget.","first_comment":"Drop QUIZ to get our gear picker DM flow!","media":[{"kind":"video","url":"https://media.example.test/demo/lighting-setup.mp4"}]}`),
 			Tags:             []string{"reels", "production"},
 			Notes:            "Attach Interactive Quiz DM flow before publishing.",
 			TargetScheduleAt: now.Add(52 * time.Hour).Truncate(time.Hour).Format(time.RFC3339),
@@ -311,7 +311,7 @@ func seedDemoFixtures(
 			Account:     demoAccountIG,
 			Status:      drafts.StatusIdea,
 			Title:       "Carousel: 5 DM Flow Compliance Rules",
-			Payload:     json.RawMessage(`{"kind":"carousel","caption":"Five rules for compliant Instagram DM automations: 24h windows, honest follow-gates, explicit email consent, hourly caps, and human handoff.","items":[{"kind":"image","url":"https://media.example.test/demo/slide-1.jpg"},{"kind":"image","url":"https://media.example.test/demo/slide-2.jpg"}]}`),
+			Payload:     json.RawMessage(`{"kind":"carousel","caption":"Five rules for compliant Instagram DM automations: 24h windows, honest follow-gates, explicit email consent, hourly caps, and human handoff.","media":[{"kind":"image","url":"https://media.example.test/demo/slide-1.jpg"},{"kind":"image","url":"https://media.example.test/demo/slide-2.jpg"}]}`),
 			Tags:        []string{"crm", "carousel"},
 			Notes:       "Unscheduled backlog idea ready to drag onto Calendar.",
 		},
@@ -365,7 +365,11 @@ func seedDemoAnalytics(ctx context.Context, st *analytics.Store, now time.Time) 
 
 	// 30-day daily series across Threads & Instagram with realistic MediaMetrics
 	// spread over weekdays and hours so the 7x24 best-time heatmap is populated.
+	// Also attach accumulated 30-day MediaMetrics onto the latest snapshot (dayOffset == 0)
+	// so ComputeGrowthReport computes realistic non-zero posting cadence and top posts.
 	optimalHours := []int{9, 12, 14, 17, 19, 20}
+	var allThreadsMedia []analytics.MediaMetric
+	var allIGMedia []analytics.MediaMetric
 	for dayOffset := 29; dayOffset >= 0; dayOffset-- {
 		dayIdx := 29 - dayOffset
 		captured := now.Add(-time.Duration(dayOffset) * 24 * time.Hour).Truncate(time.Hour)
@@ -378,21 +382,24 @@ func seedDemoAnalytics(ctx context.Context, st *analytics.Store, now time.Time) 
 
 		var threadsMedia []analytics.MediaMetric
 		if dayIdx%2 == 0 {
-			threadsMedia = []analytics.MediaMetric{
-				{
-					ID:        fmt.Sprintf("demo_th_post_%02d", dayIdx+1),
-					Platform:  analytics.PlatformThreads,
-					MediaType: "TEXT_POST",
-					Caption:   fmt.Sprintf("Threads insight #%d: consistent publishing cadence & reply depth.", dayIdx+1),
-					Permalink: fmt.Sprintf("https://example.test/threads/demo-%02d", dayIdx+1),
-					Timestamp: postTime,
-					Views:     threadsViews,
-					Likes:     140 + dayIdx*6,
-					Replies:   28 + (dayIdx%7)*4,
-					Reposts:   19 + (dayIdx%5)*3,
-					Quotes:    7 + (dayIdx % 4),
-				},
+			m := analytics.MediaMetric{
+				ID:        fmt.Sprintf("demo_th_post_%02d", dayIdx+1),
+				Platform:  analytics.PlatformThreads,
+				MediaType: "TEXT_POST",
+				Caption:   fmt.Sprintf("Threads insight #%d: consistent publishing cadence & reply depth.", dayIdx+1),
+				Permalink: fmt.Sprintf("https://example.test/threads/demo-%02d", dayIdx+1),
+				Timestamp: postTime,
+				Views:     threadsViews,
+				Likes:     140 + dayIdx*6,
+				Replies:   28 + (dayIdx%7)*4,
+				Reposts:   19 + (dayIdx%5)*3,
+				Quotes:    7 + (dayIdx % 4),
 			}
+			threadsMedia = []analytics.MediaMetric{m}
+			allThreadsMedia = append(allThreadsMedia, m)
+		}
+		if dayOffset == 0 {
+			threadsMedia = allThreadsMedia
 		}
 
 		if err := st.Insert(ctx, analytics.Snapshot{
@@ -418,22 +425,25 @@ func seedDemoAnalytics(ctx context.Context, st *analytics.Store, now time.Time) 
 
 		var igMedia []analytics.MediaMetric
 		if dayIdx%3 == 0 {
-			igMedia = []analytics.MediaMetric{
-				{
-					ID:        fmt.Sprintf("demo_ig_reel_%02d", dayIdx+1),
-					Platform:  analytics.PlatformInstagram,
-					MediaType: "REELS",
-					Caption:   fmt.Sprintf("Demo Reel #%d: creator workflow teardown & audience retention.", dayIdx+1),
-					Permalink: fmt.Sprintf("https://example.test/ig/reel-%02d", dayIdx+1),
-					Timestamp: postTime,
-					Reach:     igReach,
-					Views:     igViews,
-					Likes:     320 + dayIdx*12,
-					Comments:  42 + (dayIdx%6)*5,
-					Shares:    38 + (dayIdx%4)*6,
-					Saved:     95 + dayIdx*3,
-				},
+			m := analytics.MediaMetric{
+				ID:        fmt.Sprintf("demo_ig_reel_%02d", dayIdx+1),
+				Platform:  analytics.PlatformInstagram,
+				MediaType: "REELS",
+				Caption:   fmt.Sprintf("Demo Reel #%d: creator workflow teardown & audience retention.", dayIdx+1),
+				Permalink: fmt.Sprintf("https://example.test/ig/reel-%02d", dayIdx+1),
+				Timestamp: postTime,
+				Reach:     igReach,
+				Views:     igViews,
+				Likes:     320 + dayIdx*12,
+				Comments:  42 + (dayIdx%6)*5,
+				Shares:    38 + (dayIdx%4)*6,
+				Saved:     95 + dayIdx*3,
 			}
+			igMedia = []analytics.MediaMetric{m}
+			allIGMedia = append(allIGMedia, m)
+		}
+		if dayOffset == 0 {
+			igMedia = allIGMedia
 		}
 
 		if err := st.Insert(ctx, analytics.Snapshot{
@@ -786,6 +796,9 @@ func (s *demoFlowService) SimulateFlow(_ context.Context, principalID, flowID st
 	var webhooks []json.RawMessage
 	visited := make(map[string]bool)
 	eventIdx := 0
+	for eventIdx < len(events) && strings.EqualFold(strings.TrimSpace(events[eventIdx].Kind), "comment") {
+		eventIdx++
+	}
 
 	for stepNum := 1; curID != "" && stepNum <= 16; stepNum++ {
 		if visited[curID] {
@@ -816,16 +829,34 @@ func (s *demoFlowService) SimulateFlow(_ context.Context, principalID, flowID st
 			}
 			step.OutboundPreview = &untrustedEnvelope{Text: prompt, Untrusted: false, Source: "local"}
 			var evPayload string
-			if eventIdx < len(events) {
+			for eventIdx < len(events) {
+				kind := strings.ToLower(strings.TrimSpace(events[eventIdx].Kind))
+				if kind == "comment" {
+					eventIdx++
+					continue
+				}
 				evPayload = strings.TrimSpace(events[eventIdx].Payload)
+				if evPayload == "" {
+					evPayload = strings.TrimSpace(events[eventIdx].Text)
+				}
 				eventIdx++
+				break
 			}
 			matched := false
 			for _, b := range node.Buttons {
-				if evPayload != "" && b.Payload == evPayload {
+				if evPayload != "" && (b.Payload == evPayload || strings.EqualFold(b.Title, evPayload)) {
 					nextID = b.NextNodeID
 					matched = true
 					break
+				}
+			}
+			if !matched {
+				for _, b := range node.Branches {
+					if evPayload != "" && (b.Payload == evPayload || strings.EqualFold(b.Title, evPayload)) {
+						nextID = b.NextNodeID
+						matched = true
+						break
+					}
 				}
 			}
 			if !matched && len(node.Buttons) > 0 {
@@ -837,8 +868,12 @@ func (s *demoFlowService) SimulateFlow(_ context.Context, principalID, flowID st
 			}
 		case "capture_email":
 			step.OutboundPreview = &untrustedEnvelope{Text: node.Prompt, Untrusted: false, Source: "local"}
-			if eventIdx < len(events) {
+			for eventIdx < len(events) {
+				kind := strings.ToLower(strings.TrimSpace(events[eventIdx].Kind))
 				eventIdx++
+				if kind != "comment" {
+					break
+				}
 			}
 		case "tag":
 			tags := append([]string(nil), node.Tags...)

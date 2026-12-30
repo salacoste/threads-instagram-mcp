@@ -15,6 +15,12 @@ export function LeadsView({ refreshToken }) {
     has_email: false,
     consent_only: false,
   });
+  const [appliedFilters, setAppliedFilters] = useState({
+    account: "",
+    tag: "",
+    has_email: false,
+    consent_only: false,
+  });
   const [tagDrafts, setTagDrafts] = useState({});
   const [selectedLead, setSelectedLead] = useState(null);
   const [eraseTarget, setEraseTarget] = useState(null);
@@ -24,20 +30,20 @@ export function LeadsView({ refreshToken }) {
 
   const readonly = Boolean(sessionState.value.readonly);
 
-  function buildQuery() {
+  function buildQuery(f = appliedFilters) {
     const qs = new URLSearchParams();
-    if (filters.account.trim()) qs.set("account", filters.account.trim());
-    if (filters.tag.trim()) qs.set("tag", filters.tag.trim());
-    if (filters.has_email) qs.set("has_email", "true");
-    if (filters.consent_only) qs.set("consent_only", "true");
+    if (f.account.trim()) qs.set("account", f.account.trim());
+    if (f.tag.trim()) qs.set("tag", f.tag.trim());
+    if (f.has_email) qs.set("has_email", "true");
+    if (f.consent_only) qs.set("consent_only", "true");
     const s = qs.toString();
     return s ? `?${s}` : "";
   }
 
-  async function loadLeads() {
+  async function loadLeads(activeFilters = appliedFilters) {
     setLoading(true);
     try {
-      const res = await apiFetch(`/api/v1/leads${buildQuery()}`);
+      const res = await apiFetch(`/api/v1/leads${buildQuery(activeFilters)}`);
       setLeads(Array.isArray(res.items) ? res.items : []);
     } catch (err) {
       pushToast(err.message || "Failed to load CRM leads", true);
@@ -56,9 +62,65 @@ export function LeadsView({ refreshToken }) {
   }
 
   useEffect(() => {
-    loadLeads();
+    loadLeads(appliedFilters);
     loadDLQ();
   }, [refreshToken]);
+
+  useEffect(() => {
+    if (!eraseTarget && !dlqOpen && !selectedLead) return;
+    const onKeyDown = (e) => {
+      if (e.key !== "Escape") return;
+      if (eraseTarget) {
+        setEraseTarget(null);
+      } else if (dlqOpen) {
+        setDlqOpen(false);
+      } else if (selectedLead) {
+        setSelectedLead(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [eraseTarget, dlqOpen, selectedLead]);
+
+  function handleFilterSubmit(e) {
+    e.preventDefault();
+    const next = { ...filters };
+    setAppliedFilters(next);
+    loadLeads(next);
+  }
+
+  async function handleExportCSV() {
+    try {
+      const res = await fetch(`/api/v1/leads/export.csv${buildQuery(appliedFilters)}`, {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { Accept: "text/csv" },
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        let msg = `CSV export failed (${res.status})`;
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed && (parsed.message || parsed.error)) {
+            msg = parsed.message || parsed.error;
+          }
+        } catch {}
+        pushToast(msg, true);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "leads.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      pushToast(err.message || "CSV export failed", true);
+    }
+  }
 
   async function handleAddTag(contactID) {
     if (readonly) return;
@@ -104,7 +166,7 @@ export function LeadsView({ refreshToken }) {
       if (selectedLead?.contact_id === eraseTarget.contact_id) setSelectedLead(null);
       setEraseTarget(null);
       setErasePhrase("");
-      await loadLeads();
+      await loadLeads(appliedFilters);
     } catch (err) {
       pushToast(err.message || "GDPR erase failed", true);
     }
@@ -123,15 +185,13 @@ export function LeadsView({ refreshToken }) {
     }
   }
 
-  const csvExportHref = `/api/v1/leads/export.csv${buildQuery()}`;
-
   return html`
     <section class="stack">
       <div class="card stack">
         <div class="row-between">
           <strong>CRM Leads (${leads.length})</strong>
           <div class="row">
-            <a class="btn" href=${csvExportHref} download="crm-leads.csv">Export CSV</a>
+            <button type="button" class="btn" onClick=${handleExportCSV}>Export CSV</button>
             <button
               type="button"
               class="btn"
@@ -145,7 +205,7 @@ export function LeadsView({ refreshToken }) {
           </div>
         </div>
 
-        <div class="row">
+        <form class="row" onSubmit=${handleFilterSubmit}>
           <div class="field">
             <label>Account</label>
             <input
@@ -182,8 +242,8 @@ export function LeadsView({ refreshToken }) {
             />
             Consented Only
           </label>
-          <button type="button" class="btn btn-primary" onClick=${loadLeads}>Apply Filters</button>
-        </div>
+          <button type="submit" class="btn btn-primary">Apply Filters</button>
+        </form>
       </div>
 
       <div class="card">
@@ -192,7 +252,8 @@ export function LeadsView({ refreshToken }) {
           : leads.length === 0
           ? html`<div class="muted">No CRM leads match the current filters.</div>`
           : html`
-              <table class="data-table">
+              <div class="table-wrap">
+                <table class="data-table">
                 <thead>
                   <tr>
                     <th>Contact</th>
@@ -288,6 +349,7 @@ export function LeadsView({ refreshToken }) {
                   })}
                 </tbody>
               </table>
+              </div>
             `}
       </div>
 
@@ -312,7 +374,7 @@ export function LeadsView({ refreshToken }) {
 
       ${dlqOpen
         ? html`
-            <div class="crm-drawer card stack">
+            <div class="crm-drawer card stack" role="dialog" aria-modal="true" aria-label="Webhook Outbox Dead-Letter Queue">
               <div class="row-between">
                 <strong>Webhook Outbox Dead-Letter Queue (${dlqItems.length})</strong>
                 <div class="row">
@@ -351,8 +413,13 @@ export function LeadsView({ refreshToken }) {
 
       ${eraseTarget
         ? html`
-            <div class="modal-backdrop">
-              <div class="modal-card stack">
+            <div
+              class="modal-backdrop"
+              onClick=${(e) => {
+                if (e.target === e.currentTarget) setEraseTarget(null);
+              }}
+            >
+              <div class="modal-card stack" role="dialog" aria-modal="true" aria-label="GDPR Right-to-Erasure">
                 <strong>GDPR Right-to-Erasure</strong>
                 <p class="muted">
                   This permanently erases contact <code class="mono">${eraseTarget.contact_id}</code>,

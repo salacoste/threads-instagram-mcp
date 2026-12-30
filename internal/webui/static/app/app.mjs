@@ -129,9 +129,9 @@ function StudioApp() {
   const [tab, setTab] = useState("calendar");
   const [refreshToken, setRefreshToken] = useState(0);
   const [focusOpID, setFocusOpID] = useState("");
+  const [focusScheduleAt, setFocusScheduleAt] = useState("");
 
   useEffect(() => {
-    initStudioTheme();
     loadSession({ autoDemo: true });
   }, []);
 
@@ -141,7 +141,8 @@ function StudioApp() {
       return;
     }
     connectSSE();
-    const unsub = onStudioEvent(() => {
+    const unsub = onStudioEvent((ev) => {
+      if (ev?.type === "heartbeat") return;
       setRefreshToken((n) => n + 1);
     });
     return () => {
@@ -150,14 +151,21 @@ function StudioApp() {
     };
   }, [sess.authenticated]);
 
-  function openApproval(opID) {
+  function openApproval(opID, scheduleAt = "") {
     setFocusOpID(opID);
+    setFocusScheduleAt(scheduleAt || "");
     setTab("approvals");
   }
 
   const crmFlowsEnabled = Boolean(sess.features?.crm_flows);
   const demoMode = Boolean(sess.features?.demo_mode);
   const visibleTabs = crmFlowsEnabled ? [...BASE_TABS, ...CRM_TABS] : BASE_TABS;
+
+  useEffect(() => {
+    if (!crmFlowsEnabled && (tab === "flows" || tab === "leads")) {
+      setTab("calendar");
+    }
+  }, [crmFlowsEnabled, tab]);
 
   return html`
     <div class="studio-shell">
@@ -206,7 +214,7 @@ function StudioApp() {
                 ${sess.dry_run
                   ? html`<span class="badge badge-write">DRY-RUN</span>`
                   : null}
-                <span class="mono muted">${sess.principal_id}</span>
+                <span class="mono muted studio-principal" title=${sess.principal_id}>${sess.principal_id}</span>
               `
             : null}
           <${ThemeToggleButton} />
@@ -249,7 +257,11 @@ function StudioApp() {
                 ? html`<${ApprovalsView}
                     refreshToken=${refreshToken}
                     focusOpID=${focusOpID}
-                    onClearFocus=${() => setFocusOpID("")}
+                    focusScheduleAt=${focusScheduleAt}
+                    onClearFocus=${() => {
+                      setFocusOpID("");
+                      setFocusScheduleAt("");
+                    }}
                   />`
                 : null}
               ${tab === "drafts"

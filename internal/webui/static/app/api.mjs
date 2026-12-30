@@ -118,12 +118,22 @@ export async function exchangeBootstrapCode(code) {
 }
 
 export async function logoutSession() {
+  const wasRemote = sessionState.value.mode === "remote";
   await apiFetch("/studio/auth/logout", { method: "POST" }).catch(() => {});
+  const modeInfo = wasRemote ? { demo_mode: false } : await fetchAuthMode();
   sessionState.value = {
     ...sessionState.value,
     authenticated: false,
+    demo_mode_available: Boolean(modeInfo && modeInfo.demo_mode),
+    principal_id: "",
+    readonly: false,
+    dry_run: false,
+    features: {},
     csrf_token: "",
   };
+  if (wasRemote && typeof window !== "undefined") {
+    window.location.assign("/studio");
+  }
 }
 
 /**

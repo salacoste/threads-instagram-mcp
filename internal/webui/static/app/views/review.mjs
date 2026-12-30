@@ -6,6 +6,7 @@ import {
   shortDigest,
   untrustedText,
 } from "../sanitize.mjs";
+import { initStudioTheme } from "../theme.mjs";
 
 const html = htm.bind(h);
 
@@ -83,6 +84,10 @@ export function ClientReviewView({ token: propToken } = {}) {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    initStudioTheme();
+  }, []);
 
   useEffect(() => {
     loadReview();
@@ -172,7 +177,7 @@ export function ClientReviewView({ token: propToken } = {}) {
             ? ` · Expires ${formatDateTime(meta.expires_at)}`
             : ""}
         </p>
-        ${notice ? html`<p class="badge">${notice}</p>` : null}
+        ${notice ? html`<p class="badge badge-local">${notice}</p>` : null}
       </header>
 
       ${items.length === 0
@@ -191,7 +196,12 @@ export function ClientReviewView({ token: propToken } = {}) {
               <article class="panel review-card" key=${item.op_id}>
                 <div class="review-card-head">
                   <strong>${item.intent_preview?.platform || "social"} · ${item.kind}</strong>
-                  <span class="badge">${item.phase}</span>
+                  <span
+                    class=${`badge ${
+                      item.phase === "PREPARED" ? "badge-write" : "badge-local"
+                    }`}
+                    >${item.phase}</span
+                  >
                 </div>
                 <p class="muted">
                   ID: ${item.short_id || item.op_id} · Digest: ${shortDigest(item.payload_digest)}
@@ -234,6 +244,7 @@ export function ClientReviewView({ token: propToken } = {}) {
                         <label>
                           Request Changes
                           <textarea
+                            class="textarea"
                             rows="2"
                             placeholder="Add revision notes for the agency..."
                             value=${notes[item.op_id] || ""}
@@ -265,6 +276,7 @@ export function ClientReviewView({ token: propToken } = {}) {
 if (typeof document !== "undefined") {
   const root = document.getElementById("review-root");
   if (root) {
+    initStudioTheme();
     render(html`<${ClientReviewView} />`, root);
   }
 }

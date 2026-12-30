@@ -141,7 +141,7 @@ try:
                         malformed = True
                         break
                 elif action == "pass":
-                    if not parent_in_flight or child_state != "pass":
+                    if not parent_in_flight or child_state not in ("pass", "skip"):
                         malformed = True
                         break
                     parent_in_flight = False

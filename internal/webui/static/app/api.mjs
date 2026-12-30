@@ -3,6 +3,7 @@ import { signal } from "../vendor/signals.mjs";
 export const sessionState = signal({
   loaded: false,
   authenticated: false,
+  demo_mode_available: false,
   principal_id: "",
   mode: "",
   auth_kind: "",
@@ -24,17 +25,49 @@ export function pushToast(message, isError = false) {
   }, 4500);
 }
 
-export async function loadSession() {
+async function fetchAuthMode() {
+  try {
+    const res = await fetch("/studio/auth/mode", {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return { demo_mode: false };
+    return await res.json();
+  } catch {
+    return { demo_mode: false };
+  }
+}
+
+export async function enterDemoSession() {
+  const res = await fetch("/studio/auth/demo", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.message || body.error || `Demo sign-in failed (${res.status})`);
+  }
+  return loadSession();
+}
+
+export async function loadSession(opts = {}) {
   try {
     const res = await fetch("/api/v1/session", {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
     if (res.status === 401) {
+      const modeInfo = await fetchAuthMode();
+      const demoAvailable = Boolean(modeInfo && modeInfo.demo_mode);
+      if (demoAvailable && opts.autoDemo) {
+        return enterDemoSession();
+      }
       sessionState.value = {
         ...sessionState.value,
         loaded: true,
         authenticated: false,
+        demo_mode_available: demoAvailable,
         csrf_token: "",
       };
       return null;
@@ -46,6 +79,7 @@ export async function loadSession() {
     sessionState.value = {
       loaded: true,
       authenticated: true,
+      demo_mode_available: Boolean(data.features && data.features.demo_mode),
       principal_id: data.principal_id || "",
       mode: data.mode || "",
       auth_kind: data.auth_kind || "",
@@ -84,12 +118,22 @@ export async function exchangeBootstrapCode(code) {
 }
 
 export async function logoutSession() {
+  const wasRemote = sessionState.value.mode === "remote";
   await apiFetch("/studio/auth/logout", { method: "POST" }).catch(() => {});
+  const modeInfo = wasRemote ? { demo_mode: false } : await fetchAuthMode();
   sessionState.value = {
     ...sessionState.value,
     authenticated: false,
+    demo_mode_available: Boolean(modeInfo && modeInfo.demo_mode),
+    principal_id: "",
+    readonly: false,
+    dry_run: false,
+    features: {},
     csrf_token: "",
   };
+  if (wasRemote && typeof window !== "undefined") {
+    window.location.assign("/studio");
+  }
 }
 
 /**

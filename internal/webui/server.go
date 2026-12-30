@@ -158,6 +158,7 @@ func Mount(mux *http.ServeMux, deps Deps) *Server {
 		if deps.DaemonPort > 0 {
 			_ = cop.AddTrustedOrigin(fmt.Sprintf("http://127.0.0.1:%d", deps.DaemonPort))
 			_ = cop.AddTrustedOrigin(fmt.Sprintf("http://localhost:%d", deps.DaemonPort))
+			_ = cop.AddTrustedOrigin(fmt.Sprintf("http://[::1]:%d", deps.DaemonPort))
 		}
 	} else if u, pErr := url.Parse(strings.TrimSpace(deps.PublicURL)); pErr == nil && u.Scheme != "" && u.Host != "" {
 		remoteOrigin = strings.ToLower(u.Scheme + "://" + u.Host)
@@ -207,6 +208,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /studio/assets/", s.withSecurityHeaders(http.HandlerFunc(s.handleAssets)))
 
 	// Daemon loopback bootstrap / cookie exchange endpoints (no prior cookie required).
+	mux.Handle("GET /studio/auth/mode", s.withSecurityHeaders(http.HandlerFunc(s.handleAuthMode)))
+	mux.Handle("POST /studio/auth/demo", s.withSecurityHeaders(http.HandlerFunc(s.handleDemoSession)))
 	mux.Handle("POST /studio/auth/bootstrap", s.withSecurityHeaders(http.HandlerFunc(s.handleDaemonBootstrap)))
 	mux.Handle("POST /studio/auth/exchange", s.withSecurityHeaders(http.HandlerFunc(s.handleDaemonExchange)))
 	mux.Handle("POST /studio/auth/logout", s.withSecurityHeaders(s.withAPIAuth(http.HandlerFunc(s.handleLogout))))

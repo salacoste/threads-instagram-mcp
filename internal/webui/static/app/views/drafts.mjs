@@ -16,6 +16,7 @@ const EMPTY_FORM = {
   tags: "",
   notes: "",
   target_schedule_at: "",
+  rawPayload: null,
 };
 
 export function DraftsView({ refreshToken, onPromoted }) {
@@ -43,7 +44,8 @@ export function DraftsView({ refreshToken, onPromoted }) {
   }, [refreshToken]);
 
   function selectDraft(d) {
-    const payload = d.payload || {};
+    const payload =
+      d.payload && typeof d.payload === "object" ? { ...d.payload } : {};
     const bodyText =
       d.platform === "instagram"
         ? payload.caption || payload.text || ""
@@ -58,15 +60,27 @@ export function DraftsView({ refreshToken, onPromoted }) {
       tags: Array.isArray(d.tags) ? d.tags.join(", ") : "",
       notes: d.notes || "",
       target_schedule_at: d.target_schedule_at || "",
+      rawPayload: payload,
     });
     setLint(null);
   }
 
   function buildPayload() {
+    const base =
+      form.rawPayload && typeof form.rawPayload === "object"
+        ? { ...form.rawPayload }
+        : {};
     const payload =
       form.platform === "instagram"
-        ? { caption: form.text }
-        : { text: form.text };
+        ? {
+            kind: base.kind || "image",
+            ...base,
+            caption: form.text,
+          }
+        : {
+            ...base,
+            text: form.text,
+          };
     const tags = form.tags
       .split(",")
       .map((s) => s.trim())
@@ -95,9 +109,15 @@ export function DraftsView({ refreshToken, onPromoted }) {
           })
         : await apiFetch("/api/v1/drafts", { method: "POST", body });
       setLint(res.lint || null);
-      if (res.draft?.id) {
-        setForm({ ...form, id: res.draft.id });
-      }
+      const savedPayload =
+        res.draft?.payload && typeof res.draft.payload === "object"
+          ? { ...res.draft.payload }
+          : body.payload;
+      setForm({
+        ...form,
+        id: res.draft?.id || form.id,
+        rawPayload: savedPayload,
+      });
       pushToast(form.id ? "Draft updated" : "Draft created");
       await loadDrafts();
     } catch (err) {
@@ -156,7 +176,13 @@ export function DraftsView({ refreshToken, onPromoted }) {
         }
       );
       pushToast(`Prepared operation ${res.op_id} for human approval`);
-      if (onPromoted && res.op_id) onPromoted(res.op_id);
+      await loadDrafts();
+      if (onPromoted && res.op_id) {
+        onPromoted(
+          res.op_id,
+          form.target_schedule_at.trim() || res.schedule_at || ""
+        );
+      }
     } catch (err) {
       pushToast(err.message || "Promote failed", true);
     }
@@ -351,16 +377,29 @@ export function DraftsView({ refreshToken, onPromoted }) {
                     ${lint.ok ? "OK" : "Errors"} — ${lint.stats?.char_count || 0}/${lint.stats?.char_limit || 0} chars
                   </span>
                 </div>
-                ${(lint.errors || []).map(
-                  (e, i) => html`<div key=${`e-${i}`} class="badge badge-destructive">
-                    ${e.code}: ${e.message}
-                  </div>`
-                )}
-                ${(lint.warnings || []).map(
-                  (w, i) => html`<div key=${`w-${i}`} class="badge badge-write">
-                    ${w.code}: ${w.message}
-                  </div>`
-                )}
+                ${(lint.errors || []).length > 0 ||
+                (lint.warnings || []).length > 0
+                  ? html`
+                      <div class="lint-list">
+                        ${(lint.errors || []).map(
+                          (e, i) => html`<div
+                            key=${`e-${i}`}
+                            class="lint-item badge-destructive"
+                          >
+                            <strong>${e.code}:</strong> ${e.message}
+                          </div>`
+                        )}
+                        ${(lint.warnings || []).map(
+                          (w, i) => html`<div
+                            key=${`w-${i}`}
+                            class="lint-item badge-write"
+                          >
+                            <strong>${w.code}:</strong> ${w.message}
+                          </div>`
+                        )}
+                      </div>
+                    `
+                  : null}
               </div>
             `
           : null}

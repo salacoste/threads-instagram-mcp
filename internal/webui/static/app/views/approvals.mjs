@@ -1,5 +1,5 @@
 import { h } from "../../vendor/preact.mjs";
-import { useEffect, useState } from "../../vendor/preact-hooks.mjs";
+import { useEffect, useRef, useState } from "../../vendor/preact-hooks.mjs";
 import htm from "../../vendor/htm.mjs";
 import { apiFetch, pushToast, sessionState } from "../api.mjs";
 import {
@@ -11,7 +11,29 @@ import {
 
 const html = htm.bind(h);
 
-export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
+const DECISION_VERBS = {
+  approve: "approved",
+  reject: "rejected",
+  schedule: "scheduled",
+};
+
+const EDITABLE_KINDS = new Set(["post", "quote", "ig_publish"]);
+
+function toDateTimeLocalUTC(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return String(iso).slice(0, 16);
+  }
+  return d.toISOString().slice(0, 16);
+}
+
+export function ApprovalsView({
+  refreshToken,
+  focusOpID,
+  initialScheduleAt,
+  onClearFocus,
+}) {
   const [items, setItems] = useState([]);
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -21,6 +43,7 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
   const [editing, setEditing] = useState(false);
   const [destructiveModal, setDestructiveModal] = useState(null);
   const [reauthInput, setReauthInput] = useState("");
+  const selectedIdRef = useRef("");
 
   const sess = sessionState.value;
   const readonly = Boolean(sess.readonly);
@@ -32,14 +55,21 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
       const list = Array.isArray(res.items) ? res.items : [];
       setItems(list);
       if (focusOpID) {
-        await openDetail(focusOpID);
+        await openDetail(focusOpID, {
+          preserveLocal: false,
+          overrideScheduleAt: initialScheduleAt || "",
+        });
         if (onClearFocus) onClearFocus();
-      } else if (selected) {
-        const stillThere = list.find((it) => it.op_id === selected.op_id);
+      } else if (selectedIdRef.current) {
+        const stillThere = list.find(
+          (it) => it.op_id === selectedIdRef.current
+        );
         if (stillThere) {
-          await openDetail(stillThere.op_id);
+          await openDetail(stillThere.op_id, { preserveLocal: true });
         } else {
+          selectedIdRef.current = "";
           setSelected(null);
+          setEditing(false);
         }
       }
     } catch (err) {
@@ -49,15 +79,26 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
     }
   }
 
-  async function openDetail(opID) {
+  async function openDetail(
+    opID,
+    { preserveLocal = false, overrideScheduleAt = "" } = {}
+  ) {
     try {
       const detail = await apiFetch(
         `/api/v1/approvals/${encodeURIComponent(opID)}`
       );
+      const sameOp = selectedIdRef.current === detail.op_id;
+      selectedIdRef.current = detail.op_id;
       setSelected(detail);
-      setEditing(false);
-      setEditText(detail.intent_preview?.text || detail.intent_preview?.caption || "");
-      setScheduleAt(detail.scheduled_at ? detail.scheduled_at.slice(0, 16) : "");
+      if (!preserveLocal || !sameOp) {
+        setEditing(false);
+        setEditText(
+          detail.intent_preview?.text || detail.intent_preview?.caption || ""
+        );
+        setScheduleAt(
+          toDateTimeLocalUTC(overrideScheduleAt || detail.scheduled_at || "")
+        );
+      }
     } catch (err) {
       pushToast(err.message || "Failed to load operation detail", true);
     }
@@ -65,7 +106,19 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
 
   useEffect(() => {
     loadApprovals();
-  }, [refreshToken, focusOpID]);
+  }, [refreshToken, focusOpID, initialScheduleAt]);
+
+  useEffect(() => {
+    if (!destructiveModal) return;
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        setDestructiveModal(null);
+        setReauthInput("");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [destructiveModal]);
 
   async function submitDecision(op, decision, extra = {}) {
     if (readonly) {
@@ -84,7 +137,8 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
           },
         }
       );
-      pushToast(`Operation ${op.short_id || op.op_id}: ${decision}d`);
+      const verb = DECISION_VERBS[decision] || `${decision}d`;
+      pushToast(`Operation ${op.op_id}: ${verb}`);
       setDestructiveModal(null);
       setReauthInput("");
       await loadApprovals();
@@ -93,12 +147,26 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
     }
   }
 
+  function handleScheduleSubmit() {
+    if (!selected || !scheduleAt) return;
+    const raw = scheduleAt.endsWith("Z") ? scheduleAt : `${scheduleAt}Z`;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) {
+      pushToast("Invalid schedule date/time format", true);
+      return;
+    }
+    submitDecision(selected, "schedule", {
+      schedule_at: d.toISOString(),
+    });
+  }
+
   async function handleBatchApproveSafe() {
     const safeOps = items.filter(
       (it) => checked[it.op_id] && it.safety_class !== "destructive"
     );
     if (safeOps.length === 0) return;
     let okCount = 0;
+    let failCount = 0;
     for (const op of safeOps) {
       try {
         await apiFetch(
@@ -113,11 +181,21 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
         );
         okCount++;
       } catch (err) {
-        pushToast(`${op.short_id}: ${err.message}`, true);
+        failCount++;
+        pushToast(`${op.op_id}: ${err.message}`, true);
       }
     }
     setChecked({});
-    pushToast(`Approved ${okCount} non-destructive operation(s)`);
+    if (okCount === 0 && failCount > 0) {
+      pushToast(`Failed to approve ${failCount} operation(s)`, true);
+    } else if (failCount > 0) {
+      pushToast(
+        `Approved ${okCount} operation(s); ${failCount} failed`,
+        true
+      );
+    } else {
+      pushToast(`Approved ${okCount} non-destructive operation(s)`);
+    }
     await loadApprovals();
   }
 
@@ -138,7 +216,7 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
       pushToast(`Re-prepared fresh operation ${res.op_id}`);
       setEditing(false);
       await loadApprovals();
-      if (res.op_id) await openDetail(res.op_id);
+      if (res.op_id) await openDetail(res.op_id, { preserveLocal: false });
     } catch (err) {
       pushToast(err.message || "Edit & Re-Prepare failed", true);
     }
@@ -147,6 +225,11 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
   const selectedSafeCount = items.filter(
     (it) => checked[it.op_id] && it.safety_class !== "destructive"
   ).length;
+  const canEditSelected = Boolean(
+    selected &&
+      selected.safety_class !== "destructive" &&
+      EDITABLE_KINDS.has(selected.kind)
+  );
 
   return html`
     <section class="stack">
@@ -231,7 +314,8 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
                       <button
                         type="button"
                         class="btn"
-                        onClick=${() => openDetail(op.op_id)}
+                        onClick=${() =>
+                          openDetail(op.op_id, { preserveLocal: false })}
                       >
                         Inspect
                       </button>
@@ -323,10 +407,10 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
                     `
                   : null}
 
-                ${editing
+                ${editing && canEditSelected
                   ? html`
                       <div class="field">
-                        <label>Edit Copy &amp; Re-Prepare (mints fresh op_id &amp; digest)</label>
+                        <label>Edit Copy & Re-Prepare (mints fresh op_id & digest)</label>
                         <textarea
                           class="textarea"
                           value=${editText}
@@ -339,7 +423,7 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
                             disabled=${readonly}
                             onClick=${handleEditReprepare}
                           >
-                            Cancel Old &amp; Re-Prepare
+                            Cancel Old & Re-Prepare
                           </button>
                           <button
                             type="button"
@@ -359,7 +443,7 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
                         <label>Optional Schedule Time (UTC)</label>
                         <div class="row">
                           <input
-                            class="input"
+                            class="input input-datetime"
                             type="datetime-local"
                             value=${scheduleAt}
                             onInput=${(e) => setScheduleAt(e.target.value)}
@@ -368,10 +452,7 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
                             type="button"
                             class="btn"
                             disabled=${readonly || !scheduleAt}
-                            onClick=${() =>
-                              submitDecision(selected, "schedule", {
-                                schedule_at: new Date(scheduleAt + "Z").toISOString(),
-                              })}
+                            onClick=${handleScheduleSubmit}
                           >
                             Schedule
                           </button>
@@ -402,7 +483,7 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
                           disabled=${readonly}
                           onClick=${() => submitDecision(selected, "approve")}
                         >
-                          Approve &amp; Queue
+                          Approve & Queue
                         </button>
                       `}
                   <button
@@ -413,7 +494,7 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
                   >
                     Reject
                   </button>
-                  ${selected.safety_class !== "destructive" && !editing
+                  ${canEditSelected && !editing
                     ? html`
                         <button
                           type="button"
@@ -421,18 +502,93 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
                           disabled=${readonly}
                           onClick=${() => setEditing(true)}
                         >
-                          Edit Copy &amp; Re-Prepare
+                          Edit Copy & Re-Prepare
                         </button>
                       `
                     : null}
                 </div>
+
+                ${Array.isArray(selected.events) && selected.events.length > 0
+                  ? html`
+                      <div class="stack">
+                        <strong class="muted">Audit & Revision Timeline</strong>
+                        ${selected.events.map((ev, idx) => {
+                          const detail = ev.detail || {};
+                          const note = detail.note || "";
+                          const reason = detail.reason || "";
+                          const channel = detail.channel || "";
+                          const errCode = detail.error_code || "";
+                          const isClient = String(ev.actor || "").startsWith(
+                            "client_review:"
+                          );
+                          const transition =
+                            ev.from && ev.to && ev.from !== ev.to
+                              ? `${ev.from} -> ${ev.to}`
+                              : ev.to || ev.from || "event";
+                          const metaParts = [
+                            channel ? `channel=${channel}` : "",
+                            errCode ? `error=${errCode}` : "",
+                          ].filter(Boolean);
+                          return html`
+                            <div
+                              key=${`${ev.at || idx}-${idx}`}
+                              class="preview-box stack"
+                            >
+                              <div class="row-between">
+                                <div class="row">
+                                  <span
+                                    class=${`badge ${
+                                      isClient ? "badge-write" : "badge-local"
+                                    }`}
+                                  >
+                                    ${transition}
+                                  </span>
+                                  <span class="mono muted"
+                                    >${ev.actor || "system"}</span
+                                  >
+                                </div>
+                                <span class="muted"
+                                  >${formatDateTime(ev.at)}</span
+                                >
+                              </div>
+                              ${note
+                                ? html`<div data-untrusted="client">
+                                    ${note}
+                                  </div>`
+                                : null}
+                              ${reason
+                                ? html`<div class="muted">
+                                    Reason: ${reason}
+                                  </div>`
+                                : null}
+                              ${metaParts.length > 0
+                                ? html`<div class="mono muted">
+                                    ${metaParts.join(" · ")}
+                                  </div>`
+                                : null}
+                            </div>
+                          `;
+                        })}
+                      </div>
+                    `
+                  : null}
               `}
         </div>
       </div>
 
       ${destructiveModal
         ? html`
-            <div class="modal-backdrop" role="dialog" aria-modal="true">
+            <div
+              class="modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              onClick=${(e) => {
+                if (e.target === e.currentTarget) {
+                  setDestructiveModal(null);
+                  setReauthInput("");
+                }
+              }}
+            >
               <div class="modal-card stack">
                 <h3>Confirm Irreversible Destructive Operation</h3>
                 <p class="muted">
@@ -453,7 +609,10 @@ export function ApprovalsView({ refreshToken, focusOpID, onClearFocus }) {
                   <button
                     type="button"
                     class="btn"
-                    onClick=${() => setDestructiveModal(null)}
+                    onClick=${() => {
+                      setDestructiveModal(null);
+                      setReauthInput("");
+                    }}
                   >
                     Cancel
                   </button>

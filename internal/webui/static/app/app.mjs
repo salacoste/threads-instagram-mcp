@@ -2,6 +2,7 @@ import { h, render } from "../vendor/preact.mjs";
 import { useEffect, useState } from "../vendor/preact-hooks.mjs";
 import htm from "../vendor/htm.mjs";
 import {
+  enterDemoSession,
   exchangeBootstrapCode,
   loadSession,
   logoutSession,
@@ -39,7 +40,7 @@ function useSignalValue(sig) {
   return val;
 }
 
-function LoginPanel() {
+function LoginPanel({ demoAvailable }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -57,32 +58,64 @@ function LoginPanel() {
     }
   }
 
+  async function onEnterDemo() {
+    setBusy(true);
+    try {
+      await enterDemoSession();
+      pushToast("Entered Web Studio Demo Mode");
+    } catch (err) {
+      pushToast(err.message || "Demo sign-in failed", true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return html`
     <main class="studio-main">
       <form class="card stack login-card" onSubmit=${onSubmit}>
         <div class="row">
           <span class="studio-logo-dot">TI</span>
-          <h1 class="studio-title">Web Studio Sign-In</h1>
+          <h1 class="studio-title">
+            ${demoAvailable ? "Web Studio Demo" : "Web Studio Sign-In"}
+          </h1>
         </div>
-        <p class="muted">
-          Run <code class="mono">threads-instagram-mcp studio open</code> to mint a
-          single-use 60-second loopback bootstrap code, then paste it below.
-        </p>
-        <div class="field">
-          <label for="bootstrap-code">One-Time Bootstrap Code</label>
-          <input
-            id="bootstrap-code"
-            class="input mono"
-            type="password"
-            autocomplete="one-time-code"
-            placeholder="Paste 60s bootstrap code"
-            value=${code}
-            onInput=${(e) => setCode(e.target.value)}
-          />
-        </div>
-        <button type="submit" class="btn btn-primary" disabled=${busy}>
-          ${busy ? "Signing in…" : "Sign In"}
-        </button>
+        ${demoAvailable
+          ? html`
+              <p class="muted">
+                Local synthetic sandbox active — zero credentials or Meta API
+                calls required.
+              </p>
+              <button
+                type="button"
+                class="btn btn-primary"
+                disabled=${busy}
+                onClick=${onEnterDemo}
+              >
+                ${busy ? "Opening Demo…" : "Enter Demo Studio"}
+              </button>
+            `
+          : html`
+              <p class="muted">
+                Run <code class="mono">threads-instagram-mcp studio open</code>
+                to mint a single-use 60-second loopback bootstrap code, then
+                paste it below.
+              </p>
+              <div class="field">
+                <label for="bootstrap-code">One-Time Bootstrap Code</label>
+                <input
+                  id="bootstrap-code"
+                  class="input mono"
+                  type="password"
+                  autocomplete="one-time-code"
+                  placeholder="Paste 60s bootstrap code"
+                  value=${code}
+                  onInput=${(e) => setCode(e.target.value)}
+                />
+              </div>
+              <button type="submit" class="btn btn-primary" disabled=${busy}>
+                ${busy ? "Signing in…" : "Sign In"}
+              </button>
+            `}
       </form>
     </main>
   `;
@@ -96,10 +129,10 @@ function StudioApp() {
   const [tab, setTab] = useState("calendar");
   const [refreshToken, setRefreshToken] = useState(0);
   const [focusOpID, setFocusOpID] = useState("");
+  const [focusScheduleAt, setFocusScheduleAt] = useState("");
 
   useEffect(() => {
-    initStudioTheme();
-    loadSession();
+    loadSession({ autoDemo: true });
   }, []);
 
   useEffect(() => {
@@ -108,7 +141,8 @@ function StudioApp() {
       return;
     }
     connectSSE();
-    const unsub = onStudioEvent(() => {
+    const unsub = onStudioEvent((ev) => {
+      if (ev?.type === "heartbeat") return;
       setRefreshToken((n) => n + 1);
     });
     return () => {
@@ -117,14 +151,21 @@ function StudioApp() {
     };
   }, [sess.authenticated]);
 
-  function openApproval(opID) {
+  function openApproval(opID, scheduleAt = "") {
     setFocusOpID(opID);
+    setFocusScheduleAt(scheduleAt || "");
     setTab("approvals");
   }
 
   const crmFlowsEnabled = Boolean(sess.features?.crm_flows);
   const demoMode = Boolean(sess.features?.demo_mode);
   const visibleTabs = crmFlowsEnabled ? [...BASE_TABS, ...CRM_TABS] : BASE_TABS;
+
+  useEffect(() => {
+    if (!crmFlowsEnabled && (tab === "flows" || tab === "leads")) {
+      setTab("calendar");
+    }
+  }, [crmFlowsEnabled, tab]);
 
   return html`
     <div class="studio-shell">
@@ -173,13 +214,20 @@ function StudioApp() {
                 ${sess.dry_run
                   ? html`<span class="badge badge-write">DRY-RUN</span>`
                   : null}
-                <span class="mono muted">${sess.principal_id}</span>
+                <span class="mono muted studio-principal" title=${sess.principal_id}>${sess.principal_id}</span>
               `
             : null}
           <${ThemeToggleButton} />
           ${sess.authenticated
             ? html`
-                <button type="button" class="btn" onClick=${logoutSession}>
+                <button
+                  type="button"
+                  class="btn"
+                  onClick=${() => {
+                    disconnectSSE();
+                    logoutSession();
+                  }}
+                >
                   Sign Out
                 </button>
               `
@@ -190,7 +238,7 @@ function StudioApp() {
       ${!sess.loaded
         ? html`<main class="studio-main"><div class="card muted">Initializing Web Studio…</div></main>`
         : !sess.authenticated
-        ? html`<${LoginPanel} />`
+        ? html`<${LoginPanel} demoAvailable=${sess.demo_mode_available} />`
         : html`
             <main class="studio-main">
               ${sess.readonly
@@ -216,7 +264,11 @@ function StudioApp() {
                 ? html`<${ApprovalsView}
                     refreshToken=${refreshToken}
                     focusOpID=${focusOpID}
-                    onClearFocus=${() => setFocusOpID("")}
+                    focusScheduleAt=${focusScheduleAt}
+                    onClearFocus=${() => {
+                      setFocusOpID("");
+                      setFocusScheduleAt("");
+                    }}
                   />`
                 : null}
               ${tab === "drafts"

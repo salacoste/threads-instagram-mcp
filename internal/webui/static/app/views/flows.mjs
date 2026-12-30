@@ -12,7 +12,7 @@ const NODE_TYPES = [
   { type: "quick_reply_wait", label: "Quick Reply" },
   { type: "capture_email", label: "Capture Email" },
   { type: "tag", label: "Tag Contact" },
-  { type: "delay_in_window", label: "Delay (<=23h)" },
+  { type: "delay_in_window", label: "Delay (≤23h)" },
   { type: "webhook_emit", label: "Webhook Emit" },
   { type: "handoff_human", label: "Handoff Human" },
 ];
@@ -21,13 +21,14 @@ function defaultNode(type, idx) {
   const id = `n${idx}`;
   switch (type) {
     case "send":
-      return { id, type, text: "Thanks for commenting! Tap below to get the guide.", next_node_id: "" };
+      return { id, type, text: "Thanks for commenting! Reply here to unlock the guide.", next_node_id: "" };
     case "quick_reply_wait":
       return {
         id,
         type,
-        prompt: "Ready for the link?",
-        branches: [{ title: "Yes, send it!", payload: "yes", next_node_id: "" }],
+        text: "Ready for the link?",
+        max_retries: 2,
+        buttons: [{ title: "Yes, send it!", payload: "tim_qr:yes", next_node_id: "" }],
         fallback_node_id: "",
       };
     case "capture_email":
@@ -35,20 +36,61 @@ function defaultNode(type, idx) {
         id,
         type,
         prompt: "Reply with your best email address.",
-        consent_notice: "By replying with your email, you consent to receive this resource and updates.",
+        consent_notice: "By replying with your email, you consent to receive this resource and updates. Reply STOP to opt out anytime.",
+        save_var: "lead_email",
+        max_retries: 2,
         next_node_id: "",
         fallback_node_id: "",
       };
     case "tag":
-      return { id, type, action: "add", tag: "guide-lead", next_node_id: "" };
+      return { id, type, action: "add", tags: ["guide-lead"], next_node_id: "" };
     case "delay_in_window":
-      return { id, type, delay_minutes: 15, next_node_id: "" };
+      return { id, type, delay_seconds: 900, next_node_id: "" };
     case "webhook_emit":
-      return { id, type, url: "https://hooks.example.com/crm", preset: "n8n", secret_vault_key: "", next_node_id: "" };
+      return { id, type, url: "https://hooks.example.com/crm", preset: "generic", secret_vault_key: "", next_node_id: "" };
     case "handoff_human":
-      return { id, type, note: "Needs creator follow-up" };
+      return { id, type, reason: "needs_human_followup", message: "Your conversation has been routed to our team." };
     default:
       return { id, type: "send", text: "", next_node_id: "" };
+  }
+}
+
+function formatDelayLabel(secs) {
+  const n = Number(secs) || 0;
+  if (n <= 0) return "0s";
+  const hrs = Math.floor(n / 3600);
+  const mins = Math.floor((n % 3600) / 60);
+  const rem = n % 60;
+  const parts = [];
+  if (hrs > 0) parts.push(`${hrs}h`);
+  if (mins > 0) parts.push(`${mins}m`);
+  if (rem > 0 || parts.length === 0) parts.push(`${rem}s`);
+  return parts.join(" ");
+}
+
+function nodeSummary(n) {
+  if (!n) return "Configure node";
+  switch (n.type) {
+    case "send":
+      return n.text || "Configure message";
+    case "quick_reply_wait":
+      return n.text || n.prompt || "Configure quick replies";
+    case "capture_email":
+      return n.prompt || "Configure email prompt";
+    case "tag": {
+      const list = Array.isArray(n.tags) && n.tags.length > 0 ? n.tags : n.tag ? [n.tag] : [];
+      return list.length > 0 ? `${n.action || "add"}: ${list.join(", ")}` : "Configure tags";
+    }
+    case "delay_in_window": {
+      const secs = Number(n.delay_seconds) || (Number(n.delay_minutes) ? Number(n.delay_minutes) * 60 : 0);
+      return secs > 0 ? `${formatDelayLabel(secs)} (${secs}s) delay` : "Configure delay";
+    }
+    case "webhook_emit":
+      return n.url || "Configure webhook URL";
+    case "handoff_human":
+      return n.message || n.reason || n.note || "Handoff to human inbox";
+    default:
+      return n.text || n.prompt || n.url || "Configure node";
   }
 }
 
@@ -57,11 +99,13 @@ const EMPTY_FLOW = {
   account_id: "",
   name: "",
   trigger_kind: "comment_keyword",
+  trigger_config: { keywords: ["GUIDE"] },
   keywords: "GUIDE",
   hourly_cap: 200,
   enabled: false,
   current_version: 0,
   entry_node_id: "n1",
+  pending_op_id: "",
   nodes: [defaultNode("send", 1)],
 };
 
@@ -107,7 +151,7 @@ export function FlowsView({ refreshToken }) {
   const [drawer, setDrawer] = useState(""); // "" | "simulate" | "sessions"
   const [simEvents, setSimEvents] = useState([
     { kind: "comment", text: "GUIDE", payload: "" },
-    { kind: "quick_reply", text: "", payload: "yes" },
+    { kind: "quick_reply", text: "", payload: "tim_qr:followed" },
     { kind: "dm", text: "creator@example.com", payload: "" },
   ]);
   const [simResult, setSimResult] = useState(null);
@@ -116,6 +160,7 @@ export function FlowsView({ refreshToken }) {
   const [toggleModal, setToggleModal] = useState(false);
   const [deleteModal, setDeleteModal] = useState(false);
   const [deletePhrase, setDeletePhrase] = useState("");
+  const [tagDraftByNode, setTagDraftByNode] = useState({});
 
   const readonly = Boolean(sessionState.value.readonly);
 
@@ -141,23 +186,42 @@ export function FlowsView({ refreshToken }) {
     return () => clearInterval(t);
   }, [drawer]);
 
+  useEffect(() => {
+    if (!drawer && !toggleModal && !deleteModal) return;
+    const onKeyDown = (e) => {
+      if (e.key !== "Escape") return;
+      if (deleteModal) {
+        setDeleteModal(false);
+      } else if (toggleModal) {
+        setToggleModal(false);
+      } else if (drawer) {
+        setDrawer("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawer, toggleModal, deleteModal]);
+
   function selectFlow(fl) {
     const dag = fl.dag && typeof fl.dag === "object" ? fl.dag : { nodes: [] };
     const nodes = Array.isArray(dag.nodes) && dag.nodes.length > 0 ? dag.nodes : [defaultNode("send", 1)];
-    const trig = fl.trigger_config && typeof fl.trigger_config === "object" ? fl.trigger_config : {};
+    const trig = fl.trigger_config && typeof fl.trigger_config === "object" ? { ...fl.trigger_config } : {};
     setForm({
       id: fl.id,
       account_id: fl.account_id || "",
       name: fl.name || "",
       trigger_kind: fl.trigger_kind || "comment_keyword",
+      trigger_config: trig,
       keywords: Array.isArray(trig.keywords) ? trig.keywords.join(", ") : "",
       hourly_cap: fl.hourly_cap || 200,
       enabled: Boolean(fl.enabled),
       current_version: fl.current_version || 1,
       entry_node_id: fl.entry_node_id || nodes[0].id,
+      pending_op_id: fl.pending_op_id || "",
       nodes,
     });
     setSelectedNodeID(nodes[0].id);
+    setTagDraftByNode({});
     setValidation(null);
     setSimResult(null);
   }
@@ -165,22 +229,24 @@ export function FlowsView({ refreshToken }) {
   function applyTemplate(tpl) {
     if (!tpl) return;
     const nodes = JSON.parse(JSON.stringify(tpl.dag?.nodes || []));
-    const kw = Array.isArray(tpl.trigger_config?.keywords)
-      ? tpl.trigger_config.keywords.join(", ")
-      : "";
+    const trig = tpl.trigger_config ? JSON.parse(JSON.stringify(tpl.trigger_config)) : {};
+    const kw = Array.isArray(trig.keywords) ? trig.keywords.join(", ") : "";
     setForm({
       id: "",
       account_id: form.account_id || "",
       name: tpl.title || "Flow Template",
       trigger_kind: tpl.trigger_kind || "comment_keyword",
+      trigger_config: trig,
       keywords: kw,
       hourly_cap: tpl.hourly_cap || 200,
       enabled: false,
       current_version: 0,
       entry_node_id: tpl.entry_node_id || nodes[0]?.id || "n_entry",
+      pending_op_id: "",
       nodes: nodes.length > 0 ? nodes : [defaultNode("send", 1)],
     });
     setSelectedNodeID(tpl.entry_node_id || nodes[0]?.id || "n_entry");
+    setTagDraftByNode({});
     setValidation(null);
     setSimResult(null);
     pushToast(`Loaded template: ${tpl.title}`);
@@ -188,15 +254,20 @@ export function FlowsView({ refreshToken }) {
 
   function buildPayload() {
     const keywords = form.keywords.split(",").map((s) => s.trim()).filter(Boolean);
-    return {
+    const trigger_config = { ...(form.trigger_config || {}), keywords };
+    const payload = {
       account_id: form.account_id.trim(),
       name: form.name.trim(),
       trigger_kind: form.trigger_kind,
-      trigger_config: { keywords },
+      trigger_config,
       hourly_cap: Number(form.hourly_cap) || 200,
       entry_node_id: form.entry_node_id || (form.nodes[0]?.id || ""),
       dag: { nodes: form.nodes },
     };
+    if (form.pending_op_id) {
+      payload.pending_op_id = form.pending_op_id;
+    }
+    return payload;
   }
 
   async function handleSave(e) {
@@ -526,11 +597,11 @@ export function FlowsView({ refreshToken }) {
 
           <div class="crm-canvas-grid">
             <div class="crm-canvas-wrap">
-              <svg class="crm-svg-edges" viewBox=${`0 0 80 ${svgHeight}`} aria-hidden="true">
+              <svg class="crm-svg-edges" viewBox=${`0 0 64 ${svgHeight}`} aria-hidden="true">
                 ${edges.map((ed, i) => {
                   const y1 = ed.fromIdx * 76 + 34;
                   const y2 = ed.toIdx * 76 + 34;
-                  const cx = ed.toIdx > ed.fromIdx ? 58 : 18;
+                  const cx = ed.toIdx > ed.fromIdx ? 52 : 16;
                   return html`<path
                     key=${`e-${i}`}
                     class="crm-edge-path"
@@ -567,9 +638,7 @@ export function FlowsView({ refreshToken }) {
                           Remove
                         </button>
                       </div>
-                      <div class="muted crm-node-summary">
-                        ${n.text || n.prompt || n.tag || n.url || n.note || (n.delay_minutes ? `${n.delay_minutes}m delay` : "Configure node")}
-                      </div>
+                      <div class="muted crm-node-summary">${nodeSummary(n)}</div>
                     </div>
                   `
                 )}
@@ -595,63 +664,93 @@ export function FlowsView({ refreshToken }) {
                       : null}
 
                     ${selectedNode.type === "quick_reply_wait"
-                      ? html`
-                          <div class="field">
-                            <label>Prompt</label>
-                            <input
-                              class="input"
-                              type="text"
-                              value=${selectedNode.prompt || ""}
-                              onInput=${(e) => updateNode(selectedNode.id, { prompt: e.target.value })}
-                            />
-                          </div>
-                          <div class="stack">
-                            <div class="row-between">
-                              <label class="muted">Quick Reply Buttons (max 13, <= 20 chars)</label>
-                              <button
-                                type="button"
-                                class="btn"
-                                disabled=${(selectedNode.branches || []).length >= 13}
-                                onClick=${() =>
-                                  updateNode(selectedNode.id, {
-                                    branches: [
-                                      ...(selectedNode.branches || []),
-                                      { title: "Option", payload: `opt_${(selectedNode.branches || []).length + 1}`, next_node_id: "" },
-                                    ],
-                                  })}
-                              >
-                                + Button
-                              </button>
+                      ? (() => {
+                          const buttons = Array.isArray(selectedNode.buttons)
+                            ? selectedNode.buttons
+                            : Array.isArray(selectedNode.branches)
+                            ? selectedNode.branches
+                            : [];
+                          const setButtons = (nextButtons) =>
+                            updateNode(selectedNode.id, { buttons: nextButtons, branches: undefined });
+                          return html`
+                            <div class="field">
+                              <label>Message Text</label>
+                              <textarea
+                                class="textarea"
+                                value=${selectedNode.text ?? selectedNode.prompt ?? ""}
+                                onInput=${(e) =>
+                                  updateNode(selectedNode.id, { text: e.target.value, prompt: undefined })}
+                              ></textarea>
                             </div>
-                            ${(selectedNode.branches || []).map(
-                              (b, bi) => html`
-                                <div key=${`b-${bi}`} class="row">
-                                  <input
-                                    class="input"
-                                    maxLength="20"
-                                    placeholder="Title (<=20)"
-                                    value=${b.title || ""}
-                                    onInput=${(e) => {
-                                      const next = [...(selectedNode.branches || [])];
-                                      next[bi] = { ...b, title: e.target.value };
-                                      updateNode(selectedNode.id, { branches: next });
-                                    }}
-                                  />
-                                  <input
-                                    class="input mono"
-                                    placeholder="next_node_id"
-                                    value=${b.next_node_id || ""}
-                                    onInput=${(e) => {
-                                      const next = [...(selectedNode.branches || [])];
-                                      next[bi] = { ...b, next_node_id: e.target.value };
-                                      updateNode(selectedNode.id, { branches: next });
-                                    }}
-                                  />
-                                </div>
-                              `
-                            )}
-                          </div>
-                        `
+                            <div class="stack">
+                              <div class="row-between">
+                                <label class="muted">Quick Reply Buttons (1..13, title ≤ 20 chars, payload tim_qr:*)</label>
+                                <button
+                                  type="button"
+                                  class="btn"
+                                  disabled=${readonly || buttons.length >= 13}
+                                  onClick=${() =>
+                                    setButtons([
+                                      ...buttons,
+                                      {
+                                        title: "Option",
+                                        payload: `tim_qr:opt_${buttons.length + 1}`,
+                                        next_node_id: "",
+                                      },
+                                    ])}
+                                >
+                                  + Button
+                                </button>
+                              </div>
+                              ${buttons.map(
+                                (b, bi) => html`
+                                  <div key=${`b-${bi}`} class="row">
+                                    <input
+                                      class="input"
+                                      maxLength="20"
+                                      placeholder="Title (≤20)"
+                                      value=${b.title || ""}
+                                      onInput=${(e) => {
+                                        const next = [...buttons];
+                                        next[bi] = { ...b, title: e.target.value };
+                                        setButtons(next);
+                                      }}
+                                    />
+                                    <input
+                                      class="input mono"
+                                      placeholder="tim_qr:payload"
+                                      value=${b.payload || ""}
+                                      onInput=${(e) => {
+                                        const next = [...buttons];
+                                        next[bi] = { ...b, payload: e.target.value };
+                                        setButtons(next);
+                                      }}
+                                    />
+                                    <input
+                                      class="input mono"
+                                      placeholder="next_node_id"
+                                      value=${b.next_node_id || ""}
+                                      onInput=${(e) => {
+                                        const next = [...buttons];
+                                        next[bi] = { ...b, next_node_id: e.target.value };
+                                        setButtons(next);
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      class="btn"
+                                      disabled=${readonly || buttons.length <= 1}
+                                      aria-label=${`Remove button ${b.title || bi + 1}`}
+                                      onClick=${() => setButtons(buttons.filter((_, idx) => idx !== bi))}
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
+                                `
+                              )}
+                            </div>
+                          `;
+                        })()
                       : null}
 
                     ${selectedNode.type === "capture_email"
@@ -677,46 +776,78 @@ export function FlowsView({ refreshToken }) {
                       : null}
 
                     ${selectedNode.type === "tag"
-                      ? html`
-                          <div class="row">
-                            <div class="field">
-                              <label>Action</label>
-                              <select
-                                class="select"
-                                value=${selectedNode.action || "add"}
-                                onChange=${(e) => updateNode(selectedNode.id, { action: e.target.value })}
-                              >
-                                <option value="add">add</option>
-                                <option value="remove">remove</option>
-                              </select>
+                      ? (() => {
+                          const existingTags = Array.isArray(selectedNode.tags)
+                            ? selectedNode.tags
+                            : selectedNode.tag
+                            ? [selectedNode.tag]
+                            : [];
+                          const rawTags =
+                            selectedNode.id in tagDraftByNode
+                              ? tagDraftByNode[selectedNode.id]
+                              : existingTags.join(", ");
+                          return html`
+                            <div class="row">
+                              <div class="field">
+                                <label>Action</label>
+                                <select
+                                  class="select"
+                                  value=${selectedNode.action || "add"}
+                                  onChange=${(e) => updateNode(selectedNode.id, { action: e.target.value })}
+                                >
+                                  <option value="add">add</option>
+                                  <option value="remove">remove</option>
+                                </select>
+                              </div>
+                              <div class="field">
+                                <label>Tags (comma-separated)</label>
+                                <input
+                                  class="input"
+                                  type="text"
+                                  placeholder="lead_magnet, email_captured"
+                                  value=${rawTags}
+                                  onInput=${(e) => {
+                                    const raw = e.target.value;
+                                    setTagDraftByNode({ ...tagDraftByNode, [selectedNode.id]: raw });
+                                    const tags = raw
+                                      .split(",")
+                                      .map((s) => s.trim())
+                                      .filter(Boolean);
+                                    updateNode(selectedNode.id, { tags, tag: undefined });
+                                  }}
+                                />
+                              </div>
                             </div>
-                            <div class="field">
-                              <label>Tag</label>
-                              <input
-                                class="input"
-                                type="text"
-                                value=${selectedNode.tag || ""}
-                                onInput=${(e) => updateNode(selectedNode.id, { tag: e.target.value })}
-                              />
-                            </div>
-                          </div>
-                        `
+                          `;
+                        })()
                       : null}
 
                     ${selectedNode.type === "delay_in_window"
-                      ? html`
-                          <div class="field">
-                            <label>Delay Minutes (1..1380, max 23h)</label>
-                            <input
-                              class="input"
-                              type="number"
-                              min="1"
-                              max="1380"
-                              value=${selectedNode.delay_minutes || 15}
-                              onInput=${(e) => updateNode(selectedNode.id, { delay_minutes: Number(e.target.value) })}
-                            />
-                          </div>
-                        `
+                      ? (() => {
+                          const delaySeconds =
+                            selectedNode.delay_seconds !== undefined
+                              ? Number(selectedNode.delay_seconds)
+                              : Number(selectedNode.delay_minutes)
+                              ? Number(selectedNode.delay_minutes) * 60
+                              : 900;
+                          return html`
+                            <div class="field">
+                              <label>Delay Seconds (1..82800, max 23h — ${formatDelayLabel(delaySeconds)})</label>
+                              <input
+                                class="input"
+                                type="number"
+                                min="1"
+                                max="82800"
+                                step="1"
+                                value=${delaySeconds}
+                                onInput=${(e) => {
+                                  const parsed = Math.max(1, Math.min(82800, Math.round(Number(e.target.value) || 0)));
+                                  updateNode(selectedNode.id, { delay_seconds: parsed, delay_minutes: undefined });
+                                }}
+                              />
+                            </div>
+                          `;
+                        })()
                       : null}
 
                     ${selectedNode.type === "webhook_emit"
@@ -736,14 +867,14 @@ export function FlowsView({ refreshToken }) {
                               <label>Payload Preset</label>
                               <select
                                 class="select"
-                                value=${selectedNode.preset || "custom"}
+                                value=${selectedNode.preset || "generic"}
                                 onChange=${(e) => updateNode(selectedNode.id, { preset: e.target.value })}
                               >
-                                <option value="custom">Custom</option>
+                                <option value="generic">Generic</option>
                                 <option value="n8n">n8n</option>
                                 <option value="make">Make</option>
                                 <option value="hubspot">HubSpot</option>
-                                <option value="sheets">Google Sheets</option>
+                                <option value="google_sheets">Google Sheets</option>
                               </select>
                             </div>
                             <div class="field">
@@ -762,13 +893,24 @@ export function FlowsView({ refreshToken }) {
                     ${selectedNode.type === "handoff_human"
                       ? html`
                           <div class="field">
-                            <label>Inbox Alert Note (Terminal Node)</label>
+                            <label>Handoff Reason (Terminal Node)</label>
                             <input
                               class="input"
                               type="text"
-                              value=${selectedNode.note || ""}
-                              onInput=${(e) => updateNode(selectedNode.id, { note: e.target.value })}
+                              placeholder="vip_high_ticket_intake"
+                              value=${selectedNode.reason ?? selectedNode.note ?? ""}
+                              onInput=${(e) =>
+                                updateNode(selectedNode.id, { reason: e.target.value, note: undefined })}
                             />
+                          </div>
+                          <div class="field">
+                            <label>Handoff Message (Sent to Contact)</label>
+                            <textarea
+                              class="textarea"
+                              placeholder="Thanks! Your conversation has been routed to our team."
+                              value=${selectedNode.message || ""}
+                              onInput=${(e) => updateNode(selectedNode.id, { message: e.target.value })}
+                            ></textarea>
                           </div>
                         `
                       : null}
@@ -816,7 +958,7 @@ export function FlowsView({ refreshToken }) {
 
       ${drawer === "simulate"
         ? html`
-            <div class="crm-drawer card stack">
+            <div class="crm-drawer card stack" role="dialog" aria-modal="true" aria-label="Dry-Run Simulator">
               <div class="row-between">
                 <strong>Dry-Run Simulator (0 Meta / 0 HTTP calls)</strong>
                 <button type="button" class="btn" onClick=${() => setDrawer("")}>Close</button>
@@ -849,6 +991,14 @@ export function FlowsView({ refreshToken }) {
                           setSimEvents(next);
                         }}
                       />
+                      <button
+                        type="button"
+                        class="btn"
+                        aria-label=${`Remove event ${i + 1}`}
+                        onClick=${() => setSimEvents(simEvents.filter((_, idx) => idx !== i))}
+                      >
+                        Remove
+                      </button>
                     </div>
                   `
                 )}
@@ -910,7 +1060,7 @@ export function FlowsView({ refreshToken }) {
 
       ${drawer === "sessions"
         ? html`
-            <div class="crm-drawer card stack">
+            <div class="crm-drawer card stack" role="dialog" aria-modal="true" aria-label="Active and Recent Sessions">
               <div class="row-between">
                 <strong>Active & Recent Sessions (${sessions.length})</strong>
                 <div class="row">
@@ -950,8 +1100,13 @@ export function FlowsView({ refreshToken }) {
 
       ${toggleModal
         ? html`
-            <div class="modal-backdrop">
-              <div class="modal-card stack">
+            <div
+              class="modal-backdrop"
+              onClick=${(e) => {
+                if (e.target === e.currentTarget) setToggleModal(false);
+              }}
+            >
+              <div class="modal-card stack" role="dialog" aria-modal="true" aria-label="Toggle DM Flow">
                 <strong>${form.enabled ? "Disable Live DM Flow?" : "Enable Live DM Flow?"}</strong>
                 <p class="muted">
                   ${form.enabled
@@ -971,8 +1126,13 @@ export function FlowsView({ refreshToken }) {
 
       ${deleteModal
         ? html`
-            <div class="modal-backdrop">
-              <div class="modal-card stack">
+            <div
+              class="modal-backdrop"
+              onClick=${(e) => {
+                if (e.target === e.currentTarget) setDeleteModal(false);
+              }}
+            >
+              <div class="modal-card stack" role="dialog" aria-modal="true" aria-label="Delete DM Flow">
                 <strong>Delete DM Flow</strong>
                 <p class="muted">
                   Type <code class="mono">DELETE</code> to permanently delete flow <code class="mono">${form.id}</code> and cancel active sessions.

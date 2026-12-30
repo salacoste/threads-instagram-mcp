@@ -15,19 +15,34 @@ function GrowthChart({ series }) {
     </div>`;
   }
   const w = 640;
-  const hgt = 180;
-  const pad = 24;
+  const hgt = 190;
+  const padLeft = 56;
+  const padRight = 20;
+  const padTop = 18;
+  const padBottom = 28;
+  const plotW = w - padLeft - padRight;
+  const plotH = hgt - padTop - padBottom;
   const vals = series.map((p) => Number(p.followers || 0));
   const min = Math.min(...vals);
   const max = Math.max(...vals);
+  const mid = Math.round((min + max) / 2);
   const span = max - min || 1;
+  const gridRows = [
+    { y: padTop, label: max },
+    { y: padTop + plotH / 2, label: mid },
+    { y: padTop + plotH, label: min },
+  ];
   const pts = series
     .map((p, i) => {
-      const x = pad + (i / (series.length - 1)) * (w - pad * 2);
-      const y = hgt - pad - ((Number(p.followers || 0) - min) / span) * (hgt - pad * 2);
+      const x = padLeft + (i / (series.length - 1)) * plotW;
+      const y =
+        padTop + plotH - ((Number(p.followers || 0) - min) / span) * plotH;
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
+
+  const startDate = series[0]?.date || "";
+  const endDate = series[series.length - 1]?.date || "";
 
   return html`
     <svg
@@ -36,6 +51,48 @@ function GrowthChart({ series }) {
       role="img"
       aria-label="Followers growth trend"
     >
+      ${gridRows.map(
+        (row, idx) => html`
+          <g key=${`grid-${idx}`}>
+            <line
+              x1=${padLeft}
+              y1=${row.y}
+              x2=${w - padRight}
+              y2=${row.y}
+              stroke="var(--tk-color-border-default)"
+              stroke-width="1"
+              stroke-dasharray="3 3"
+            />
+            <text
+              x=${padLeft - 8}
+              y=${row.y + 4}
+              text-anchor="end"
+              font-size="11"
+              fill="var(--tk-color-text-secondary)"
+            >
+              ${row.label}
+            </text>
+          </g>
+        `
+      )}
+      <text
+        x=${padLeft}
+        y=${hgt - 6}
+        text-anchor="start"
+        font-size="11"
+        fill="var(--tk-color-text-secondary)"
+      >
+        ${startDate}
+      </text>
+      <text
+        x=${w - padRight}
+        y=${hgt - 6}
+        text-anchor="end"
+        font-size="11"
+        fill="var(--tk-color-text-secondary)"
+      >
+        ${endDate}
+      </text>
       <polyline
         fill="none"
         stroke="currentColor"
@@ -43,8 +100,9 @@ function GrowthChart({ series }) {
         points=${pts}
       />
       ${series.map((p, i) => {
-        const x = pad + (i / (series.length - 1)) * (w - pad * 2);
-        const y = hgt - pad - ((Number(p.followers || 0) - min) / span) * (hgt - pad * 2);
+        const x = padLeft + (i / (series.length - 1)) * plotW;
+        const y =
+          padTop + plotH - ((Number(p.followers || 0) - min) / span) * plotH;
         return html`<circle key=${i} cx=${x} cy=${y} r="3.5" fill="currentColor">
           <title>${`${p.date}: ${p.followers} followers`}</title>
         </circle>`;
@@ -61,26 +119,51 @@ function heatClass(score) {
   return "heat-0";
 }
 
+function accountOptionKey(acct) {
+  return `${acct.account_id || ""}|${acct.platform || ""}`;
+}
+
 export function AnalyticsView({ refreshToken }) {
   const [days, setDays] = useState(30);
+  const [accounts, setAccounts] = useState([]);
+  const [selectedAccountKey, setSelectedAccountKey] = useState("");
   const [growth, setGrowth] = useState(null);
   const [bestTime, setBestTime] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
-  const readonly = Boolean(sessionState.value.readonly);
+  const sess = sessionState.value;
+  const readonly = Boolean(sess.readonly);
+  const pdfEnabled = Boolean(sess.features?.pdf);
 
   async function loadAnalytics() {
     setLoading(true);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const growthParams = new URLSearchParams({ days: String(days) });
+      const btParams = new URLSearchParams({ timezone: tz });
+      if (selectedAccountKey) {
+        const [acctID, plat] = selectedAccountKey.split("|");
+        if (acctID) {
+          growthParams.set("account", acctID);
+          btParams.set("account", acctID);
+        }
+        if (plat) {
+          growthParams.set("platform", plat);
+          btParams.set("platform", plat);
+        }
+      }
       const [g, bt] = await Promise.all([
-        apiFetch(`/api/v1/analytics/growth?days=${days}`),
-        apiFetch(
-          `/api/v1/analytics/best-time?timezone=${encodeURIComponent(tz)}`
-        ),
+        apiFetch(`/api/v1/analytics/growth?${growthParams.toString()}`),
+        apiFetch(`/api/v1/analytics/best-time?${btParams.toString()}`),
       ]);
       setGrowth(g);
       setBestTime(bt);
+      if (Array.isArray(g?.accounts)) {
+        if (!selectedAccountKey || g.accounts.length > accounts.length) {
+          setAccounts(g.accounts);
+        }
+      }
     } catch (err) {
       pushToast(err.message || "Failed to load analytics", true);
     } finally {
@@ -90,31 +173,94 @@ export function AnalyticsView({ refreshToken }) {
 
   useEffect(() => {
     loadAnalytics();
-  }, [days, refreshToken]);
+  }, [days, selectedAccountKey, refreshToken]);
 
   async function handleSnapshot() {
     if (readonly) return;
     try {
-      await apiFetch("/api/v1/analytics/snapshot", { method: "POST", body: {} });
+      const body = {};
+      if (selectedAccountKey) {
+        const [acctID, plat] = selectedAccountKey.split("|");
+        if (acctID) body.account = acctID;
+        if (plat) body.platform = plat;
+      }
+      await apiFetch("/api/v1/analytics/snapshot", { method: "POST", body });
       pushToast("Analytics snapshot queued");
     } catch (err) {
       pushToast(err.message || "Snapshot request failed", true);
     }
   }
 
-  function handleDownloadPDF() {
-    window.location.assign("/api/v1/analytics/media-kit?format=pdf");
+  async function handleDownloadPDF() {
+    if (!pdfEnabled || downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const res = await fetch("/api/v1/analytics/media-kit?format=pdf", {
+        credentials: "same-origin",
+        headers: { Accept: "application/pdf, application/json" },
+      });
+      if (!res.ok) {
+        let msg = `PDF export failed (${res.status})`;
+        const text = await res.text().catch(() => "");
+        if (text) {
+          try {
+            const parsed = JSON.parse(text);
+            msg = parsed.message || parsed.error || msg;
+          } catch {
+            // keep default error message
+          }
+        }
+        pushToast(msg, true);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "media-kit.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      pushToast(err.message || "PDF export failed", true);
+    } finally {
+      setDownloadingPdf(false);
+    }
   }
 
   const report = growth?.report || {};
   const series = growth?.series || [];
   const grid = bestTime?.heatmap || [];
+  const activeAccountKey =
+    selectedAccountKey ||
+    (accounts.length > 0 ? accountOptionKey(accounts[0]) : "");
 
   return html`
     <section class="stack">
       <div class="card row-between">
         <div class="row">
           <strong>Creator Analytics</strong>
+          ${accounts.length > 1
+            ? html`
+                <select
+                  class="select"
+                  aria-label="Analytics account"
+                  value=${activeAccountKey}
+                  onChange=${(e) => setSelectedAccountKey(e.target.value)}
+                >
+                  ${accounts.map((a) => {
+                    const key = accountOptionKey(a);
+                    const label = a.handle
+                      ? `@${a.handle} (${a.platform})`
+                      : `${a.account_id} (${a.platform})`;
+                    return html`<option key=${key} value=${key}>
+                      ${label}
+                    </option>`;
+                  })}
+                </select>
+              `
+            : null}
           <select
             class="select"
             aria-label="Analytics window"
@@ -138,9 +284,13 @@ export function AnalyticsView({ refreshToken }) {
           <button
             type="button"
             class="btn btn-primary"
+            disabled=${!pdfEnabled || downloadingPdf}
+            title=${pdfEnabled
+              ? "Download PDF Media Kit"
+              : "PDF media kit renderer is not enabled"}
             onClick=${handleDownloadPDF}
           >
-            Download PDF Media Kit
+            ${downloadingPdf ? "Generating PDF…" : "Download PDF Media Kit"}
           </button>
         </div>
       </div>
@@ -189,25 +339,27 @@ export function AnalyticsView({ refreshToken }) {
                   Timezone: ${bestTime?.report?.timezone || "UTC"} (${bestTime?.report?.total_posts_analyzed || 0} posts)
                 </span>
               </div>
-              <div class="heatmap-grid" aria-label="Best time heatmap">
-                <span></span>
-                ${Array.from({ length: 24 }, (_, hr) =>
-                  html`<span key=${hr} class="muted">${hr % 6 === 0 ? hr : ""}</span>`
-                )}
-                ${DAYS.map((dayName, dIdx) => {
-                  const row = Array.isArray(grid[dIdx]) ? grid[dIdx] : [];
-                  return html`
-                    <span key=${`lbl-${dIdx}`} class="muted">${dayName}</span>
-                    ${Array.from({ length: 24 }, (_, hr) => {
-                      const val = Number(row[hr] || 0);
-                      return html`<div
-                        key=${`c-${dIdx}-${hr}`}
-                        class=${`heatmap-cell ${heatClass(val)}`}
-                        title=${`${dayName} ${String(hr).padStart(2, "0")}:00 — score ${(val * 100).toFixed(0)}%`}
-                      ></div>`;
-                    })}
-                  `;
-                })}
+              <div class="table-wrap">
+                <div class="heatmap-grid" aria-label="Best time heatmap">
+                  <span></span>
+                  ${Array.from({ length: 24 }, (_, hr) =>
+                    html`<span key=${hr} class="muted">${hr % 6 === 0 ? hr : ""}</span>`
+                  )}
+                  ${DAYS.map((dayName, dIdx) => {
+                    const row = Array.isArray(grid[dIdx]) ? grid[dIdx] : [];
+                    return html`
+                      <span key=${`lbl-${dIdx}`} class="muted">${dayName}</span>
+                      ${Array.from({ length: 24 }, (_, hr) => {
+                        const val = Number(row[hr] || 0);
+                        return html`<div
+                          key=${`c-${dIdx}-${hr}`}
+                          class=${`heatmap-cell ${heatClass(val)}`}
+                          title=${`${dayName} ${String(hr).padStart(2, "0")}:00 — score ${(val * 100).toFixed(0)}%`}
+                        ></div>`;
+                      })}
+                    `;
+                  })}
+                </div>
               </div>
             </div>
 
@@ -221,42 +373,44 @@ export function AnalyticsView({ refreshToken }) {
               ${(report.top_posts || []).length === 0
                 ? html`<div class="muted">No ranked posts in this period yet.</div>`
                 : html`
-                    <table class="data-table">
-                      <thead>
-                        <tr>
-                          <th>Format</th>
-                          <th>Views/Reach</th>
-                          <th>Interactions</th>
-                          <th>Eng. Rate</th>
-                          <th>Caption</th>
-                          <th>Link</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        ${(report.top_posts || []).map((p) => {
-                          const href = safeHref(p.permalink);
-                          return html`
-                            <tr key=${p.id}>
-                              <td><span class="badge badge-local">${p.format}</span></td>
-                              <td>${p.views_or_reach}</td>
-                              <td>${p.interactions}</td>
-                              <td>${((p.engagement_rate || 0) * 100).toFixed(2)}%</td>
-                              <td>${p.caption || ""}</td>
-                              <td>
-                                ${href
-                                  ? html`<a
-                                      href=${href}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      >Open</a
-                                    >`
-                                  : html`<span class="muted">—</span>`}
-                              </td>
-                            </tr>
-                          `;
-                        })}
-                      </tbody>
-                    </table>
+                    <div class="table-wrap">
+                      <table class="data-table">
+                        <thead>
+                          <tr>
+                            <th>Format</th>
+                            <th>Views/Reach</th>
+                            <th>Interactions</th>
+                            <th>Eng. Rate</th>
+                            <th>Caption</th>
+                            <th>Link</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          ${(report.top_posts || []).map((p) => {
+                            const href = safeHref(p.permalink);
+                            return html`
+                              <tr key=${p.id}>
+                                <td><span class="badge badge-local">${p.format}</span></td>
+                                <td>${p.views_or_reach}</td>
+                                <td>${p.interactions}</td>
+                                <td>${((p.engagement_rate || 0) * 100).toFixed(2)}%</td>
+                                <td data-untrusted="meta">${p.caption || ""}</td>
+                                <td>
+                                  ${href
+                                    ? html`<a
+                                        href=${href}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        >Open</a
+                                      >`
+                                    : html`<span class="muted">—</span>`}
+                                </td>
+                              </tr>
+                            `;
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   `}
             </div>
           `}

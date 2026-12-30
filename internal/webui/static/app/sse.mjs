@@ -46,10 +46,16 @@ export function connectSSE() {
   };
 
   for (const evType of [
-    "op.updated",
+    "operation.updated",
     "draft.updated",
     "analytics.updated",
-    "inbox.new",
+    "crm.flow.updated",
+    "crm.lead.updated",
+    "crm.lead.deleted",
+    "crm.outbox.updated",
+    "review.changes_requested",
+    "flow.autobound",
+    "heartbeat",
   ]) {
     es.addEventListener(evType, (e) => dispatch(evType, e.data));
   }

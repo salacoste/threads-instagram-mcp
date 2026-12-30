@@ -429,9 +429,18 @@ func (s *Server) handleClientReviewGet(
 		return
 	}
 
+	wantsJSON := forceJSON || strings.Contains(strings.ToLower(r.Header.Get("Accept")), "application/json")
 	rawToken := strings.TrimSpace(r.PathValue("token"))
 	link, err := reviewStore.LookupRawToken(r.Context(), rawToken)
 	if err != nil {
+		if !wantsJSON {
+			status := http.StatusInternalServerError
+			if e, ok := errs.As(err); ok {
+				status = httpStatusForErrCode(e.Code)
+			}
+			s.serveClientReviewHTMLWithStatus(w, r, status)
+			return
+		}
 		writeDomainError(w, err)
 		return
 	}
@@ -444,7 +453,6 @@ func (s *Server) handleClientReviewGet(
 	csrfToken := ComputeCSRFToken(csrfKey, "review:"+link.TokenHash)
 	s.setReviewCSRFCookie(w, csrfToken)
 
-	wantsJSON := forceJSON || strings.Contains(strings.ToLower(r.Header.Get("Accept")), "application/json")
 	if !wantsJSON {
 		s.serveClientReviewHTML(w, r)
 		return
@@ -694,6 +702,10 @@ func (s *Server) verifyReviewCSRF(ctx context.Context, r *http.Request, tokenHas
 }
 
 func (s *Server) serveClientReviewHTML(w http.ResponseWriter, r *http.Request) {
+	s.serveClientReviewHTMLWithStatus(w, r, http.StatusOK)
+}
+
+func (s *Server) serveClientReviewHTMLWithStatus(w http.ResponseWriter, r *http.Request, status int) {
 	prefix := ""
 	if s.manifest != nil {
 		prefix = s.manifest.Prefix()
@@ -706,17 +718,18 @@ func (s *Server) serveClientReviewHTML(w http.ResponseWriter, r *http.Request) {
   <title>Client Content Review</title>
   <link rel="stylesheet" href="%s/tokens.css">
   <link rel="stylesheet" href="%s/studio.css">
+  <link rel="stylesheet" href="%s/studio_dark.css">
 </head>
 <body>
   <div id="review-root"></div>
   <script type="module" src="%s/app/views/review.mjs"></script>
 </body>
 </html>
-`, prefix, prefix, prefix)
+`, prefix, prefix, prefix, prefix)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(status)
 	if r == nil || r.Method != http.MethodHead {
 		_, _ = w.Write([]byte(htmlDoc))
 	}

@@ -447,7 +447,7 @@ func (s *Server) isAllowedDaemonOrigin(origin, reqHost string) bool {
 		return false
 	}
 	if s.deps.DaemonPort == 0 && reqHost != "" {
-		return origHost == reqHost || strings.HasPrefix(origHost, "127.0.0.1") || strings.HasPrefix(origHost, "localhost")
+		return origHost == reqHost || strings.HasPrefix(origHost, "127.0.0.1") || strings.HasPrefix(origHost, "localhost") || strings.HasPrefix(origHost, "[::1]")
 	}
 	return true
 }
@@ -559,6 +559,64 @@ func (s *Server) verifyCSRF(ctx context.Context, r *http.Request, auth authConte
 		return errors.New("invalid or missing X-CSRF-Token")
 	}
 	return nil
+}
+
+func (s *Server) isDemoMode() bool {
+	return s != nil && s.isDaemonMode() && s.deps.Features != nil && s.deps.Features["demo_mode"]
+}
+
+func (s *Server) handleAuthMode(w http.ResponseWriter, r *http.Request) {
+	if s.isDaemonMode() {
+		if ok, reason := s.checkDaemonHostAndOrigin(r); !ok {
+			writeJSONError(w, http.StatusForbidden, "forbidden", "blocked by daemon "+reason+" guard")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mode":      s.normalizedMode(),
+		"demo_mode": s.isDemoMode(),
+	})
+}
+
+func (s *Server) handleDemoSession(w http.ResponseWriter, r *http.Request) {
+	if !s.isDemoMode() {
+		writeJSONError(w, http.StatusNotFound, "not_found", "demo session endpoint is only available in daemon --demo mode")
+		return
+	}
+	if ok, reason := s.checkDaemonHostAndOrigin(r); !ok {
+		writeJSONError(w, http.StatusForbidden, "forbidden", "blocked by daemon "+reason+" guard")
+		return
+	}
+
+	rawSess, sessHash, expiresAt, err := s.daemonAuth.CreateSession(localPrincipalID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal", "failed to create demo studio session")
+		return
+	}
+	csrfKey, err := s.resolveCSRFKey(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal", "csrf signing key unavailable")
+		return
+	}
+
+	maxAge := int(s.daemonAuth.sessionTTL.Seconds())
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- loopback-only daemon HTTP cookie; Strict SameSite + HttpOnly
+		Name:     StudioSessionCookieName,
+		Value:    rawSess,
+		Path:     "/",
+		Expires:  expiresAt.UTC(),
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   false,
+		SameSite: http.SameSiteStrictMode,
+	})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"principal_id": localPrincipalID,
+		"csrf_token":   ComputeCSRFToken(csrfKey, sessHash),
+		"expires_at":   expiresAt.UTC().Format(time.RFC3339),
+		"demo_mode":    true,
+	})
 }
 
 func (s *Server) handleDaemonBootstrap(w http.ResponseWriter, r *http.Request) {
@@ -689,6 +747,26 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.deps.Sessions.ClearCookie(w)
+	} else if s.deps.DB != nil {
+		sessStore := authserver.NewSessionStore(s.deps.DB, s.clk, s.deps.PublicURL, s.deps.Secrets)
+		for _, name := range []string{authserver.SessionCookieNameHTTPS, authserver.SessionCookieNameHTTP} {
+			if c, err := r.Cookie(name); err == nil && strings.TrimSpace(c.Value) != "" {
+				_ = sessStore.Revoke(r.Context(), c.Value)
+				if s.sse != nil {
+					s.sse.RevokeSession(hashStudioToken(c.Value))
+				}
+				http.SetCookie(w, &http.Cookie{ // #nosec G124 -- clearing remote AS session cookie
+					Name:     name,
+					Value:    "",
+					Path:     "/",
+					MaxAge:   -1,
+					HttpOnly: true,
+					Secure:   name == authserver.SessionCookieNameHTTPS,
+					SameSite: http.SameSiteLaxMode,
+				})
+			}
+		}
+		sessStore.ClearCookie(w)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"signed_out": true})

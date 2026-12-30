@@ -12,7 +12,7 @@ const NODE_TYPES = [
   { type: "quick_reply_wait", label: "Quick Reply" },
   { type: "capture_email", label: "Capture Email" },
   { type: "tag", label: "Tag Contact" },
-  { type: "delay_in_window", label: "Delay (<=23h)" },
+  { type: "delay_in_window", label: "Delay (≤23h)" },
   { type: "webhook_emit", label: "Webhook Emit" },
   { type: "handoff_human", label: "Handoff Human" },
 ];
@@ -684,7 +684,7 @@ export function FlowsView({ refreshToken }) {
                             </div>
                             <div class="stack">
                               <div class="row-between">
-                                <label class="muted">Quick Reply Buttons (1..13, title <= 20 chars, payload tim_qr:*)</label>
+                                <label class="muted">Quick Reply Buttons (1..13, title ≤ 20 chars, payload tim_qr:*)</label>
                                 <button
                                   type="button"
                                   class="btn"
@@ -708,7 +708,7 @@ export function FlowsView({ refreshToken }) {
                                     <input
                                       class="input"
                                       maxLength="20"
-                                      placeholder="Title (<=20)"
+                                      placeholder="Title (≤20)"
                                       value=${b.title || ""}
                                       onInput=${(e) => {
                                         const next = [...buttons];

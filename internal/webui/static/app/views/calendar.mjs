@@ -312,7 +312,7 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
           <span>${formatDateTime(item.scheduled_at)}</span>
           ${item.lint_warnings > 0 || item.lint_errors > 0
             ? html`<span class="badge badge-write"
-                >${item.lint_errors}E/${item.lint_warnings}W</span
+                >${item.lint_errors || 0}E/${item.lint_warnings || 0}W</span
               >`
             : null}
         </div>

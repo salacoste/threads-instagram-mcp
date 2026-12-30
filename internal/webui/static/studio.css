@@ -329,6 +329,10 @@ a.btn:hover {
   min-width: 170px;
 }
 
+.row > .input-datetime, .input-datetime {
+  min-width: 220px;
+}
+
 .textarea {
   min-height: 110px;
   resize: vertical;

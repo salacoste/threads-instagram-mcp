@@ -220,7 +220,14 @@ function StudioApp() {
           <${ThemeToggleButton} />
           ${sess.authenticated
             ? html`
-                <button type="button" class="btn" onClick=${logoutSession}>
+                <button
+                  type="button"
+                  class="btn"
+                  onClick=${() => {
+                    disconnectSSE();
+                    logoutSession();
+                  }}
+                >
                   Sign Out
                 </button>
               `

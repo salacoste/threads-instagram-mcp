@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"slices"
 	"strings"
 	"sync"
@@ -22,6 +26,7 @@ import (
 	"github.com/salacoste/threads-instagram-mcp/internal/drafts"
 	"github.com/salacoste/threads-instagram-mcp/internal/errs"
 	"github.com/salacoste/threads-instagram-mcp/internal/jobs"
+	"github.com/salacoste/threads-instagram-mcp/internal/media"
 	"github.com/salacoste/threads-instagram-mcp/internal/obs"
 	"github.com/salacoste/threads-instagram-mcp/internal/ops"
 	"github.com/salacoste/threads-instagram-mcp/internal/quota"
@@ -139,8 +144,11 @@ func NewDemoDeps(clk clock.Clock) (Deps, error) {
 
 	sse := NewSSEBroker(clk)
 	authStore := NewDaemonAuthStore(clk, reg, nil)
+	memHost := media.NewMemHost("https://media.example.test", clk)
+	prober := media.NewProber(nil, clk)
+	stager := media.NewStager(db, memHost, prober, nil, clk, &demoIDGen{})
 
-	if err := seedDemoFixtures(ctx, db, opsSvc, draftStore, analyticsSt, clk); err != nil {
+	if err := seedDemoFixtures(ctx, db, opsSvc, draftStore, analyticsSt, stager, clk); err != nil {
 		_ = db.Close()
 		return Deps{}, fmt.Errorf("webui demo: seed fixtures: %w", err)
 	}
@@ -179,6 +187,8 @@ func NewDemoDeps(clk clock.Clock) (Deps, error) {
 		Ops:            opsSvc,
 		Drafts:         draftStore,
 		Analytics:      analyticsSt,
+		Stager:         stager,
+		MediaHost:      memHost,
 		Jobs:           sched,
 		StudioDecider:  decider,
 		Audit:          auditLog,
@@ -198,12 +208,29 @@ func NewDemoDeps(clk clock.Clock) (Deps, error) {
 	}, nil
 }
 
+func demoJPEGData(r, g, b uint8) (string, error) {
+	const side = 400
+	img := image.NewRGBA(image.Rect(0, 0, side, side))
+	c := color.RGBA{R: r, G: g, B: b, A: 255}
+	for y := 0; y < side; y++ {
+		for x := 0; x < side; x++ {
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 85}); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(buf.Bytes()), nil
+}
+
 func seedDemoFixtures(
 	ctx context.Context,
 	db *store.DB,
 	opsSvc *ops.Service,
 	draftStore *drafts.Store,
 	analyticsSt *analytics.Store,
+	stager *media.Stager,
 	clk clock.Clock,
 ) error {
 	now := clk.Now().UTC()
@@ -270,6 +297,23 @@ func seedDemoFixtures(
 		}
 	}
 
+	slide1B64, err := demoJPEGData(0xff, 0xdd, 0x2d)
+	if err != nil {
+		return fmt.Errorf("encode demo slide 1: %w", err)
+	}
+	slide2B64, err := demoJPEGData(0x1f, 0x21, 0x26)
+	if err != nil {
+		return fmt.Errorf("encode demo slide 2: %w", err)
+	}
+	slide1, err := stager.StageBase64(ctx, localPrincipalID, slide1B64, "image/jpeg")
+	if err != nil {
+		return fmt.Errorf("stage demo slide 1: %w", err)
+	}
+	slide2, err := stager.StageBase64(ctx, localPrincipalID, slide2B64, "image/jpeg")
+	if err != nil {
+		return fmt.Errorf("stage demo slide 2: %w", err)
+	}
+
 	// 3. Seed 4 realistic drafts (3 scheduled across optimal slots -> 6 total Calendar items with the 3 ops; 1 unscheduled).
 	demoDrafts := []drafts.Draft{
 		{
@@ -311,7 +355,7 @@ func seedDemoFixtures(
 			Account:     demoAccountIG,
 			Status:      drafts.StatusIdea,
 			Title:       "Carousel: 5 DM Flow Compliance Rules",
-			Payload:     json.RawMessage(`{"kind":"carousel","caption":"Five rules for compliant Instagram DM automations: 24h windows, honest follow-gates, explicit email consent, hourly caps, and human handoff.","media":[{"kind":"image","url":"https://media.example.test/demo/slide-1.jpg"},{"kind":"image","url":"https://media.example.test/demo/slide-2.jpg"}]}`),
+			Payload:     json.RawMessage(fmt.Sprintf(`{"kind":"carousel","caption":"Five rules for compliant Instagram DM automations: 24h windows, honest follow-gates, explicit email consent, hourly caps, and human handoff.","media":[{"kind":"image","staged_id":%q},{"kind":"image","staged_id":%q}]}`, slide1.ID, slide2.ID)),
 			Tags:        []string{"crm", "carousel"},
 			Notes:       "Unscheduled backlog idea ready to drag onto Calendar.",
 		},

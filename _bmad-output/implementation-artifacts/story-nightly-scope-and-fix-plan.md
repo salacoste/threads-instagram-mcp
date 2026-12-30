@@ -1,7 +1,7 @@
 ---
 id: story-nightly-scope-and-fix-plan
 title: Reconstruct the Nightly package set and propose a fix
-status: open
+status: done
 ready: true
 complexity: L
 depends: []

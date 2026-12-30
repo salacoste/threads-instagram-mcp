@@ -43,9 +43,34 @@ function buildDayColumns(startDate, count = 14) {
   return cols;
 }
 
+function computeRescheduleAt(targetDayKey, existingScheduledAt) {
+  let timePart = "14:00:00Z";
+  if (existingScheduledAt) {
+    const parsed = new Date(existingScheduledAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      timePart = parsed.toISOString().slice(11, 19) + "Z";
+    }
+  }
+  let candidate = new Date(`${targetDayKey}T${timePart}`);
+  const now = new Date();
+  const todayKey = isoDayKey(now);
+  if (
+    targetDayKey === todayKey &&
+    !Number.isNaN(candidate.getTime()) &&
+    candidate.getTime() <= now.getTime()
+  ) {
+    candidate = new Date(now.getTime() + 15 * 60 * 1000);
+    candidate.setUTCSeconds(0, 0);
+  }
+  return Number.isNaN(candidate.getTime())
+    ? `${targetDayKey}T14:00:00Z`
+    : candidate.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
 export function CalendarView({ refreshToken, onOpenApproval }) {
   const [platform, setPlatform] = useState("");
   const [account, setAccount] = useState("");
+  const [debouncedAccount, setDebouncedAccount] = useState("");
   const [data, setData] = useState({
     items: [],
     unscheduled_drafts: [],
@@ -65,6 +90,13 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
   const crmFlowsEnabled = Boolean(sess.features?.crm_flows);
   const columns = buildDayColumns(new Date(), 14);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedAccount(account.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [account]);
+
   async function loadCalendar() {
     setLoading(true);
     try {
@@ -72,7 +104,7 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
       const to = columns[columns.length - 1].key + "T23:59:59Z";
       const params = new URLSearchParams({ from, to });
       if (platform) params.set("platform", platform);
-      if (account.trim()) params.set("account", account.trim());
+      if (debouncedAccount) params.set("account", debouncedAccount);
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       params.set("timezone", tz);
       const res = await apiFetch(`/api/v1/calendar?${params.toString()}`);
@@ -92,7 +124,7 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
 
   useEffect(() => {
     loadCalendar();
-  }, [platform, account, refreshToken]);
+  }, [platform, debouncedAccount, refreshToken]);
 
   async function handleAttachFlow(e) {
     e.preventDefault();
@@ -116,15 +148,41 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
     }
   }
 
-  async function handleDrop(itemId, itemKind, digest, targetDayKey) {
+  async function handleDrop(
+    itemId,
+    itemKind,
+    digest,
+    targetDayKey,
+    existingScheduledAt
+  ) {
+    const prev = data;
     if (readonly) {
+      setData({
+        ...prev,
+        items: [...prev.items],
+        unscheduled_drafts: [...prev.unscheduled_drafts],
+      });
       pushToast("Read-only mode: rescheduling is disabled", true);
       await loadCalendar();
       return;
     }
-    const prev = data;
+    if (itemKind === "operation" && targetDayKey === "unscheduled") {
+      setData({
+        ...prev,
+        items: [...prev.items],
+        unscheduled_drafts: [...prev.unscheduled_drafts],
+      });
+      pushToast(
+        "Scheduled operations cannot be moved to Unscheduled Drafts",
+        true
+      );
+      await loadCalendar();
+      return;
+    }
     const scheduleAt =
-      targetDayKey === "unscheduled" ? "" : `${targetDayKey}T14:00:00Z`;
+      targetDayKey === "unscheduled"
+        ? ""
+        : computeRescheduleAt(targetDayKey, existingScheduledAt);
     try {
       await apiFetch(
         `/api/v1/calendar/items/${encodeURIComponent(itemId)}/reschedule`,
@@ -144,8 +202,12 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
       );
       await loadCalendar();
     } catch (err) {
-      // Optimistic rollback on failure.
-      setData(prev);
+      // Force fresh object/array references so Preact reverts SortableJS DOM mutations.
+      setData({
+        ...prev,
+        items: [...prev.items],
+        unscheduled_drafts: [...prev.unscheduled_drafts],
+      });
       pushToast(err.message || "Reschedule failed — reverted", true);
       await loadCalendar();
     }
@@ -177,7 +239,8 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
           const id = el.dataset.itemId;
           const kind = el.dataset.itemKind;
           const digest = el.dataset.itemDigest || "";
-          handleDrop(id, kind, digest, toDay);
+          const existingScheduledAt = el.dataset.itemScheduledAt || "";
+          handleDrop(id, kind, digest, toDay, existingScheduledAt);
         },
       });
       sortablesRef.current.push(instance);
@@ -229,6 +292,7 @@ export function CalendarView({ refreshToken, onOpenApproval }) {
         data-item-id=${item.id}
         data-item-kind=${item.kind}
         data-item-digest=${item.payload_digest || ""}
+        data-item-scheduled-at=${item.scheduled_at || ""}
       >
         <div class="row-between">
           <span class=${`badge ${badgeClass}`}>
